@@ -11,7 +11,7 @@ Two products share one backend:
 
 | System | Users | Stack | Delivery |
 | --- | --- | --- | --- |
-| **Talent Portal** | Admin, Organiser, Evaluator, Judge, Viewer | React 18 + TypeScript (Vite) · FastAPI · PostgreSQL 16 · Redis · GCS | Web app on GCP (asia-south1) |
+| **Talent Portal** | Admin, Organiser, Evaluator, Judge, Viewer | React 18 + TypeScript (Vite) · FastAPI · PostgreSQL 16 · Valkey · GCS | Web app on GCP (asia-south1) |
 | **Spell Bee Examiner** | Examiner | Electron 33 + React · local SQLite · same FastAPI | Signed installers for Windows and macOS |
 
 Portal modules: **Evaluation** (handwriting and drawing contests: barcoded sheets, AI marking, human check, results, merged report, audit) and **Spell Bee** (word list management: words, meanings, level, scope, Excel import/export, British-English audio).
@@ -41,7 +41,7 @@ Prototypes that define expected behaviour: `prototype/extraschool-evaluation-dem
                                                │          │
                      ┌─────────────────────────┤          ├────────────────────┐
                      ▼                         ▼          ▼                    ▼
-              PostgreSQL 16            Redis (sessions,   Celery workers   Google Cloud
+              PostgreSQL 16            Valkey (sessions,  Celery workers   Google Cloud
               (Cloud SQL)              queue, cache)      (score, export,  Storage (private
                                                           tts, labels)     bucket, signed URLs)
                                                                │
@@ -77,11 +77,11 @@ extraschool/
 
 | Env | Purpose | Data |
 | --- | --- | --- |
-| local (hybrid) | docker-compose for postgres 16 and redis; a real GCP **dev** project supplies Cloud Storage, Vertex AI and Cloud TTS behind one service-account key | seeded demo data |
+| local (hybrid) | docker-compose for postgres 16 and valkey; a real GCP **dev** project supplies Cloud Storage, Vertex AI and Cloud TTS behind one service-account key | seeded demo data |
 | staging | Cloud Run, Cloud SQL (small), fake scorer by default | anonymised copy |
-| production | Cloud Run (api, web), Cloud Run Jobs (workers), Cloud SQL HA, Memorystore, GCS | live |
+| production | Cloud Run (api, web), Cloud Run Jobs (workers), Cloud SQL HA, Memorystore for Valkey, GCS | live |
 
-Local development uses real Google Cloud for storage, Vertex AI and TTS so that signed URLs, IAM and model behaviour are exercised from day one; only Postgres and Redis run in containers, because those are the parts a stand-in gets right. The dev project carries its own budget alert.
+Local development uses real Google Cloud for storage, Vertex AI and TTS so that signed URLs, IAM and model behaviour are exercised from day one; only Postgres and Valkey run in containers, because those are the parts a stand-in gets right. The dev project carries its own budget alert.
 
 ### 2.3 Google Cloud services (everything in asia-south1)
 
@@ -90,7 +90,8 @@ Local development uses real Google Cloud for storage, Vertex AI and TTS so that 
 | API and web | Cloud Run |
 | Background workers | Cloud Run Jobs (Celery) |
 | Database | Cloud SQL for PostgreSQL 16, HA, PITR |
-| Cache, sessions, queue broker | Memorystore for Redis |
+| Cache, sessions, queue broker | Memorystore for **Valkey** |
+| Private network reach from Cloud Run | Direct VPC egress (Memorystore has private IPs only) |
 | Object storage (sheets, audio, exports) | Cloud Storage, private bucket, uniform access |
 | Images and containers | Artifact Registry |
 | Secrets (incl. SMTP credentials) | Secret Manager |
@@ -102,6 +103,12 @@ Local development uses real Google Cloud for storage, Vertex AI and TTS so that 
 | CI/CD identity | Workload Identity Federation (GitHub OIDC, no service-account keys) |
 
 Outside GCP by necessity: **GitHub** (source, CI, releases, installer hosting), **Sentry** (crash reporting), and the **SMTP host** that sends OTP and password-reset mail.
+
+**Valkey, not Redis.** Memorystore for Valkey is wire-compatible — `redis-py` and Celery's redis broker connect unchanged — and it is the line Google is developing. See ADR 0005.
+
+**Cloud Run cannot reach Memorystore without VPC egress.** Memorystore instances have private IPs inside a VPC and no public endpoint, so both the `api` service and the Cloud Run Jobs running Celery need **Direct VPC egress** configured in `SH-004`. This is the most common way a first deploy of this architecture fails, and it is infrastructure work, not application work.
+
+One instance serves all three jobs. In non-cluster mode they separate by logical database (0 broker, 1 sessions, 2 cache); cluster mode has no `SELECT`, so the key scheme falls back to prefixes. Confirm which applies when writing the Terraform. No AOF persistence to begin with: it bills separately, scoring jobs are idempotent and re-enqueueable, and a lost session only means signing in again.
 
 ---
 
@@ -122,7 +129,7 @@ Outside GCP by necessity: **GitHub** (source, CI, releases, installer hosting), 
 - Max `limit` 200; default 25; lists above 10k rows are export jobs, not pages.
 
 ### 3.3 Authentication and authorisation
-- Portal: email + password (Argon2id), server-side session in Redis (12 h idle, 7 d absolute), CSRF token for cookie sessions, login rate limit 5/min/IP + 10/hour/account, password reset by signed one-time email link (30 min).
+- Portal: email + password (Argon2id), server-side session in Valkey (12 h idle, 7 d absolute), CSRF token for cookie sessions, login rate limit 5/min/IP + 10/hour/account, password reset by signed one-time email link (30 min).
 - Examiner: **email + OTP** (6 digits, 5 min, 3 attempts, 1 send/min) delivered over SMTP by the mailer in §3.8; on success issue a refresh token (30 d, rotated, revocable) + short access JWT (15 min). Device record stored (name, OS, last seen) so an organiser can revoke a device. Examiner accounts are created by an organiser in the portal — there is no self-signup, so OTP volume is low and no SMS provider or DLT registration is needed.
 - Roles: Admin, Organiser, Evaluator, Judge, Viewer, Examiner. Grants are `(user, role, evaluation_id|null)`. Privilege matrix as in the requirements spec; Examiner can only read words and write exam results.
 - Every request logs `request_id`, user id, role, route, latency.
@@ -192,7 +199,7 @@ One mailer service sends everything: examiner sign-in OTPs and portal password-r
 
 Core tables (all with `created_at`, `updated_at`; soft delete where noted):
 
-- `users`, `role_grants`, `sessions` (Redis), `devices`, `otp_codes`
+- `users`, `role_grants`, `sessions` (Valkey), `devices`, `otp_codes`
 - `evaluations`, `folders` (self-referencing; `path` ltree or materialised text), `students` (unique `(evaluation_id, unique_code)`), `print_runs`
 - `rubric_versions` (immutable once used), `passage_templates`, `passages`, `reference_images`
 - `entries`, `ai_results` (one per pass per rubric version), `final_scores` (append-only), `human_check_rules`, `human_check_queue`
@@ -237,7 +244,7 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 ### 7.1 Performance and optimisation
 - API p95 ≤ 300 ms for list endpoints at 100k students; measured in CI with k6 against staging.
 - Keyset pagination everywhere; counts cached; heavy aggregations (report KPIs) via materialised views refreshed on finalise and on a 5-minute schedule.
-- Redis cache for folder trees, rubric resolution and human-check slices (invalidated on write).
+- Valkey cache for folder trees, rubric resolution and human-check slices (invalidated on write).
 - Image pipeline: 1024 px scoring copy, 320 px thumbnail, WebP, generated once; originals never served to the UI.
 - Model cost: image cap, prompt caching, per-folder spend cap, batch API for overnight runs.
 - DB: connection pooling (PgBouncer), `EXPLAIN` checks in review for new queries, no N+1 (SQLAlchemy `selectinload`).

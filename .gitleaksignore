@@ -1,0 +1,14 @@
+# Findings gitleaks reports that are not secrets.
+#
+# Each entry is a fingerprint: file:rule:line. Deliberately narrow — the whole
+# file is NOT allowlisted, because .env.example contains SMTP_PASSWORD= and
+# GOOGLE_APPLICATION_CREDENTIALS= and is precisely where someone could paste a
+# real credential by accident. Scanning must keep working everywhere else in it.
+#
+# If a line moves, the fingerprint stops matching and the false positive
+# reappears. Re-add it with the new line number rather than widening the rule.
+
+# generic-api-key fires on GOOGLE_APPLICATION_CREDENTIALS= — an EMPTY value.
+# The path to a key file is filled in locally and the file itself never enters
+# the repository; production has no key at all (ADR 0004).
+.env.example:generic-api-key:50

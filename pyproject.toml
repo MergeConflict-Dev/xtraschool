@@ -16,6 +16,10 @@ dev = [
     "pytest-cov>=6.0.0",
     "hypothesis>=6.140.0",
     "pre-commit>=4.3.0",
+    # Used by infra/scripts/dev_check.py to verify the local stack. The API
+    # picks its own driver in SH-011; these are tooling only.
+    "psycopg[binary]>=3.2.0",
+    "redis>=5.2.0",
 ]
 
 [tool.uv.workspace]

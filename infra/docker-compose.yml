@@ -1,0 +1,63 @@
+# Local development stack — the hybrid half that runs in containers.
+#
+# Postgres and Valkey run here because a container gets them exactly right.
+# Cloud Storage, Vertex AI and Cloud TTS do NOT run here: they come from a real
+# GCP dev project, so signed URLs, IAM and model behaviour are exercised from
+# day one rather than discovered on the first deploy. See docs/ADRs/0005 and
+# DEVELOPMENT.md section 2.2.
+#
+#   make up        start
+#   make down      stop, keep data
+#   make reset     stop and destroy data
+
+name: extraschool
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: extraschool-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-extraschool}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-extraschool}
+      POSTGRES_DB: ${POSTGRES_DB:-extraschool}
+      # Matches Cloud SQL, so collation-dependent ordering behaves the same here.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: extraschool-valkey
+    restart: unless-stopped
+    # No persistence, matching the production decision in ADR 0005.
+    # noeviction, not allkeys-lru: one instance holds sessions and the Celery
+    # broker as well as the cache, and silently evicting a queued task or a live
+    # session is far worse than erroring on write when memory runs out.
+    command: >
+      valkey-server
+      --save ""
+      --appendonly no
+      --maxmemory 256mb
+      --maxmemory-policy noeviction
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  postgres-data:
+    name: extraschool-postgres-data

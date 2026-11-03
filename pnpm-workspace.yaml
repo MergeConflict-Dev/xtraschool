@@ -1,5 +1,5 @@
 packages:
-  - 'apps/web'
-  - 'apps/examiner'
-  - 'packages/ui'
-  - 'packages/api-client'
+  - "apps/web"
+  - "apps/examiner"
+  - "packages/ui"
+  - "packages/api-client"
