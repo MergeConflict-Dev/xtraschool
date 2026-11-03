@@ -4,21 +4,39 @@ Monorepo root. Portal (web) and Spell Bee Examiner (desktop) over one FastAPI ba
 
 ## Getting started
 
-Needs Node 22+, pnpm 10+, and [uv](https://docs.astral.sh/uv/). uv fetches Python 3.12 itself.
+Needs Docker, Node 22+, pnpm 10+, and [uv](https://docs.astral.sh/uv/). uv fetches Python 3.12 itself.
 
 ```bash
-make setup          # uv sync + pnpm install + git hooks
-make check          # everything CI runs: lint, typecheck, tests, format
+make setup          # .env, dependencies, git hooks, containers, verification
+make dev-check      # is the local stack actually usable?
+make check          # everything CI runs
 ```
 
-Without `make`:
+`make help` lists every target. The common ones:
 
-```bash
-uv sync && pnpm install
-uv run pre-commit install
-uv run ruff check . && uv run pytest
-pnpm run lint && pnpm run typecheck
-```
+| Target | What it does |
+| --- | --- |
+| `make up` / `down` | Start / stop Postgres and Valkey |
+| `make reset` | Destroy the containers **and their data**, then start fresh |
+| `make db-shell` / `redis-shell` | psql / valkey-cli against the local stack |
+| `make seed` | Demo data (does nothing until SH-011 adds the schema) |
+| `make dev-check` | Verify Postgres, Valkey, GCP config and mail settings |
+
+### Local ports are deliberately unusual
+
+Postgres is on **15432** and Valkey on **16379**, bound to `127.0.0.1` only.
+
+Developer machines accumulate database instances, and the dangerous failure is not
+a refused connection — it is silently querying another project's database. This
+machine already had Postgres on 5432 and 5433 and Redis on 6379 and 6380 when the
+stack was first brought up. `make dev-check` asserts that the server answering is
+genuinely ours (Postgres 16, Valkey 8 with our extensions), not merely that
+*something* replied.
+
+Cloud Storage, Vertex AI and Cloud TTS are **not** containerised. They come from a
+real GCP dev project so that signed URLs, IAM and model behaviour are exercised
+from day one. Until `SH-004` creates that project, `make dev-check` reports them as
+unconfigured, which is expected.
 
 ## Layout
 
@@ -62,10 +80,23 @@ pnpm run lint && pnpm run typecheck
 
 ## Progress
 
-`SH-001` is done: monorepo scaffold, ruff + ESLint + Prettier + tsc, pre-commit with gitleaks and a conventional-commit hook, PR template, CODEOWNERS, ADRs 0001–0004.
+| Task | State |
+| --- | --- |
+| `SH-001` Monorepo scaffold | Done — layout, ruff/ESLint/Prettier/tsc, pre-commit, PR template, ADRs |
+| `SH-002` Local dev stack | Done — docker-compose, extensions, `.env.example`, `dev-check`, make targets |
+| `SH-003` GitHub repo and CI | Done — `.github/workflows/ci.yml`. Branch protection still to set on GitHub. |
+| `SH-009` Design system | Next |
+| `SH-004` GCP and Terraform | Next |
 
-Next: `SH-002` (docker-compose for Postgres and Redis, GCP dev project wiring) and `SH-003` (GitHub repo and CI workflow), then `SH-009` and `SH-004`.
+Two things CI cannot do yet, by design: the OpenAPI drift check waits for the
+FastAPI app (`SH-011`/`SH-018`) and the Docker build waits for a Dockerfile
+(`SH-023`). Both jobs detect their own prerequisites and report a notice rather
+than passing silently.
+
+Still to do by hand on GitHub: branch protection on `main` (PR + 1 review + green
+checks), real team slugs in `.github/CODEOWNERS`, and secret scanning with push
+protection.
 
 ## Suggested next prompt for Claude Code
 
-> Read README.md, docs/DEVELOPMENT.md and docs/DESIGN.md. Implement SH-002 and SH-003 from TASKS.xlsx: docker-compose for Postgres 16 and Redis, a seed script, .env.example, and the GitHub Actions CI workflow (ruff, eslint, tsc, pytest, API tests on a Postgres service container, OpenAPI drift check, Docker build). Follow the conventions in §3 and the CI/CD design in §7.5. Ask before changing any settled decision.
+> Read README.md, docs/DEVELOPMENT.md and docs/DESIGN.md. Implement SH-009 from TASKS.xlsx: the packages/ui tokens and primitives from DESIGN.md §2, light and dark, with Storybook. Ask before changing any settled decision.
