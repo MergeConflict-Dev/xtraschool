@@ -1,0 +1,77 @@
+[project]
+name = "extraschool"
+version = "0.0.0"
+description = "ExtraSchool Talent Platform — workspace root"
+requires-python = "==3.12.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    # Workspace members, installed editable so tests and tooling see them.
+    "extraschool-api",
+    "extraschool-core",
+    "ruff>=0.14.0",
+    "pytest>=8.4.0",
+    "pytest-asyncio>=1.0.0",
+    "pytest-cov>=6.0.0",
+    "hypothesis>=6.140.0",
+    "pre-commit>=4.3.0",
+]
+
+[tool.uv.workspace]
+members = ["apps/api", "packages/core"]
+
+[tool.uv.sources]
+extraschool-api = { workspace = true }
+extraschool-core = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["prototype", "infra/migrations/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # comprehensions
+    "UP",   # pyupgrade
+    "ASYNC",# flake8-async
+    "S",    # bandit
+    "T20",  # no print()
+    "SIM",  # simplify
+    "PTH",  # use pathlib
+    "RUF",
+]
+ignore = [
+    "S101",  # assert is fine in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S", "T20"]
+# Repo tooling is a CLI: stdout and stderr are how it talks to you.
+"infra/scripts/**" = ["T20"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["extraschool_api", "extraschool_core"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["apps/api/tests", "packages/core/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# importlib mode lets the same test basename exist in several packages.
+addopts = "-q --strict-markers --import-mode=importlib"
+filterwarnings = ["error"]
+
+[tool.coverage.run]
+source = ["packages/core/src", "apps/api/src"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]

@@ -1,0 +1,167 @@
+# ExtraSchool Talent Platform — Design Document
+
+Version 1.1 · 3 November 2026 · Merge Conflict Studios
+Covers the **Talent Portal** (web) and the **Spell Bee Examiner** (desktop). Reference prototypes: `prototype/extraschool-evaluation-demo.html`, `prototype/spellbee-examiner.html`. Design canvas: Claude Design "Evaluation Platform UI".
+
+---
+
+## 1. Design principles
+
+1. **Plain words for ordinary users.** Teachers, organisers and examiners. No jargon: "Checked by a person", not "Human verification"; "Same sheet scanned twice", not "Barcode collision".
+2. **Step-by-step.** Every evaluation follows the same numbered path: Overview → Setup → Students → Barcodes → Entries → Reconcile → Evaluate → Human check → Results → Merged report → Audit. The strip shows what is done, what is current and what is next.
+3. **AI first, people on the slice.** The AI's mark is the default; a person sees only the top N and flagged sheets. Screens must make that visible (counts, "AI marks are final for everyone else").
+4. **Colour means something.** Indigo = action and selection; green = done/confirmed; amber = needs a person; red = discrepancy; orange = brand. Neutral everywhere else.
+5. **Dense but calm.** Hairlines, 8 px rhythm, tabular numerals, sentence case, no decoration.
+6. **Nothing hidden from the audit.** Any change to a mark, rubric, word or user shows who, when and why.
+
+---
+
+## 2. Design system ("Executive Precision")
+
+### 2.1 Colour tokens
+| Token | Light | Dark | Use |
+| --- | --- | --- | --- |
+| `--page` | #f6f7f9 | #0f1117 | app ground |
+| `--panel` | #ffffff | #171a23 | cards, header, sidebar |
+| `--border` | #e5e7eb | #262b38 | 1 px edges |
+| `--rule` | #f1f3f6 | #1f2430 | table row rules |
+| `--text` | #111827 | #f3f4f6 | primary text |
+| `--text2` | #374151 | #d1d5db | secondary text |
+| `--muted` | #6b7280 | #8b93a7 | captions |
+| `--acc` / `--acch` / `--accs` / `--acci` | #4f46e5 / #4338ca / #eef2ff / #3730a3 | #818cf8 / #a5b4fc / #1e2140 / #c7d2fe | primary action, hover, wash, ink |
+| `--brand` | #ea580c (#f97316 gradient) | same | logo accents, top-priority items |
+| success | #065f46 on #d1fae5 | #86efac on #113228 | confirmed, done, matched |
+| warning | #92400e on #fef3c7 | #fcd34d on #3a2d12 | needs a person, pending |
+| danger | #991b1b on #fee2e2 | #fca5a5 on #3b1d1d | duplicate, wrong passage, missing |
+| rank gold / silver / bronze | #fef3c7·#92400e / #f3f4f6·#374151 / #fde8d7·#9a3412 | — | top 3 badges |
+| stage (examiner) | #0f1117 → #171a23 radial, indigo glow | — | student stage |
+
+Light mode is the default; a header toggle switches and remembers the choice.
+
+### 2.2 Typography
+Inter (400/500/600/700/800) with `font-feature-settings: "tnum" 1, "cv11" 1`. Caveat for transcribed handwriting. JetBrains Mono for codes, UIDs and mark columns in tables. Fraunces italic only for the examiner hero line.
+
+| Style | Size / weight / tracking | Use |
+| --- | --- | --- |
+| display | 48–58 / 800 / −0.03em | sign-in hero |
+| h1 | 28 / 700 / −0.02em | page titles |
+| h2 | 17 / 700 / −0.01em | section titles |
+| card title | 14–15 / 600 | widget headers |
+| metric | 34 / 700 / −0.03em | KPI figures |
+| body | 14 / 400 / 1.5 | default |
+| body-sm | 13–13.5 / 400–500 | table cells, captions |
+| label | 12–12.5 / 600 / +0.01em | field labels, column headers (sentence case) |
+| eyebrow | 11 / 700 / +0.06em uppercase | KPI eyebrow only |
+| micro | 11–12 / 600 | pills, kbd |
+
+### 2.3 Spacing, radius, elevation
+- Spacing scale 4 / 8 / 12 / 16 / 20 / 24 / 32. Page padding 28 px vertical, 32 px horizontal. Grid gaps 16 px.
+- Radius: pills 999; inputs and buttons 8; cards and tables 10; modals and drawers 16; kbd and thumbnails 4; avatars and stage orb 50%.
+- Elevation: Tier 1 panels — 1 px border, no shadow. Tier 2 popovers — `0 12px 32px rgba(16,24,40,.14)`. Tier 3 slide-over — `-12px 0 32px -20px rgba(17,24,39,.25)`, backdrop `rgba(17,24,39,.35)` no blur. Tier 4 modal — `0 24px 60px rgba(0,0,0,.30)`, backdrop `rgba(17,24,39,.45)` + 2 px blur.
+
+### 2.4 Components
+- **Buttons**: 36 px (40 px in forms, 52 px on the examiner stage), 8–10 px radius, weight 500–600. Primary indigo; secondary white with border; destructive white with red text and red hairline; soft indigo-wash for secondary actions in context. Labels name the outcome and count: "Evaluate 11 pending", "Accept all AI marks · 7".
+- **Inputs**: 36 px, grey at rest (`--page`), white + indigo border + 3 px wash halo on focus. Numeric fields are text boxes with `inputmode=numeric|decimal`, digits only, no spinners, clamped on blur. Marks allow one decimal point (3 dp).
+- **Pills**: 22 px, 12 px/600, full radius, semantic colours above.
+- **Tables**: in a bordered card, sticky header on `--page`, labels sentence case, rows 44 px with `--rule` lines, row hover `--page`, numeric columns right-aligned mono, wide tables scroll inside the card. Clicking a row opens the detail slide-over.
+- **KPI card**: eyebrow, title, icon tile top-right, 34 px figure with unit, chip row.
+- **Step strip**: numbered circles joined by a connector line; done = green with ✓, current = indigo, future = grey; wraps on narrow screens; counts (pending human check) as an amber pill.
+- **Sidebar**: evaluation switcher card (never a list of all evaluations), States & classes tree with chevrons and counts (collapsible), Admin card at the bottom.
+- **Header**: logo, breadcrumb (Modules › Evaluation › name · status pill), ⌘K search, theme toggle, bell, name/role/avatar.
+- **Slide-over (560 px)**: New evaluation; **wide slide-over (1040 px)**: sheet detail.
+- **Confirm modal**: used for every destructive or irreversible action; never the browser `confirm()`.
+- **Toasts**: one line, bottom centre, 2 s; errors say what went wrong and what to do.
+- **Pager**: ‹ 1 2 … n ›, current page filled indigo; "showing 1–24 of 44" line; filters reset to page 1.
+
+### 2.5 Accessibility
+WCAG 2.1 AA contrast; focus ring 2 px indigo offset 2 px; every control keyboard-reachable; `aria-label` on icon buttons; tables with `<th scope>`; motion reduced under `prefers-reduced-motion`; minimum touch target 44 px on touch devices; live regions for toasts.
+
+---
+
+## 3. Portal — screens
+
+### 3.1 Sign in
+Split layout. Left (white): logo, "Handwriting & Drawing Evaluation Platform" tag, title "Sign in to your portal", email and password with icons, "Remember this trusted workstation", primary *Sign in*. Right (dark grid): italic "ExtraSchool — Identifying Wizards", headline "Handwriting and drawing evaluation, at state scale.", three stat tiles (20,000 sheets in one night · Top 20 checked by a person · 100% audited). No SSO.
+
+### 3.2 Modules
+Two large cards: Evaluation (count of evaluations, active) and Spell Bee (word count, levels, scope). Breadcrumb "Modules" everywhere after.
+
+### 3.3 Evaluations list
+Title + count line, *New evaluation* primary. Filter card: search, year, module, status, state, sort. Table: evaluation (name, created, theme), module, states, students, uploaded, confirmed, status pill, last activity, Open. Pager. Note on archiving.
+
+### 3.4 New evaluation (slide-over)
+1 Details (name, year, module; Theme appears only for Drawing, optional; code preview). 2 Student master (drop zone, column chips, template, validation line). 3 Rubric (standard / copy from past). 4 Access. Footer explains that Create builds folders and codes.
+
+### 3.5 Evaluation shell
+Header breadcrumb with status; sidebar switcher + folder tree; page header with folder breadcrumb, title, cohort/module tags, one-line description on Overview only; step strip; *Export Excel* and *Evaluate n pending* at top right.
+
+### 3.6 Overview
+KPI row: Students · Sheets uploaded (missing/dup/unknown chips) · Marked by the AI (avg, flagged) · Checked by a person (done/pending, rule). "Progress by class" rows: state tile, class, schools, status pill, upload count, AI-marked bar, average, human-check line, *Open →*. "Needs attention" column: sheets not uploaded, same sheet scanned twice, unknown code, flagged by the AI, rubric changed after marking — each with one clear action. Human-check rule card. Recent activity.
+
+### 3.7 Setup
+Rubric as a draft (name, max per criterion; Cancel / Save rubric; warning on save when sheets are marked; version shown; stale count with link). Passages (handwriting) or reference drawings (drawing): evaluation default + per-class sets via a class dropdown (classes shared across states), upload, notes, remove. Human-check rule. Finalise / Reopen.
+
+### 3.8 Students, Barcodes, Entries, Reconcile, Evaluate
+- Students: master table with code and sheet status; re-upload.
+- Barcodes: copies per student (aligned with the button), label preview grid, Download PDF, print runs.
+- Entries: drop zone; segment filters with counts (All, Matched, Flagged, Duplicate, Unknown code, No barcode), status select, search, sort, 24 tiles per page; tile tags; click opens detail or Reconcile.
+- Reconcile: four counts, by school and by state, missing list, duplicates (keep one), unknown (assign).
+- Evaluate: banner when the rubric changed (re-evaluate), counts and cost, progress bar, *Evaluate n pending*, *Bulk confirm*, "Check a student" search with View / Evaluate now.
+
+### 3.9 Human check
+Candidate header (avatar, name, UID, AI rank, Check barcode, Log). Three columns: queue (search, filter, sort, pager; completion ring; *Accept all AI marks · n*; ranked cards) · stage (scan with arrows, swipe, zoom toolbar; "What the student wrote" diff for handwriting) · marks (AI observation with confidence; table Criterion · AI · Final · Max with total and "+x vs AI"; reason; Accept AI marks / Save my marks / Flag for the organiser; history). Keys A, N, P, F.
+
+### 3.10 Results and Merged report
+Results: ranked table with rank circles (gold/silver/bronze), per-criterion, total, AI, status; row click opens detail; Export Excel.
+Merged report: tags, six KPI tiles (students marked, average, spread, highest, top 5% starts at, checked by a person), filter pills (state, class, school, status, flags, Top N numeric box, search, Reset), "Showing" chips, tie note, leaderboard with avatars, barcode tags, mono marks, highlighted Final column, AI, Change, flags, checked by, status; exports carry filters.
+
+### 3.11 Spell Bee (portal)
+Title with counts; *Upload Excel*, *Template*, *Load sample*, *Export Excel*. Add-a-word form (word, meaning, level optional, scope). Filters (search, level, scope, sort), Voice select, "Also read the meaning". Table with play button per row, word (15 px bold), meaning, level and scope pills, date, Edit / Remove; 20 per page.
+
+### 3.12 Users and privileges, Audit
+Users table (name, login, role select, scope select, status, Disable/Enable, Remove) + Add user. Audit table (when, who, action code, details) with filters and export.
+
+---
+
+## 4. Examiner app — screens
+
+### 4.1 Sign in
+Split: email address → six-box OTP (auto-advance, paste, resend with countdown, change email); right panel with hero and three pills (Level 1 audio only · Level 2 audio + meaning · No repeats, random sets). The code arrives by email, valid five minutes. Note that accounts come from the portal and the word list is kept locally.
+
+### 4.2 Top bar (after sign-in)
+"ExtraSchool · Spell Bee · Examiner", page pill, **Sync words** button (indigo with blinking orange dot and "n new words — sync" when the portal has changes), word count and last sync time, examiner name and email, Sign out.
+
+### 4.3 Word list
+Sync card (status, last synced, up to date / new words), four counts, full table of words with search, level and scope filters, 15 per page, pager; *Set up a session →*.
+
+### 4.4 Session setup
+Scope chips (National / State / Both) with available counts per level; "Start with" Level 1 / Level 2 option cards; "How it works" list; *Start the session*.
+
+### 4.4a Before you share your screen
+A pre-flight card standing between setup and the stage, because the app is not the call — the examiner is already on Teams or Zoom and about to share. Three checks, each with a tick when satisfied:
+1. **Sound** — output device select and *Play a test word*; the student hears nothing unless this device is the one being shared.
+2. **Share system audio** — one line per platform telling the examiner to share the whole screen with "include system audio" (Zoom) or "include computer sound" (Teams) turned on.
+3. **Hidden card** — *Show me* flashes a border around the examiner card and states that it will not appear in the share; the examiner confirms against their own share preview.
+
+Primary *Everything checks out — start* stays secondary-styled until all three are ticked, but is never blocked: an examiner who knows their setup can go straight through.
+
+### 4.5 Live exam
+Full-screen dark stage: level pill, scope, "Word n", asked counts (L1 · L2), progress dots, instruction line, countdown "Word will be played in 3 · 2 · 1" above a dimmed orb, pulsing orb with equaliser bars (tap to replay; replay count), Level 2 meaning appears after the first play; bottom controls *Next word →* (N), *End Level 1 · start Level 2* / *Back to Level 1*, *End session*; footer with words so far and the Voice select.
+**Examiner card** (floating top-right, draggable, H to hide, Pop out): word 40 px bold, meaning 17 px, level · word number, asked counts. In the desktop build this window is content-protected and never appears in a shared screen — examiners are sharing their whole screen on an external Teams or Zoom call, so this is the feature everything else depends on.
+
+### 4.6 Summary
+"Session complete", scope and duration, four counts (asked in Level 1, asked in Level 2, words in total, replays), one card per level with the words, meanings and play counts, *Next student (same settings)*, *Change settings*, *Copy results (CSV)*; note that results upload to the portal.
+
+---
+
+## 5. Content and microcopy rules
+Sentence case; verbs first; buttons say the outcome and the count; empty states say what to do next; errors say what happened and how to fix it; no apologies; no exclamation marks except the completion screens; the words of the trade: sheet, mark, organiser, evaluator, judge, examiner, human check, reconcile, finalise, level, scope, **session**.
+
+We say **session**, never *call*. The examiner's call runs in Teams or Zoom and has nothing to do with us; using "call" in our buttons would suggest the app places one. Where the call must be referred to — the pre-flight card, the training guide — name it plainly as "your Teams or Zoom call".
+
+---
+
+## 6. Assets
+- Logo: `assets/logo.png` (ExtraSchool wordmark with "Identifying Wizards"); header height 30 px, sign-in 56 px; never recoloured; minimum clear space = height of the "E".
+- Favicons: 🧙 (portal), 🐝 (examiner) in prototypes; production uses the logo mark.
+- Fonts: Google Fonts Inter, Caveat, Fraunces; JetBrains Mono self-hosted in the desktop app for offline use.

@@ -1,0 +1,13 @@
+{
+  "name": "@extraschool/examiner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --build"
+  },
+  "dependencies": {
+    "@extraschool/api-client": "workspace:*",
+    "@extraschool/ui": "workspace:*"
+  }
+}

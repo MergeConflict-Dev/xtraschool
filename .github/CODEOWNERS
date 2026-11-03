@@ -1,0 +1,21 @@
+# Code owners. GitHub requests a review from the owner when a matching path changes.
+#
+# DEVELOPMENT.md section 7.6 requires TWO reviewers for packages/core and for
+# migrations. Fill in real GitHub logins or team slugs below and uncomment, then
+# set "Require review from Code Owners" in branch protection for main.
+#
+# Leaving these commented out means CODEOWNERS enforces nothing.
+
+# Everything, by default
+# *                      your-org/extraschool-maintainers
+
+# Two reviewers required — pure domain logic and anything that migrates data
+# /packages/core/        your-org/backend your-org/maintainers
+# /infra/migrations/     your-org/backend your-org/maintainers
+
+# Infrastructure and deployment
+# /infra/                your-org/backend
+# /.github/workflows/    your-org/backend
+
+# Design system
+# /packages/ui/          your-org/frontend

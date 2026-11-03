@@ -1,0 +1,341 @@
+# ExtraSchool Talent Platform — Development Document
+
+Version 1.1 · 3 November 2026 · Merge Conflict Studios
+Systems covered: **Talent Portal** (web) and **Spell Bee Examiner** (desktop)
+
+---
+
+## 1. Purpose and scope
+
+Two products share one backend:
+
+| System | Users | Stack | Delivery |
+| --- | --- | --- | --- |
+| **Talent Portal** | Admin, Organiser, Evaluator, Judge, Viewer | React 18 + TypeScript (Vite) · FastAPI · PostgreSQL 16 · Redis · GCS | Web app on GCP (asia-south1) |
+| **Spell Bee Examiner** | Examiner | Electron 33 + React · local SQLite · same FastAPI | Signed installers for Windows and macOS |
+
+Portal modules: **Evaluation** (handwriting and drawing contests: barcoded sheets, AI marking, human check, results, merged report, audit) and **Spell Bee** (word list management: words, meanings, level, scope, Excel import/export, British-English audio).
+
+Examiner app: email + OTP sign-in, word sync from the portal, one-student-per-session exam with Level 1 (audio only) and Level 2 (audio + meaning), examiner-only overlay excluded from screen capture, per-level summary uploaded to the portal.
+
+**The app does not host, join or record calls.** The examiner runs the session on their own Teams or Zoom call and shares their screen; the app only drives the exam and plays the words. That is precisely why the overlay must be invisible to screen capture — it is the single feature the product rests on.
+
+Out of scope for release 1: parent-facing results, messaging to parents, certificates, plagiarism detection, SSO, mobile apps, and any calling or conferencing feature.
+
+**Build order:** Spell Bee ships first — the portal module, then the desktop examiner app, then a production release — before any Evaluation work begins. See §8.
+
+Prototypes that define expected behaviour: `prototype/extraschool-evaluation-demo.html`, `prototype/spellbee-examiner.html`. Do not port their code.
+
+---
+
+## 2. Architecture
+
+```
+┌──────────────────────┐   HTTPS/JSON   ┌───────────────────────────────┐
+│ Portal web (React)   │ ─────────────► │ FastAPI (api)                 │
+└──────────────────────┘                │  auth · users · evaluations   │
+┌──────────────────────┐   HTTPS/JSON   │  folders · rubrics · entries  │
+│ Examiner (Electron)  │ ─────────────► │  scoring · reports · words    │
+│  local SQLite cache  │ ◄───────────── │  examiner sync · results      │
+└──────────────────────┘   sync deltas  └──────┬──────────┬─────────────┘
+                                               │          │
+                     ┌─────────────────────────┤          ├────────────────────┐
+                     ▼                         ▼          ▼                    ▼
+              PostgreSQL 16            Redis (sessions,   Celery workers   Google Cloud
+              (Cloud SQL)              queue, cache)      (score, export,  Storage (private
+                                                          tts, labels)     bucket, signed URLs)
+                                                               │
+                                                               ▼
+                                                 Gemini on Vertex AI (asia-south1)
+                                                 Google Cloud TTS (en-GB-Neural2)
+                                                 SMTP host (OTP + password reset)
+```
+
+The examiner app is a participant in someone else's video call, never the host of one. Examiners run Teams or Zoom themselves and share their screen; the app drives the exam, plays the audio and hides the answer card from capture.
+
+Principles: one API for both clients · the API never carries image bytes (presigned upload/download) · all slow work on the queue · every write audited · pagination on every list endpoint · idempotent background jobs.
+
+### 2.1 Repository layout (monorepo)
+
+```
+extraschool/
+  apps/
+    api/            FastAPI application
+    web/            Portal React app
+    examiner/       Electron + React desktop app
+  packages/
+    ui/             Shared React components and design tokens
+    api-client/     Generated TypeScript client from OpenAPI
+    core/           Pure Python domain logic (rubric resolution, scoring maths, ranking, slicing)
+  infra/
+    docker-compose.yml, cloudrun/, terraform/, migrations/
+  docs/
+    DEVELOPMENT.md, DESIGN.md, ADRs/
+```
+
+### 2.2 Environments
+
+| Env | Purpose | Data |
+| --- | --- | --- |
+| local (hybrid) | docker-compose for postgres 16 and redis; a real GCP **dev** project supplies Cloud Storage, Vertex AI and Cloud TTS behind one service-account key | seeded demo data |
+| staging | Cloud Run, Cloud SQL (small), fake scorer by default | anonymised copy |
+| production | Cloud Run (api, web), Cloud Run Jobs (workers), Cloud SQL HA, Memorystore, GCS | live |
+
+Local development uses real Google Cloud for storage, Vertex AI and TTS so that signed URLs, IAM and model behaviour are exercised from day one; only Postgres and Redis run in containers, because those are the parts a stand-in gets right. The dev project carries its own budget alert.
+
+### 2.3 Google Cloud services (everything in asia-south1)
+
+| Concern | Service |
+| --- | --- |
+| API and web | Cloud Run |
+| Background workers | Cloud Run Jobs (Celery) |
+| Database | Cloud SQL for PostgreSQL 16, HA, PITR |
+| Cache, sessions, queue broker | Memorystore for Redis |
+| Object storage (sheets, audio, exports) | Cloud Storage, private bucket, uniform access |
+| Images and containers | Artifact Registry |
+| Secrets (incl. SMTP credentials) | Secret Manager |
+| AI scoring | Gemini on Vertex AI |
+| Word audio | Cloud Text-to-Speech |
+| Edge, TLS, WAF | External HTTPS Load Balancer + Cloud Armor |
+| DNS | Cloud DNS |
+| Logs, traces, metrics, alerts | Cloud Logging, Cloud Trace, Cloud Monitoring |
+| CI/CD identity | Workload Identity Federation (GitHub OIDC, no service-account keys) |
+
+Outside GCP by necessity: **GitHub** (source, CI, releases, installer hosting), **Sentry** (crash reporting), and the **SMTP host** that sends OTP and password-reset mail.
+
+---
+
+## 3. Backend (FastAPI)
+
+### 3.1 Conventions
+- Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, Celery 5, httpx.
+- Layering: `routers/` (HTTP) → `services/` (use cases) → `repositories/` (SQL) → `models/`. Routers never touch SQLAlchemy directly.
+- Every router depends on `require_role(scope)` which resolves the user, role grants and folder scope in one query.
+- Responses use envelope `{ "data": ..., "meta": {...} }`; errors use RFC 7807 problem details with a stable `code`.
+- OpenAPI is the contract; the TypeScript client in `packages/api-client` is generated in CI and committed.
+
+### 3.2 Pagination, filtering, sorting (mandatory on every list)
+- Cursor pagination by default: `?limit=25&cursor=<opaque>`; response `meta: { next_cursor, has_more, total? }`. Keyset on `(sort_key, id)`; `total` returned only when `include_total=true` (counted with a separate cheap query, cached 30 s).
+- Offset pagination (`?page=&page_size=`) only for admin tables under 10k rows.
+- Filters are explicit query params validated by Pydantic (`state`, `class`, `school`, `status`, `flag`, `q`). Free text `q` uses Postgres trigram `ILIKE` on indexed columns; never `%q%` on unindexed text.
+- Sorting via `?sort=-total,name` whitelist per endpoint. Unknown field → 422.
+- Max `limit` 200; default 25; lists above 10k rows are export jobs, not pages.
+
+### 3.3 Authentication and authorisation
+- Portal: email + password (Argon2id), server-side session in Redis (12 h idle, 7 d absolute), CSRF token for cookie sessions, login rate limit 5/min/IP + 10/hour/account, password reset by signed one-time email link (30 min).
+- Examiner: **email + OTP** (6 digits, 5 min, 3 attempts, 1 send/min) delivered over SMTP by the mailer in §3.8; on success issue a refresh token (30 d, rotated, revocable) + short access JWT (15 min). Device record stored (name, OS, last seen) so an organiser can revoke a device. Examiner accounts are created by an organiser in the portal — there is no self-signup, so OTP volume is low and no SMS provider or DLT registration is needed.
+- Roles: Admin, Organiser, Evaluator, Judge, Viewer, Examiner. Grants are `(user, role, evaluation_id|null)`. Privilege matrix as in the requirements spec; Examiner can only read words and write exam results.
+- Every request logs `request_id`, user id, role, route, latency.
+
+### 3.4 Domain modules and key endpoints
+
+Auth: `POST /auth/login`, `/auth/logout`, `/auth/reset/request`, `/auth/reset/confirm`, `POST /auth/otp/send` (body: `email`), `/auth/otp/verify`, `/auth/token/refresh`, `/auth/devices` (list/revoke).
+
+Users: `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/disable|enable`, `DELETE /users/{id}` (soft; audit lines keep the name), `GET/PUT /users/{id}/grants`.
+
+Evaluations: `GET /evaluations` (search, year, module, status, state; cursor), `POST`, `GET /evaluations/{id}`, `PATCH`, `POST /{id}/archive`, `POST /{id}/finalise`, `POST /{id}/reopen`, `POST /{id}/master` (Excel upload → validation report → students + folders + unique codes), `GET /{id}/folders` (tree with counts), `GET /{id}/students` (paged, filters, `q`).
+
+Rubrics and references: `GET/PUT /evaluations/{id}/rubric` (draft/save; save bumps version when entries exist and returns `stale_count`), `GET /rubric/versions`, `GET/PUT /{id}/passages`, `GET/POST/DELETE /{id}/references?class=`.
+
+Barcodes: `POST /{id}/barcodes/print` → job → PDF in GCS, `GET /{id}/barcodes/runs`.
+
+Entries: `POST /{id}/entries/upload-url` (presigned PUT, returns `entry_id`), `POST /entries/{id}/complete` (queues intake: decode barcode, match, hash, thumbnails), `GET /{id}/entries` (filters: kind=matched|flagged|duplicate|unknown|nocode, status, `q`, sort; cursor), `DELETE /entries/{id}`, `GET /{id}/reconcile` (counts + missing/duplicate/unknown lists, paged), `POST /entries/{id}/assign`, `POST /entries/{id}/keep` (resolve duplicate).
+
+Evaluation runs: `POST /{id}/evaluate?folder=` (enqueues `score_entry` for pending; returns run id), `POST /{id}/re-evaluate?folder=` (stale rubric), `GET /runs/{id}` (progress, cost), `POST /runs/{id}/stop`, `POST /entries/{id}/evaluate` (single).
+
+Human check: `GET /{id}/human-check?folder=` (slice: top N per scope + flagged + sample; search/filter/sort/cursor), `PUT /{id}/human-check/rule`, `POST /entries/{id}/accept`, `POST /entries/{id}/marks` (scores + reason; reason required when differing), `POST /{id}/human-check/accept-all?folder=`, `POST /entries/{id}/flag`, `POST /{id}/bulk-confirm?folder=`.
+
+Results and reports: `GET /{id}/results?folder=` (ranked, ties shared), `GET /{id}/report` (every column; filters, `top_n`, `top_scope`), `POST /{id}/exports` (xlsx|pdf, scope + filters → job → signed URL), `GET /exports/{id}`.
+
+Search: `GET /search?q=` (students, entries, evaluations within the user's scope; trigram indexes; ≤500 ms).
+
+Audit: `GET /{id}/audit` (filters: actor, action, folder, date; cursor), `GET /audit/export`.
+
+Spell Bee: `GET /words` (q, level, scope, sort, cursor, `updated_since`), `POST /words`, `PATCH /words/{id}`, `DELETE /words/{id}` (soft), `POST /words/import` (Excel → report), `GET /words/export`, `GET /words/{id}/audio` (signed URL to cached MP3), `POST /words/audio/regenerate`.
+
+Examiner sync: `GET /examiner/sync?since=<version>` (delta of words with `audio_url`, deleted ids, `server_version`), `GET /examiner/sync/status` (has_updates since version — lightweight, polled every 60 s), `POST /examiner/sessions` (upload a completed session: level counts, words asked, plays, timings; idempotent by client session id).
+
+### 3.5 Background jobs (Celery)
+| Task | Trigger | Idempotency |
+| --- | --- | --- |
+| `intake_entry` | upload complete | entry id |
+| `score_entry` | evaluate run | (entry id, rubric version) |
+| `rescore_top` | run end | run id |
+| `export_results` | export request | export id |
+| `print_labels` | barcode print | run id |
+| `generate_word_audio` | word create/update | (word id, text hash) |
+| `check_stale_rubric` | rubric save | evaluation id |
+| `send_email` | OTP request, password reset | (address, template, nonce) |
+| `purge_expired` | nightly | — |
+
+Workers: concurrency configured per run; spend cap per folder pauses the queue; retries with exponential backoff; dead-letter queue inspected by admin.
+
+### 3.6 AI scoring
+Provider interface `ScorerProvider.flag(image) / score(image, rubric, context, references)`. Production Gemini on Vertex (asia-south1), tiers `flag` (Flash-Lite), `score` (Flash), `rescore` (Pro). Images resized to 1024 px, prompt prefix cached, structured JSON output with schema validation, temperature 0, model string and prompt hash pinned on the rubric version, raw reply stored. Handwriting: per-passage transcription + local word diff → accuracy; drawing: references of the same class included. Fake provider for local/test.
+
+### 3.7 Text-to-speech
+On word create/update, `generate_word_audio` calls Google Cloud TTS (`en-GB-Neural2-A`, speaking rate 0.85) and stores `words/{id}/{hash}.mp3` in GCS; the word row keeps `audio_key` and `audio_hash`. Examiner sync delivers signed URLs; the desktop app downloads and caches the files so every student hears the same voice offline. Browser `speechSynthesis` is a fallback only.
+
+### 3.8 Transactional email (SMTP)
+
+One mailer service sends everything: examiner sign-in OTPs and portal password-reset links. It connects to the configured SMTP host on **port 587 with STARTTLS** — Cloud Run blocks outbound port 25, so 587 or 465 only. Host, username and app password live in Secret Manager and are never in the repo or in `.env` outside local development.
+
+- Sends go through the `send_email` Celery task with retry and exponential backoff, so a slow or rate-limited SMTP host never blocks a request.
+- Templates are HTML + plain text, rendered server-side; the OTP template states the code, the five-minute expiry and that nobody from ExtraSchool will ever ask for it.
+- Per-address rate limit of 1 send/min matches the OTP rule; a suppression list holds hard bounces.
+- Local and test runs use a dev sink that writes `.eml` files to disk instead of sending.
+- SPF and DKIM on the sending domain, and the provider's daily send cap verified before the pilot — a consumer mailbox typically allows a few hundred messages a day, which is ample for examiner sign-ins but must be checked, not assumed.
+
+---
+
+## 4. Database (PostgreSQL 16)
+
+Core tables (all with `created_at`, `updated_at`; soft delete where noted):
+
+- `users`, `role_grants`, `sessions` (Redis), `devices`, `otp_codes`
+- `evaluations`, `folders` (self-referencing; `path` ltree or materialised text), `students` (unique `(evaluation_id, unique_code)`), `print_runs`
+- `rubric_versions` (immutable once used), `passage_templates`, `passages`, `reference_images`
+- `entries`, `ai_results` (one per pass per rubric version), `final_scores` (append-only), `human_check_rules`, `human_check_queue`
+- `runs`, `exports`, `audit_log` (append-only; no UPDATE/DELETE grants)
+- `words` (soft delete, `version` bigint from a sequence for sync), `word_audio`, `exam_sessions`, `exam_session_words`
+
+Indexes: `students(evaluation_id, unique_code)`, `students(evaluation_id, state_id, class)`, trigram on `students.name`, `students.school_id`; `entries(folder_id, status)`, `entries(student_id)`; `ai_results(entry_id, rubric_version_id)`; `final_scores(entry_id, created_at desc)`; `words(version)`, trigram on `words.word`, `words.meaning`; `audit_log(evaluation_id, created_at desc)`.
+
+Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties share; all reads scoped by evaluation/folder in the query, never filtered in Python; migrations are forward-only and reviewed; nightly backups with 30-day retention and tested restore.
+
+---
+
+## 5. Portal frontend (React)
+
+- React 18, TypeScript strict, Vite, React Router, TanStack Query (server state, cache keys per endpoint + params), Zustand for UI state, React Hook Form + Zod, Tailwind with the design tokens from `DESIGN.md`, shadcn-style primitives in `packages/ui`.
+- Routes mirror the step flow: `/modules`, `/evaluations`, `/evaluations/:id/{overview|setup|students|barcodes|entries|reconcile|evaluate|human-check|results|report|audit}`, `/spell-bee`, `/admin/users`. Folder selection lives in the URL (`?folder=`).
+- Lists: server-driven pagination, filters and sort in the URL (shareable, back-button safe); debounced search (300 ms); virtualised rows for tables above 200 rows; skeleton loading; empty and error states on every list.
+- Uploads: presigned PUT directly to GCS with per-file progress, concurrency 4, retry; barcode decode happens server-side (client only previews thumbnails).
+- Human check: prefetch next sheet image; keyboard shortcuts (A, N, P, F, H); optimistic update on accept/save with rollback on failure; images via signed URLs refreshed on 403.
+- Performance budget: first load ≤ 250 kB gzipped JS, route-level code splitting, images lazy, LCP ≤ 2.5 s on 4G, Lighthouse ≥ 90.
+- Accessibility: WCAG 2.1 AA; focus visible; all actions reachable by keyboard; table headers with scope; colour never the only signal.
+- i18n ready (strings in `messages/en.json`), dates and numbers via `Intl`.
+
+---
+
+## 6. Examiner desktop app (Electron)
+
+- Electron 33 + React (same `packages/ui`), `electron-vite`, TypeScript. Main process: window management, secure storage (`safeStorage`), SQLite via `better-sqlite3`, auto-update (`electron-updater`, signed), content protection.
+- **Content protection**: the examiner overlay is its own frameless always-on-top `BrowserWindow` with `setContentProtection(true)` (Windows `WDA_EXCLUDEFROMCAPTURE`, macOS `NSWindowSharingNone`), so screen sharing of the whole display never shows it. The stage is a normal window. Both windows talk over IPC (`contextBridge`, no `nodeIntegration`).
+- Offline-first: words and audio cached locally (`words.db`, `audio/`); `sync?since=version` on launch, on the Sync button and when the 60 s status poll reports updates (badge "n new words — sync"). Exam sessions are written locally first and uploaded with retry; never lost on crash.
+- Exam engine: pool = words of chosen level and scope; random draw without repeat within the session; 3-2-1 countdown then play; Level 2 reveals the meaning after the first play; Next, End Level 1 → Level 2, End session; summary with per-level counts and plays.
+- Audio: play cached MP3 through an `<audio>` element; if a word has no audio yet, fall back to `speechSynthesis` en-GB and flag it for regeneration.
+- Keyboard: Space play, N next, H hide/show overlay, Esc end-session dialog.
+- **Pre-flight before each session**: choose the audio output device, play a test word, and show a checklist for the examiner's own Teams or Zoom call — share the whole screen, turn on "include system audio" so the student actually hears the word, and confirm the examiner card is absent from the share preview. Skipping system audio is the single most likely way a live session fails.
+- Packaging: `electron-builder` on GitHub Actions runners, code-signed (EV cert on Windows, notarised on macOS), published to **GitHub Releases** which `electron-updater` reads directly as the update feed, channel per environment; crash reports via Sentry; logs in the user data folder with rotation.
+- Security: tokens in `safeStorage`; no remote content loaded; CSP; update feed over HTTPS with signature check.
+
+---
+
+## 7. Cross-cutting
+
+### 7.1 Performance and optimisation
+- API p95 ≤ 300 ms for list endpoints at 100k students; measured in CI with k6 against staging.
+- Keyset pagination everywhere; counts cached; heavy aggregations (report KPIs) via materialised views refreshed on finalise and on a 5-minute schedule.
+- Redis cache for folder trees, rubric resolution and human-check slices (invalidated on write).
+- Image pipeline: 1024 px scoring copy, 320 px thumbnail, WebP, generated once; originals never served to the UI.
+- Model cost: image cap, prompt caching, per-folder spend cap, batch API for overnight runs.
+- DB: connection pooling (PgBouncer), `EXPLAIN` checks in review for new queries, no N+1 (SQLAlchemy `selectinload`).
+- Frontend: TanStack Query stale-while-revalidate, prefetch next page, virtualised tables, memoised rows.
+
+### 7.2 Security and privacy
+- Children's data: only roll number, name, school, organiser, state, class; images of work only; per-evaluation export and deletion; retention 24 months default; provider contracts exclude training on submitted data; India-region hosting.
+- Signed URLs 15 min; private buckets; TLS 1.2+; HSTS; secrets in Secret Manager; dependency scanning (Dependabot, `pip-audit`, `npm audit`); OWASP ASVS L2 checklist before release.
+
+### 7.3 Observability
+- Structured JSON logs (structlog), OpenTelemetry traces (API → worker → model call), Sentry for errors on all three apps, dashboards: queue depth, scoring throughput, model latency and cost per folder, error rate, p95 latency.
+
+### 7.4 Testing
+| Layer | Tooling | Gate |
+| --- | --- | --- |
+| Python unit | pytest, hypothesis for ranking/slicing/word-diff | 90% on `packages/core` |
+| API | pytest + httpx against a test Postgres; fake scorer | all endpoints incl. pagination edge cases |
+| Frontend unit | Vitest + Testing Library | components and hooks |
+| E2E | Playwright: sign-in → master → barcodes → upload → reconcile → evaluate → human check → report; examiner: OTP → sync → exam → summary | nightly + before release |
+| Load | k6 on staging | p95 budgets |
+| Golden sets | 30 handwriting sheets, 30 drawings with expected scores | every prompt or model change |
+| Desktop | Playwright-Electron smoke; manual content-protection check on Windows and macOS | release |
+
+### 7.5 CI/CD — GitHub Actions to Google Cloud
+
+Source, CI, releases and installer hosting all live in one private GitHub repo. Nothing else holds credentials.
+
+**Identity.** GitHub authenticates to GCP through **Workload Identity Federation** over OIDC. No service-account JSON key is ever created, stored as a repo secret, or rotated by hand. The only GCP value in GitHub is the workload-identity provider path, which is not a secret.
+
+**On every pull request**
+- ruff, eslint, `tsc --noEmit`
+- pytest unit tests; API tests against a Postgres service container
+- OpenAPI client drift check — fails if `packages/api-client` is stale
+- Docker build (not pushed)
+- `terraform plan` against the staging project, posted as a PR comment
+
+**On merge to `main`** → GitHub Environment `staging`
+- Build and push `api` and `web` images to Artifact Registry
+- Run Alembic migrations as a Cloud Run Job and wait for success
+- Deploy both services to Cloud Run; smoke test; shift traffic
+- `terraform apply` for staging
+
+**On a version tag** (`v1.2.3`) → GitHub Environment `production`, with a **required reviewer**
+- Promote the exact image digest already tested on staging — never a rebuild
+- Migrations as a Cloud Run Job first, then a gradual traffic shift
+- Rollback = route traffic to the previous Cloud Run revision, one command
+
+**Branch protection on `main`:** PR required, one approving review, all checks green, no force-push. Two reviewers for `packages/core` and for anything under `infra/migrations`. Secret scanning with push protection is on.
+
+**Electron releases.** A tag also triggers a `windows-latest` + `macos-latest` build matrix: `electron-builder` produces the installers, signs them (EV certificate on Windows, notarisation on macOS), and publishes to **GitHub Releases**. `electron-updater` reads that same GitHub Releases feed, so the update channel needs no separate hosting. Release notes come from the tag.
+
+### 7.6 Git and quality
+- Trunk-based with short-lived branches; conventional commits; PR template with "pagination?", "indexes?", "audit log?", "tests?" checkboxes; two reviewers for `core/` and migrations; ADRs for decisions.
+
+---
+
+## 8. Delivery plan
+
+**Spell Bee ships first, end to end, before Evaluation starts.** The task plan in `TASKS.xlsx` is the authority; this table is its summary.
+
+| Phase | Weeks | Scope | Exit gate |
+| --- | --- | --- | --- |
+| 0 Foundation | 1–5 | Monorepo, GitHub CI/CD, GCP via Terraform, design system, FastAPI conventions, pagination, auth, SMTP mailer, roles and grants, audit, Celery, presigned storage, users screen | An admin signs in on staging, creates a user, and every write lands in the audit log |
+| 1 Spell Bee portal | 6–7 | Words CRUD with the sync version sequence, Excel import/export with a row report, Cloud TTS audio, examiner users and devices, sync and session endpoints, sessions report | 500 words imported, each with British-English audio inside a minute |
+| 2 Examiner app | 8–11 | Electron shell, email + OTP sign-in, delta sync and offline cache, exam engine, student stage, protected overlay, pre-flight check, summary upload, signed installers | A full offline exam runs on Windows and macOS from an installed build |
+| 3 Spell Bee release | 12–14 | E2E tests, content-protection verification on Teams and Zoom, backup restore drill, security review, runbook and training, production release | **Spell Bee v1 live.** Five real sessions run by examiners; the overlay provably never appears in a share |
+| 4 Evaluation foundation | 15–18 | Evaluations list/create, student master upload, folders and codes, barcode PDF, presigned intake, reconcile | A master uploads; labels print; scans reconcile |
+| 5 Handwriting | 19–22 | Rubric versions, Gemini scorer, transcription + accuracy, scoring runs, human-check slice, marks with reasons, results + Excel | 500 booklets marked in staging |
+| 6 Drawing | 23–24 | Class-wise references, flag + score passes, judge screen, compare | Judges clear a test folder |
+| 7 Reports | 25–26 | Merged report, top-N buckets, PDF, saved views, global search, audit screen, overview | Report equals folder exports row for row |
+| 8 Evaluation pilot | 27–28 | Live evaluation per module, load test, golden sets, security sign-off | Acceptance criteria met |
+
+Team: 2 backend, 2 frontend (one also owns Electron), 1 QA, part-time design and PM. 269 estimated days: Backend 130, Frontend 107, QA 21, PM 11.
+
+**Known slack.** Phases 1–3 are a narrow slice — Spell Bee needs far more frontend than backend. From about week 8 the backend has spare capacity, and the cheapest way to compress the schedule is to start the Evaluation backend (PT-003, PT-008, PT-006) in parallel during the examiner-app phase. That is an option, not the plan; it only helps if it does not slow the Spell Bee release.
+
+---
+
+## 9. Acceptance criteria
+
+### 9.1 Spell Bee v1 (end of phase 3 — the first production release)
+
+- Words import from Excel with a report of added, updated and rejected rows, each rejection giving a reason.
+- Every word has generated British-English audio within 1 minute of creation.
+- An examiner signs in with an emailed OTP, with no SMS provider involved; an organiser can see and revoke their devices.
+- The desktop app syncs deltas, shows the "new words" badge within 2 minutes of a portal change, and runs a complete exam with the network disconnected.
+- **The examiner overlay is invisible in a shared screen on Windows and macOS, in both Teams and Zoom** — in the live share, the share preview, and a recording.
+- Session results reach the portal exactly once, even when the upload is interrupted.
+- Installers are signed and notarised, published to GitHub Releases, and auto-update works from the previous version.
+- A Cloud SQL restore has been performed in a drill.
+
+### 9.2 Full platform (end of phase 8)
+
+- Every list endpoint paginated, filterable and sortable; no endpoint returns more than 200 rows.
+- Sheets uploaded by presigned URL and matched by barcode or placed on the unidentified list; zero images proxied through the API.
+- 100% of scored entries have a pinned model, rubric version and raw reply; none scored twice per version; rubric change after scoring shows the stale count and re-evaluates on request.
+- Human check shows only the configured slice; changed marks carry a reason; bulk and accept-all actions are single audit entries.
+- Merged report equals the union of folder results; ties share rank; exports carry applied filters.
+- Everything in §9.1 still holds after the Evaluation work lands.
+- p95 API latency ≤ 300 ms on list endpoints; search ≤ 500 ms across 100k students.
+- Security checklist signed off; backups restored in a drill.

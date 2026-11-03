@@ -1,0 +1,58 @@
+default_install_hook_types: [pre-commit, commit-msg]
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: ^(prototype/|.*\.md$)
+      - id: end-of-file-fixer
+        exclude: ^(prototype/|assets/)
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+        exclude: ^(tsconfig.*\.json|\.vscode/)
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.0
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: eslint
+        name: eslint
+        entry: pnpm exec eslint --fix
+        language: system
+        types_or: [ts, tsx, javascript, jsx]
+        exclude: ^(prototype/|packages/api-client/src/)
+        pass_filenames: true
+
+      - id: prettier
+        name: prettier
+        entry: pnpm exec prettier --write
+        language: system
+        types_or: [ts, tsx, javascript, jsx, json, yaml, css]
+        exclude: ^(prototype/|packages/api-client/src/|pnpm-lock\.yaml)
+        pass_filenames: true
+
+      - id: conventional-commit
+        name: conventional commit message
+        entry: python infra/scripts/check_commit_msg.py
+        language: system
+        stages: [commit-msg]

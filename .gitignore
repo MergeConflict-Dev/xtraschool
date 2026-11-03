@@ -1,0 +1,62 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Builds
+dist/
+build/
+out/
+.vite/
+*.tsbuildinfo
+release/
+
+# Secrets and local config — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+service-account*.json
+gcp-credentials*.json
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+
+# Local data
+*.sqlite
+*.sqlite3
+*.db
+/tmp/
+mail-sink/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*

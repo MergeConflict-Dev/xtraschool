@@ -1,0 +1,9 @@
+node_modules
+dist
+build
+out
+.venv
+prototype
+packages/api-client/src
+pnpm-lock.yaml
+*.md
