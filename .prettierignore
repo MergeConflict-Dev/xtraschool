@@ -4,6 +4,7 @@ build
 out
 .venv
 prototype
+spikes
 packages/api-client/src
 pnpm-lock.yaml
 *.md

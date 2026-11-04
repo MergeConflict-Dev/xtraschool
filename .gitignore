@@ -60,3 +60,6 @@ desktop.ini
 *.log
 npm-debug.log*
 pnpm-debug.log*
+
+# Spike captures (EX-019) — screenshots of a screen share, never committed
+spikes/**/capture-*.png

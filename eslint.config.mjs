@@ -14,6 +14,7 @@ export default tseslint.config(
       '**/.vite/**',
       '.venv/**',
       'prototype/**',
+      'spikes/**',
       'packages/api-client/src/**',
     ],
   },
