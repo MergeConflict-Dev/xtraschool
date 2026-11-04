@@ -70,6 +70,9 @@ typecheck: ## Type-check the TypeScript projects
 test: ## Run the Python test suite
 	uv run pytest
 
+test-web: ## Run the frontend test suite
+	pnpm run test
+
 check: ## Everything CI runs
 	uv run ruff check .
 	uv run ruff format --check .
@@ -77,6 +80,7 @@ check: ## Everything CI runs
 	pnpm run lint
 	pnpm run format:check
 	pnpm run typecheck
+	pnpm run test
 
 clean: ## Remove build output and caches
 	rm -rf node_modules .venv **/dist **/node_modules .ruff_cache .pytest_cache **/*.tsbuildinfo

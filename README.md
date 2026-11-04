@@ -98,7 +98,8 @@ app cannot be built or tested until it exists.
 | `SH-004` GCP and Terraform | Done — three roots. bootstrap + platform applied; `env` pending. |
 | `SH-011` FastAPI skeleton | Done — layering, envelope, RFC 7807, request id, Alembic |
 | `SH-013` Auth: email/password sessions | Done — Argon2id, Postgres sessions, CSRF, rate limits, reset links, `make seed` |
-| `SH-009` Design system | Next |
+| `SH-009` Design system | Done — tokens and 11 primitives in `packages/ui`. Not yet seen in a browser; `SH-010` adds screenshots. |
+| `SH-010` Storybook and visual regression | Next |
 
 Two things CI cannot do yet, by design: the OpenAPI drift check waits for the
 FastAPI app (`SH-011`/`SH-018`) and the Docker build waits for a Dockerfile

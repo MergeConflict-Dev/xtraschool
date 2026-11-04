@@ -82,7 +82,7 @@ jobs:
         run: uv run pytest --cov --cov-report=term-missing
 
   node:
-    name: Node — lint, format, types
+    name: Node — lint, format, types, tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -107,6 +107,9 @@ jobs:
 
       - name: tsc
         run: pnpm run typecheck
+
+      - name: vitest
+        run: pnpm run test
 
   commit-messages:
     name: Commit messages

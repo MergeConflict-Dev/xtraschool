@@ -1,0 +1,223 @@
+/*
+ * Pill, Card and Table — DESIGN.md 2.4.
+ *
+ * Grouped because all three are Tier 1 elevation: a 1 px border and no
+ * shadow. Shadows start at popovers.
+ */
+
+/* --- pill ----------------------------------------------------------- *
+ * "22 px, 12 px/600, full radius, semantic colours." Principle 4: colour
+ * means something. Indigo is action, green done, amber needs a person, red
+ * a discrepancy -- so a pill's tone is a statement, not decoration. */
+
+.es-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  background: var(--silver);
+  color: var(--silvert);
+  font-size: 12px;
+  font-weight: 600;
+  font-feature-settings: 'tnum' 1;
+  white-space: nowrap;
+}
+
+.es-pill--success {
+  background: var(--greens);
+  color: var(--green);
+}
+
+.es-pill--warning {
+  background: var(--ambers);
+  color: var(--amber);
+}
+
+.es-pill--danger {
+  background: var(--reds);
+  color: var(--red);
+}
+
+.es-pill--accent {
+  background: var(--aipill);
+  color: var(--acci);
+}
+
+.es-pill--brand {
+  background: var(--brands);
+  color: var(--brand);
+}
+
+.es-pill--gold {
+  background: var(--gold);
+  color: var(--goldt);
+}
+
+.es-pill--silver {
+  background: var(--silver);
+  color: var(--silvert);
+}
+
+.es-pill--bronze {
+  background: var(--bronze);
+  color: var(--bronzet);
+}
+
+.es-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+  flex: none;
+}
+
+/* --- card ----------------------------------------------------------- */
+
+.es-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+
+.es-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.es-card__title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-card__subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.es-card__body {
+  padding: 16px 18px;
+}
+
+/* A table fills its card edge to edge: the card's border is already the
+ * table's border, and padding would leave the sticky header floating. */
+.es-card--flush .es-card__body {
+  padding: 0;
+}
+
+.es-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+
+/* --- table ---------------------------------------------------------- *
+ * "In a bordered card, sticky header on --page, labels sentence case, rows
+ * 44 px with --rule lines, row hover --page, numeric columns right-aligned
+ * mono, wide tables scroll inside the card." */
+
+.es-table-scroll {
+  overflow: auto;
+  /* The radius has to be repeated here or the scroll container's corners
+   * poke through the card's rounded ones. */
+  border-radius: 0 0 var(--r-card) var(--r-card);
+  max-height: 100%;
+}
+
+.es-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.es-table th,
+.es-table td {
+  text-align: left;
+  padding: 0 12px;
+  height: 44px;
+  border-top: 1px solid var(--rule);
+  vertical-align: middle;
+}
+
+.es-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 38px;
+  border-top: 0;
+  /* Opaque, not transparent: rows scrolling underneath must not show
+   * through. --page is also what makes the header read as a header against
+   * the white panel. */
+  background: var(--page);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* The sticky header has no bottom border of its own -- the first row's
+ * border-top would scroll away underneath it. A shadow-less pseudo-element
+ * stays put. */
+.es-table thead th::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 1px;
+  background: var(--border);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-table tbody tr:hover td {
+    background: var(--page);
+  }
+}
+
+.es-table tbody tr[data-clickable='true'] {
+  cursor: pointer;
+}
+
+/* Numbers right-aligned and mono so the digits line up down the column and
+ * a longer figure is visibly longer. */
+.es-table .es-table__num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.es-table__empty {
+  padding: 40px 18px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+/* Sortable column headers are buttons, so they are reachable by keyboard
+ * and announced as controls rather than as text that happens to react. */
+.es-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.es-table__sort-arrow {
+  font-size: 10px;
+  opacity: 0.7;
+}

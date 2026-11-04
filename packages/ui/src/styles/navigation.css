@@ -1,0 +1,202 @@
+/*
+ * Pager and StepStrip — DESIGN.md 2.4.
+ */
+
+/* --- pager ---------------------------------------------------------- *
+ * "< 1 2 ... n >, current page filled indigo; 'showing 1-24 of 44' line;
+ * filters reset to page 1." The count line is not decoration: on a filtered
+ * list it is the only place the result total appears. */
+
+.es-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.es-pager__summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-feature-settings: 'tnum' 1;
+}
+
+.es-pager__pages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.es-pager__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background var(--dur-control) ease,
+    border-color var(--dur-control) ease,
+    color var(--dur-control) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-pager__btn:hover:not(:disabled):not([aria-current='page']) {
+    background: var(--page);
+  }
+}
+
+.es-pager__btn[aria-current='page'] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+  font-weight: 600;
+}
+
+.es-pager__btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The gap marker is not a button: there is no page to go to, and making it
+ * focusable puts a dead stop in the middle of the tab order. */
+.es-pager__gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 32px;
+  color: var(--muted);
+  font-size: 13px;
+  user-select: none;
+}
+
+@media (pointer: coarse) {
+  .es-pager__btn {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+/* --- step strip ----------------------------------------------------- *
+ * "Numbered circles joined by a connector line; done = green with a tick,
+ * current = indigo, future = grey; wraps on narrow screens; counts as an
+ * amber pill."
+ *
+ * The strip is the spine of principle 2 -- every evaluation walks the same
+ * numbered path -- so it has to answer "where am I, what is behind me, what
+ * is left" without being read word by word. */
+
+.es-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.es-steps__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Each item carries the connector that follows it, so the line is part
+   * of the step rather than an extra element to keep in sync. */
+  flex: 0 1 auto;
+}
+
+.es-steps__item:not(:last-child)::after {
+  content: '';
+  width: 28px;
+  height: 1px;
+  margin: 0 10px;
+  background: var(--border);
+  flex: none;
+}
+
+/* A completed run's connectors go green too, so the eye can see how far it
+ * got without reading a single label. */
+.es-steps__item[data-state='done']:not(:last-child)::after {
+  background: var(--greens);
+}
+
+.es-steps__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--dur-control) ease;
+}
+
+.es-steps__button:disabled {
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-steps__button:hover:not(:disabled) {
+    color: var(--text);
+  }
+}
+
+.es-steps__marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--muted);
+  flex: none;
+  transition:
+    background var(--dur-control) ease,
+    border-color var(--dur-control) ease,
+    color var(--dur-control) ease;
+}
+
+.es-steps__item[data-state='done'] .es-steps__marker {
+  background: var(--greens);
+  border-color: var(--greens);
+  color: var(--green);
+}
+
+.es-steps__item[data-state='current'] .es-steps__marker {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+}
+
+.es-steps__item[data-state='current'] .es-steps__button {
+  color: var(--acci);
+  font-weight: 600;
+}
+
+.es-steps__count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  background: var(--ambers);
+  color: var(--amber);
+}

@@ -1,0 +1,159 @@
+/*
+ * Input, Select and the field furniture around them — DESIGN.md 2.4.
+ *
+ * "Inputs: 36 px, grey at rest (--page), white + indigo border + 3 px wash
+ * halo on focus. Numeric fields are text boxes with inputmode=numeric|
+ * decimal, digits only, no spinners, clamped on blur."
+ *
+ * Grey at rest is the part worth keeping: on a white panel it is what makes
+ * a field look like a field without a heavy border.
+ */
+
+.es-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* DESIGN.md 2.2 label style: 12-12.5 / 600 / +0.01em, sentence case. */
+.es-field__label {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text2);
+}
+
+.es-field__hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.es-field__error {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--red);
+}
+
+.es-field__required {
+  color: var(--red);
+  margin-left: 2px;
+}
+
+.es-input,
+.es-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+  transition:
+    background var(--dur-control) ease,
+    border-color var(--dur-control) ease,
+    box-shadow var(--dur-control) ease;
+}
+
+.es-input::placeholder {
+  color: var(--faint);
+}
+
+/*
+ * The 3 px wash halo is a box-shadow, not an outline, so it follows the
+ * border radius. :focus rather than :focus-visible -- a text field that
+ * gives no sign of being focused when clicked is a field people type into
+ * by accident.
+ */
+.es-input:focus,
+.es-select:focus {
+  outline: none;
+  background: var(--panel);
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--accs);
+}
+
+.es-input:disabled,
+.es-select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.es-input[aria-invalid='true'],
+.es-select[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.es-input[aria-invalid='true']:focus,
+.es-select[aria-invalid='true']:focus {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px var(--reds);
+}
+
+@media (pointer: coarse) {
+  .es-input,
+  .es-select {
+    min-height: 44px;
+  }
+}
+
+/* --- numeric -------------------------------------------------------- */
+
+/*
+ * Numeric fields are type="text" with inputmode, never type="number".
+ * type="number" brings spinners nobody wants, scroll-wheel edits that
+ * silently change a mark when someone scrolls the page, and a value that
+ * reads back as "" the moment the text is not a valid number -- so a typo
+ * looks identical to an empty field.
+ */
+.es-input--numeric {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  width: 84px;
+}
+
+.es-input--numeric.es-input--sm {
+  width: 64px;
+  height: 32px;
+  padding: 0 8px;
+}
+
+/* --- select --------------------------------------------------------- */
+
+.es-select {
+  /* Room for the chevron, which is a background image rather than an
+   * element so the control stays a real <select> and keeps the platform
+   * dropdown, its keyboard behaviour and its screen-reader support. */
+  padding-right: 32px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5 6 6.5l5-5' stroke='%236b7280' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+
+.es-select--sm {
+  height: 32px;
+  font-size: 13px;
+}
+
+/* --- checkbox ------------------------------------------------------- */
+
+.es-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13.5px;
+  color: var(--text2);
+}
+
+.es-checkbox input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--acc);
+  flex: none;
+  cursor: pointer;
+}

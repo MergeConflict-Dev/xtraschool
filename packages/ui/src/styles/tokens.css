@@ -1,0 +1,170 @@
+/*
+ * Design tokens — DESIGN.md section 2, "Executive Precision".
+ *
+ * The custom property names are unprefixed (--page, --acc, --text) because
+ * DESIGN.md names them that way and both prototypes use them. That is a
+ * deliberate collision risk: an app defining its own --border would fight
+ * this file. Class names carry the `es-` prefix instead, where collisions
+ * are likelier and the cost of renaming is lower.
+ *
+ * THEMING
+ *
+ * DESIGN.md: "Light mode is the default; a header toggle switches and
+ * remembers the choice." So light is what you get with no attribute at all,
+ * rather than whatever the operating system prefers — the prototype follows
+ * the OS, and this deliberately does not. `data-theme="system"` is the
+ * opt-in third state for people who want their OS honoured, which is what
+ * the theme toggle cycles through.
+ *
+ * Setting the attribute on <html> before first paint avoids a flash of the
+ * wrong theme; see theme.ts.
+ */
+
+:root {
+  /* --- surfaces ----------------------------------------------------- */
+  --page: #f6f7f9;
+  --panel: #ffffff;
+  --border: #e5e7eb;
+  --rule: #f1f3f6;
+  --hover: #f1f3ff;
+
+  /* --- text --------------------------------------------------------- */
+  --text: #111827;
+  --text2: #374151;
+  --muted: #6b7280;
+  --faint: #9ca3af;
+
+  /* --- accent: action and selection --------------------------------- */
+  --acc: #4f46e5;
+  --acch: #4338ca;
+  --accs: #eef2ff;
+  --acci: #3730a3;
+  --aipill: #e0e7ff;
+
+  /* --- brand: logo accents, top-priority items ---------------------- */
+  --brand: #ea580c;
+  --brand2: #f97316;
+  --brands: #fff1e8;
+
+  /* --- semantic: colour means something (principle 4) --------------- */
+  --green: #065f46;
+  --greens: #d1fae5;
+  --amber: #92400e;
+  --ambers: #fef3c7;
+  --red: #991b1b;
+  --reds: #fee2e2;
+
+  /* --- rank badges -------------------------------------------------- */
+  --gold: #fef3c7;
+  --goldt: #92400e;
+  --silver: #f3f4f6;
+  --silvert: #374151;
+  --bronze: #fde8d7;
+  --bronzet: #9a3412;
+
+  /* --- elevation, DESIGN.md 2.3 ------------------------------------- */
+  /* Tier 1 panels carry a border and no shadow, so there is no token. */
+  --shadow: 0 1px 2px rgb(16 24 40 / 5%);
+  --shadow-hover: 0 4px 12px rgb(16 24 40 / 10%);
+  --shadow-popover: 0 12px 32px rgb(16 24 40 / 14%);
+  --shadow-slideover: -12px 0 32px -20px rgb(17 24 39 / 25%);
+  --shadow-modal: 0 24px 60px rgb(0 0 0 / 30%);
+  --backdrop-slideover: rgb(17 24 39 / 35%);
+  --backdrop-modal: rgb(17 24 39 / 45%);
+
+  /* --- radius, DESIGN.md 2.3 ---------------------------------------- */
+  --r-pill: 999px;
+  --r-control: 8px;
+  --r-card: 10px;
+  --r-overlay: 16px;
+  --r-kbd: 4px;
+
+  /* --- motion ------------------------------------------------------- *
+   * Not in DESIGN.md; added here so timing is a decision made once.
+   * The built-in CSS easings are too weak to read as intentional, and
+   * ease-in is absent on purpose: it delays the first few frames, which
+   * are the ones the eye is on, so it feels slower than it is. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 160ms;
+  --dur-control: 120ms;
+  --dur-overlay: 240ms;
+  /* Overlays leave faster than they arrive: the user has already decided. */
+  --dur-overlay-exit: 180ms;
+
+  /* --- type, DESIGN.md 2.2 ------------------------------------------ */
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-hand: Caveat, cursive;
+
+  color-scheme: light;
+}
+
+/* Explicit dark, chosen from the toggle. */
+:root[data-theme='dark'] {
+  --page: #0f1117;
+  --panel: #171a23;
+  --border: #262b38;
+  --rule: #1f2430;
+  --hover: #1c2030;
+  --text: #f3f4f6;
+  --text2: #d1d5db;
+  --muted: #8b93a7;
+  --faint: #6b7280;
+  --acc: #818cf8;
+  --acch: #a5b4fc;
+  --accs: #1e2140;
+  --acci: #c7d2fe;
+  --aipill: #1e2140;
+  --brands: #3a2412;
+  --green: #86efac;
+  --greens: #113228;
+  --amber: #fcd34d;
+  --ambers: #3a2d12;
+  --red: #fca5a5;
+  --reds: #3b1d1d;
+  --gold: #3a2d12;
+  --goldt: #fcd34d;
+  --silver: #262b38;
+  --silvert: #d1d5db;
+  --bronze: #3a2214;
+  --bronzet: #fdba74;
+
+  color-scheme: dark;
+}
+
+/* The opt-in third state: follow the operating system. */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --page: #0f1117;
+    --panel: #171a23;
+    --border: #262b38;
+    --rule: #1f2430;
+    --hover: #1c2030;
+    --text: #f3f4f6;
+    --text2: #d1d5db;
+    --muted: #8b93a7;
+    --faint: #6b7280;
+    --acc: #818cf8;
+    --acch: #a5b4fc;
+    --accs: #1e2140;
+    --acci: #c7d2fe;
+    --aipill: #1e2140;
+    --brands: #3a2412;
+    --green: #86efac;
+    --greens: #113228;
+    --amber: #fcd34d;
+    --ambers: #3a2d12;
+    --red: #fca5a5;
+    --reds: #3b1d1d;
+    --gold: #3a2d12;
+    --goldt: #fcd34d;
+    --silver: #262b38;
+    --silvert: #d1d5db;
+    --bronze: #3a2214;
+    --bronzet: #fdba74;
+
+    color-scheme: dark;
+  }
+}

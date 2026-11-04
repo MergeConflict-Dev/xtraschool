@@ -1,0 +1,25 @@
+/*
+ * @extraschool/ui — the whole stylesheet.
+ *
+ *   import '@extraschool/ui/styles.css'
+ *
+ * One import rather than a CSS file per component, because this package is
+ * consumed as TypeScript source by two different bundlers (Vite for the
+ * portal, electron-vite for the renderer). A component that imports its own
+ * CSS needs every consumer's bundler to agree about CSS-in-TS imports and
+ * needs an ambient module declaration to keep tsc quiet; one stylesheet
+ * needs neither, and lets the app decide where these rules sit in the
+ * cascade.
+ *
+ * Order matters: tokens define the custom properties everything else reads,
+ * base sets the ground, components come last.
+ */
+
+@import './styles/tokens.css';
+@import './styles/base.css';
+@import './styles/button.css';
+@import './styles/field.css';
+@import './styles/surface.css';
+@import './styles/navigation.css';
+@import './styles/overlay.css';
+@import './styles/toast.css';

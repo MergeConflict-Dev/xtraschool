@@ -1,0 +1,128 @@
+/*
+ * Toast — DESIGN.md 2.4: "one line, bottom centre, 2 s; errors say what
+ * went wrong and what to do."
+ *
+ * Two seconds is short, so the entrance has to be quick or a third of the
+ * toast's life is spent arriving. Enter and exit are both transitions on a
+ * data attribute: toasts arrive in bursts (a bulk import reports row after
+ * row) and keyframes would restart each time one is added.
+ */
+
+.es-toaster {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  /* translateX rather than margin so the stack centres whatever its width,
+   * and pointer-events none so a toast over a button does not eat clicks
+   * aimed at the page. */
+  transform: translateX(-50%);
+  pointer-events: none;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 32px));
+}
+
+.es-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-popover);
+  font-size: 13.5px;
+  line-height: 1.45;
+  pointer-events: auto;
+  /* Enters from below and leaves downwards -- the same direction, so the
+   * motion reads as one object coming and going rather than two events. */
+  transform: translateY(100%);
+  opacity: 0;
+  transition:
+    transform 220ms var(--ease-out),
+    opacity 220ms var(--ease-out);
+}
+
+.es-toast[data-state='open'] {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+/* Leaving is faster than arriving: the message has been read, and a slow
+ * exit just holds up whatever is behind it. */
+.es-toast[data-state='closed'] {
+  transform: translateY(100%);
+  opacity: 0;
+  transition-duration: 160ms;
+}
+
+.es-toast__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--muted);
+}
+
+.es-toast--success .es-toast__dot {
+  background: var(--green);
+}
+
+.es-toast--error .es-toast__dot {
+  background: var(--red);
+}
+
+.es-toast--warning .es-toast__dot {
+  background: var(--amber);
+}
+
+.es-toast__message {
+  flex: 1;
+  min-width: 0;
+}
+
+/* An error gets a second line naming the way out. DESIGN.md section 5:
+ * errors say what went wrong AND what to do. */
+.es-toast__action {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--acc);
+  cursor: pointer;
+}
+
+.es-toast__dismiss {
+  flex: none;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-toast__dismiss:hover {
+    color: var(--text2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-toast,
+  .es-toast[data-state='open'],
+  .es-toast[data-state='closed'] {
+    /* Opacity survives: it is what says "this just arrived". The travel
+     * does not. */
+    transform: none;
+  }
+}

@@ -24,7 +24,16 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        // allowDefaultProject covers tooling configs that deliberately sit
+        // outside every tsconfig's `include`: a vitest config lives beside
+        // package.json, not under src/, and adding it to the build would
+        // break rootDir and emit it into dist.
+        projectService: {
+          // No '**': typescript-eslint rejects it, because a wide glob
+          // drags half the repo into the default project and linting
+          // slows to a crawl.
+          allowDefaultProject: ['*.config.ts', 'packages/*/*.config.ts', 'apps/*/*.config.ts'],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
       globals: { ...globals.es2023 },
@@ -71,7 +80,7 @@ export default tseslint.config(
 
   // Config files sit outside every tsconfig, so type-aware rules cannot run on them.
   {
-    files: ['**/*.config.{js,mjs,cjs}', '*.{js,mjs,cjs}'],
+    files: ['**/*.config.{js,mjs,cjs,ts,mts}', '*.{js,mjs,cjs}'],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: { ...globals.node },

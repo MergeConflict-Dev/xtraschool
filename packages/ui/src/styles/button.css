@@ -1,0 +1,190 @@
+/*
+ * Button — DESIGN.md 2.4.
+ *
+ * "36 px (40 px in forms, 52 px on the examiner stage), 8-10 px radius,
+ * weight 500-600. Primary indigo; secondary white with border; destructive
+ * white with red text and red hairline; soft indigo-wash for secondary
+ * actions in context."
+ */
+
+.es-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--panel);
+  color: var(--text2);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  /* Named properties, never `all`: `all` animates things you did not mean
+   * to, including width when the label changes. */
+  transition:
+    background var(--dur-control) ease,
+    border-color var(--dur-control) ease,
+    color var(--dur-control) ease,
+    transform var(--dur-press) var(--ease-out);
+}
+
+/*
+ * Press feedback. The single highest-value animation in the library: it is
+ * the only confirmation that the interface heard the click before the
+ * result arrives, and it is felt rather than seen.
+ */
+.es-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/*
+ * Hover is gated because a touch device fires it on tap and then keeps it
+ * until something else is tapped -- a button that stays "hovered" after you
+ * have moved on looks broken.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .es-btn:hover:not(:disabled) {
+    background: var(--page);
+  }
+}
+
+/* DESIGN.md 2.5: 44 px minimum on touch. Padding rather than height so the
+ * visual size is unchanged -- the target grows, the button does not. */
+@media (pointer: coarse) {
+  .es-btn {
+    min-height: 44px;
+  }
+}
+
+.es-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* --- variants ------------------------------------------------------- */
+
+.es-btn--primary {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(79 70 229 / 30%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-btn--primary:hover:not(:disabled) {
+    background: var(--acch);
+    border-color: var(--acch);
+  }
+}
+
+.es-btn--soft {
+  background: var(--accs);
+  border-color: transparent;
+  color: var(--acci);
+  font-weight: 600;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-btn--soft:hover:not(:disabled) {
+    background: var(--aipill);
+  }
+}
+
+/* White with red text and a red hairline -- not a solid red button. A
+ * destructive action should be findable, not the loudest thing on screen;
+ * the confirm modal is where the weight belongs. */
+.es-btn--danger {
+  color: var(--red);
+  border-color: var(--reds);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-btn--danger:hover:not(:disabled) {
+    background: var(--reds);
+  }
+}
+
+.es-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* --- sizes ---------------------------------------------------------- */
+
+.es-btn--sm {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+/* DESIGN.md: 40 px in forms. */
+.es-btn--lg {
+  height: 40px;
+  padding: 0 16px;
+}
+
+/* DESIGN.md: 52 px on the examiner stage, where it is read across a room
+ * and pressed by someone who is also running a video call. */
+.es-btn--stage {
+  height: 52px;
+  padding: 0 24px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.es-btn--block {
+  display: flex;
+  width: 100%;
+}
+
+/* --- loading -------------------------------------------------------- */
+
+.es-btn__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentcolor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  /* Fast on purpose. A quicker spinner makes the same wait feel shorter,
+   * which is the cheapest performance win there is. */
+  animation: es-spin 600ms linear infinite;
+  flex: none;
+}
+
+@keyframes es-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/*
+ * The label keeps its space while loading instead of being replaced, so the
+ * button does not change width and shift everything beside it.
+ */
+.es-btn[data-loading='true'] {
+  cursor: progress;
+}
+
+.es-btn__icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-btn:active:not(:disabled) {
+    transform: none;
+  }
+
+  /* The spinner keeps turning: it is the only signal that anything is
+   * happening, and a frozen spinner reads as a hung application. */
+  .es-btn__spinner {
+    animation-duration: 900ms !important;
+  }
+}

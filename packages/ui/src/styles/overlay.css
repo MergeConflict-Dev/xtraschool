@@ -1,0 +1,213 @@
+/*
+ * SlideOver and ConfirmModal — DESIGN.md 2.3 (elevation) and 2.4.
+ *
+ * Tier 3 slide-over: shadow -12px 0 32px -20px, backdrop 35% and NO blur.
+ * Tier 4 modal: shadow 0 24px 60px, backdrop 45% PLUS 2 px blur.
+ *
+ * The blur is the tell. A slide-over sits beside the page and you are meant
+ * to keep reading what is behind it; a modal interrupts, and blurring the
+ * page is how it says so. Getting those the wrong way round makes a
+ * slide-over feel like an error.
+ *
+ * Both animate with transitions rather than keyframes. A keyframe restarts
+ * from zero when retriggered, so opening a slide-over, closing it and
+ * reopening it mid-exit jumps. A transition retargets from wherever it is.
+ */
+
+.es-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  opacity: 0;
+  transition: opacity var(--dur-overlay-exit) var(--ease-out);
+}
+
+.es-overlay[data-state='open'] {
+  opacity: 1;
+  transition-duration: var(--dur-overlay);
+}
+
+/* --- slide-over ----------------------------------------------------- */
+
+.es-overlay--slide {
+  justify-content: flex-end;
+  background: var(--backdrop-slideover);
+}
+
+.es-slideover {
+  display: flex;
+  flex-direction: column;
+  width: 560px;
+  max-width: 100%;
+  height: 100%;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-slideover);
+  /* Percentage, so the panel hides itself by exactly its own width
+   * whatever that turns out to be. */
+  transform: translateX(100%);
+  transition: transform var(--dur-overlay-exit) var(--ease-out);
+}
+
+/* DESIGN.md: wide slide-over 1040 px, for sheet detail. */
+.es-slideover--wide {
+  width: 1040px;
+}
+
+.es-overlay[data-state='open'] .es-slideover {
+  transform: translateX(0);
+  /* The iOS drawer curve: almost all of the travel happens in the first
+   * third, so the panel is legible long before it has finished arriving. */
+  transition: transform var(--dur-overlay) var(--ease-drawer);
+}
+
+.es-slideover__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 28px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+
+.es-slideover__title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.es-slideover__description {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.es-slideover__body {
+  flex: 1;
+  overflow: auto;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.es-slideover__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 28px;
+  border-top: 1px solid var(--border);
+  flex: none;
+}
+
+/* --- modal ---------------------------------------------------------- */
+
+.es-overlay--modal {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--backdrop-modal);
+  backdrop-filter: blur(2px);
+}
+
+.es-modal {
+  width: 440px;
+  max-width: 100%;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-overlay);
+  box-shadow: var(--shadow-modal);
+  /* 0.96, not 0. Nothing in the world appears out of nothing, and a
+   * scale(0) entrance reads as a pop rather than an arrival.
+   *
+   * transform-origin stays centre: a modal is not anchored to the control
+   * that opened it, unlike a popover, so scaling from a corner would point
+   * at nothing. */
+  transform: scale(0.96);
+  transition: transform var(--dur-overlay-exit) var(--ease-out);
+}
+
+.es-overlay[data-state='open'] .es-modal {
+  transform: scale(1);
+  transition-duration: var(--dur-overlay);
+}
+
+.es-modal__body {
+  padding: 24px;
+}
+
+.es-modal__title {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Plain words, DESIGN.md section 5 and principle 1. This is where a
+ * destructive action is explained, so the sentence has to say what will
+ * happen rather than ask "are you sure?". */
+.es-modal__message {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text2);
+}
+
+.es-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+}
+
+/* --- close button --------------------------------------------------- */
+
+.es-overlay__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+  transition:
+    background var(--dur-control) ease,
+    color var(--dur-control) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-overlay__close:hover {
+    background: var(--page);
+    color: var(--text);
+  }
+}
+
+/*
+ * Reduced motion: the overlay still fades, because appearing instantly is
+ * its own kind of jarring, but nothing travels across the screen and the
+ * backdrop blur goes -- a blur that snaps on is worse than no blur at all.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .es-slideover,
+  .es-overlay[data-state='open'] .es-slideover,
+  .es-modal,
+  .es-overlay[data-state='open'] .es-modal {
+    transform: none;
+  }
+
+  .es-overlay--modal {
+    backdrop-filter: none;
+  }
+}
