@@ -16,27 +16,29 @@ make check          # everything CI runs
 
 | Target | What it does |
 | --- | --- |
-| `make up` / `down` | Start / stop Postgres and Valkey |
+| `make up` / `down` | Start / stop Postgres |
 | `make reset` | Destroy the containers **and their data**, then start fresh |
-| `make db-shell` / `redis-shell` | psql / valkey-cli against the local stack |
+| `make db-shell` | psql against the local stack |
 | `make seed` | Demo data (does nothing until SH-011 adds the schema) |
-| `make dev-check` | Verify Postgres, Valkey, GCP config and mail settings |
+| `make dev-check` | Verify Postgres, task queue, GCP config and mail settings |
 
 ### Local ports are deliberately unusual
 
-Postgres is on **15432** and Valkey on **16379**, bound to `127.0.0.1` only.
+Postgres is on **15432**, bound to `127.0.0.1` only.
 
 Developer machines accumulate database instances, and the dangerous failure is not
 a refused connection — it is silently querying another project's database. This
-machine already had Postgres on 5432 and 5433 and Redis on 6379 and 6380 when the
-stack was first brought up. `make dev-check` asserts that the server answering is
-genuinely ours (Postgres 16, Valkey 8 with our extensions), not merely that
-*something* replied.
+machine already had Postgres on 5432 and 5433 when the stack was first brought
+up. `make dev-check` asserts that the server answering is genuinely ours
+(Postgres 16, with our extensions), not merely that *something* replied.
+
+There is no cache or broker container. Production has no Memorystore
+(ADR 0007); background work is Cloud Tasks, which runs inline locally.
 
 Cloud Storage, Vertex AI and Cloud TTS are **not** containerised. They come from a
-real GCP dev project so that signed URLs, IAM and model behaviour are exercised
-from day one. Until `SH-004` creates that project, `make dev-check` reports them as
-unconfigured, which is expected.
+real GCP dev project (`xtraschool-513706`) so that signed URLs, IAM and model
+behaviour are exercised from day one. Run `gcloud auth application-default
+login` once; until then `make dev-check` reports credentials as unconfigured.
 
 ## Layout
 
@@ -72,7 +74,7 @@ unconfigured, which is expected.
 
 - **Hosting is Google Cloud**, asia-south1 throughout. Outside GCP only where unavoidable: GitHub (source, CI, releases, installers), Sentry, and the SMTP host.
 - **Deployment is GitHub Actions → Cloud Run** over Workload Identity Federation. No service-account JSON key exists. Staging deploys on merge to `main`; production deploys on a version tag with a required approval. Desktop installers publish to GitHub Releases, which is also the auto-update feed.
-- **Local development is hybrid**: Postgres and Redis in docker-compose, real GCP dev project for Cloud Storage, Vertex AI and Cloud TTS.
+- **Local development is hybrid**: Postgres in docker-compose, real GCP project for Cloud Storage, Vertex AI and Cloud TTS. Background jobs run inline; there is no broker.
 - **Examiner sign-in is email + OTP over SMTP.** No SMS provider, no DLT registration. Accounts are created by an organiser; there is no self-signup.
 - **The examiner app never hosts or joins a call.** Examiners run their own Teams or Zoom call and share their screen. The content-protected overlay is therefore the feature the product rests on.
 
@@ -85,8 +87,8 @@ unconfigured, which is expected.
 | `SH-001` Monorepo scaffold | Done — layout, ruff/ESLint/Prettier/tsc, pre-commit, PR template, ADRs |
 | `SH-002` Local dev stack | Done — docker-compose, extensions, `.env.example`, `dev-check`, make targets |
 | `SH-003` GitHub repo and CI | Done — `.github/workflows/ci.yml`. Branch protection still to set on GitHub. |
+| `SH-004` GCP and Terraform | Done — three roots, validated. Not yet applied. |
 | `SH-009` Design system | Next |
-| `SH-004` GCP and Terraform | Next |
 
 Two things CI cannot do yet, by design: the OpenAPI drift check waits for the
 FastAPI app (`SH-011`/`SH-018`) and the Docker build waits for a Dockerfile
@@ -100,3 +102,11 @@ protection.
 ## Suggested next prompt for Claude Code
 
 > Read README.md, docs/DEVELOPMENT.md and docs/DESIGN.md. Implement SH-009 from TASKS.xlsx: the packages/ui tokens and primitives from DESIGN.md §2, light and dark, with Storybook. Ask before changing any settled decision.
+
+### Cost
+
+The whole platform runs at about **Rs 1,270/month** in production and
+**Rs 60/month** during development, GST included. Cloud SQL is 95% of that;
+everything else together is Rs 50. `python infra/scripts/gcp_prices.py` prints
+live Mumbai prices from the Cloud Billing Catalog API — read it before changing
+any instance size.

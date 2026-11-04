@@ -1,0 +1,189 @@
+name: Terraform
+
+# Plan on every pull request that touches infrastructure, apply on merge.
+#
+# Authentication is Workload Identity Federation (ADR 0004). No service-account
+# key exists; the two values below are repository *variables*, not secrets,
+# because neither is one:
+#
+#   GCP_WORKLOAD_IDENTITY_PROVIDER  projects/866045239944/locations/global/...
+#   GCP_TERRAFORM_SERVICE_ACCOUNT   es-terraform@xtraschool-513706.iam.gserviceaccount.com
+#
+# Both come from `terraform output` in infra/terraform/platform after its first
+# manual apply. Until they are set, these jobs skip rather than fail red, so a
+# half-configured repository does not block every pull request.
+
+on:
+  pull_request:
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/terraform/**", ".github/workflows/terraform.yml"]
+
+concurrency:
+  # Never two applies against one state file.
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # required to mint the OIDC token for federation
+  pull-requests: write # to post the plan as a comment
+
+env:
+  TF_VERSION: "1.17.1"
+  TF_IN_AUTOMATION: "true"
+  STATE_BUCKET: xtraschool-513706-tfstate
+
+jobs:
+  # fmt and validate need no credentials, so they run on every PR regardless
+  # of whether federation is configured yet.
+  check:
+    name: Format and validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff infra/terraform
+
+      - name: terraform validate
+        run: |
+          set -euo pipefail
+          for dir in infra/terraform/bootstrap infra/terraform/platform infra/terraform/env; do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
+
+  plan:
+    name: Plan (staging)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: check
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Is federation configured yet?
+        id: probe
+        run: |
+          if [ -n "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GCP_WORKLOAD_IDENTITY_PROVIDER is not set. Apply infra/terraform/platform once, then set it from the output."
+          fi
+
+      - uses: google-github-actions/auth@v3.0.0
+        if: steps.probe.outputs.ready == 'true'
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        if: steps.probe.outputs.ready == 'true'
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: terraform plan
+        if: steps.probe.outputs.ready == 'true'
+        id: plan
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/terraform/env init -input=false \
+            -backend-config=staging.backend.hcl
+          terraform -chdir=infra/terraform/env plan -input=false -no-color \
+            -var-file=staging.tfvars -out=tfplan | tee plan.txt
+          # The comment has a 65k character ceiling; keep the tail, which is
+          # where the summary line lives.
+          tail -c 60000 plan.txt > plan.trimmed
+
+      - name: Comment the plan
+        if: steps.probe.outputs.ready == 'true'
+        uses: actions/github-script@v9.0.0
+        with:
+          script: |
+            const fs = require('fs');
+            const plan = fs.readFileSync('plan.trimmed', 'utf8');
+            const body = [
+              '### Terraform plan — staging',
+              '',
+              '<details><summary>Show plan</summary>',
+              '',
+              '```terraform',
+              plan,
+              '```',
+              '',
+              '</details>',
+            ].join('\n');
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo, issue_number: context.issue.number,
+            });
+            const existing = comments.find(c =>
+              c.user.type === 'Bot' && c.body.startsWith('### Terraform plan — staging'));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: context.issue.number, body,
+              });
+            }
+
+  apply:
+    name: Apply (staging)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: staging
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Is federation configured yet?
+        id: probe
+        run: |
+          if [ -n "${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Federation not configured; nothing applied."
+          fi
+
+      - uses: google-github-actions/auth@v3.0.0
+        if: steps.probe.outputs.ready == 'true'
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_TERRAFORM_SERVICE_ACCOUNT }}
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        if: steps.probe.outputs.ready == 'true'
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      # Replans rather than reusing the PR's plan file: main may have moved on
+      # since, and applying a stale plan is how surprises happen.
+      - name: terraform apply
+        if: steps.probe.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/terraform/env init -input=false \
+            -backend-config=staging.backend.hcl
+          terraform -chdir=infra/terraform/env apply -input=false -auto-approve \
+            -var-file=staging.tfvars
+
+  # Production is not applied by CI. It is a deliberate, reviewed act with a
+  # person present — see infra/terraform/README.md. This job exists to say so
+  # out loud rather than leaving the absence to be inferred.
+  production-note:
+    name: Production is applied by hand
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - run: echo "::notice::Production Terraform is applied manually (week 12, SH-006). Staging only here."

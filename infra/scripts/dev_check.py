@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the local development stack before you waste an hour on it.
 
-Checks the half that runs in containers (Postgres, Valkey) properly, and
+Checks the half that runs in a container (Postgres) properly, and
 reports whether the Google Cloud half is configured without calling it —
 that wiring arrives in SH-004.
 
@@ -145,58 +145,38 @@ def check_postgres(r: Result, env: dict[str, str]) -> None:
         r.fail("test database", f"{type(exc).__name__}"[:60], "make reset")
 
 
-def check_valkey(r: Result, env: dict[str, str]) -> None:
-    print("\nValkey")
-    try:
-        import redis
-    except ImportError:
-        r.fail("driver", "redis not installed", "uv sync")
+def check_task_queue(r: Result, env: dict[str, str]) -> None:
+    """There is no broker to reach — only a setting that must be sane.
+
+    Production uses Cloud Tasks (ADR 0007), which has no emulator, so locally
+    the TaskQueue port runs handlers inline. The failure this guards against is
+    a developer pointing their machine at a real queue by accident.
+    """
+    print("\nTask queue")
+    backend = env.get("TASK_QUEUE_BACKEND", "inline")
+    if backend == "inline":
+        r.ok("backend", "inline — handlers run in-process, synchronously")
         return
-
-    url = env.get("VALKEY_URL", "")
-    if not url:
-        r.fail("VALKEY_URL", "not set", "copy it from .env.example")
+    if backend != "cloudtasks":
+        r.fail("backend", f"unknown backend {backend!r}", "use inline or cloudtasks")
         return
-
-    try:
-        client = redis.Redis.from_url(url, socket_connect_timeout=5)
-        client.ping()
-        info = client.info("server")
-        # Valkey reports valkey_version; Redis does not report it at all.
-        # Without this assertion a stray Redis on the port passes every other
-        # check and the stack appears healthy while talking to the wrong server.
-        valkey_version = info.get("valkey_version")
-        if not valkey_version:
-            r.fail(
-                "server identity",
-                f"this is Redis {info.get('redis_version', '?')}, not Valkey",
-                "docker ps  (something else is on this port)",
-            )
-            return
-        if not str(valkey_version).startswith("8"):
-            r.warn("server version", f"valkey {valkey_version}, expected 8.x")
-        else:
-            r.ok("connection", f"valkey {valkey_version}")
-
-        key = "extraschool:dev-check"
-        client.set(key, "1", ex=10)
-        if client.get(key) == b"1":
-            r.ok("read/write", "set and get round-trip")
-        else:
-            r.fail("read/write", "value did not round-trip", "")
-        client.delete(key)
-
-        policy = client.config_get("maxmemory-policy").get("maxmemory-policy")
-        if policy == "noeviction":
-            r.ok("eviction policy", "noeviction")
-        else:
-            r.warn("eviction policy", f"{policy}, expected noeviction — sessions could be evicted")
-    except Exception as exc:
-        r.fail("connection", f"{type(exc).__name__}: {exc}".strip()[:90], "make up")
+    if not env.get("TASK_HANDLER_BASE_URL"):
+        r.fail(
+            "handler URL",
+            "TASK_HANDLER_BASE_URL is empty, so enqueued jobs have nowhere to go",
+            "set it to the Cloud Run URL, or use TASK_QUEUE_BACKEND=inline",
+        )
+    else:
+        queue = env.get("CLOUD_TASKS_QUEUE", "?")
+        r.warn("backend", f"cloudtasks -> {queue} — this enqueues real jobs")
 
 
 def check_google_cloud(r: Result, env: dict[str, str]) -> None:
-    """Report configuration only. The real wiring lands in SH-004."""
+    """Report configuration only — this check never calls Google.
+
+    Terraform (SH-004) creates the project resources; this only confirms the
+    developer is pointed at them.
+    """
     print(f"\nGoogle Cloud {DIM}(configuration only — wiring is SH-004){RESET}")
 
     project = env.get("GOOGLE_CLOUD_PROJECT", "")
@@ -209,7 +189,10 @@ def check_google_cloud(r: Result, env: dict[str, str]) -> None:
         r.ok("project", project)
 
     if not creds:
-        r.warn("credentials", "GOOGLE_APPLICATION_CREDENTIALS not set — expected until SH-004")
+        r.warn(
+            "credentials",
+            "not set — run: gcloud auth application-default login",
+        )
     elif not Path(creds).expanduser().exists():
         r.fail("credentials", f"file not found: {creds}", "point it at the dev service-account key")
     elif Path(creds).expanduser().resolve().is_relative_to(REPO_ROOT):
@@ -249,7 +232,7 @@ def check_smtp(r: Result, env: dict[str, str]) -> None:
 def main() -> int:
     checks: tuple[Callable[[Result, dict[str, str]], None], ...] = (
         check_postgres,
-        check_valkey,
+        check_task_queue,
         check_google_cloud,
         check_smtp,
     )

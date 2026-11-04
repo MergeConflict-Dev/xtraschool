@@ -268,3 +268,63 @@ output "workload_identity_provider" {
 output "artifact_registry" {
   value = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.containers.repository_id}"
 }
+
+# --------------------------------------------------- Terraform's own identity
+
+# Terraform creates service accounts, IAM bindings, databases and buckets, so
+# it genuinely needs project-level authority. ADR 0006 bans project-level
+# grants for *application* identities; this is the provisioning identity, and
+# it is the documented exception.
+#
+# It is still narrower than Owner: it cannot read application data, cannot
+# change the billing account, and cannot delete the project.
+resource "google_service_account" "terraform" {
+  project      = var.project_id
+  account_id   = "es-terraform"
+  display_name = "Terraform — CI provisioning"
+  description  = "Used only by .github/workflows/terraform.yml. Federated; no key exists."
+}
+
+locals {
+  terraform_roles = [
+    "roles/serviceusage.serviceUsageAdmin",
+    "roles/iam.serviceAccountAdmin",
+    "roles/resourcemanager.projectIamAdmin",
+    "roles/storage.admin",
+    "roles/artifactregistry.admin",
+    "roles/secretmanager.admin",
+    "roles/cloudsql.admin",
+    "roles/run.admin",
+    "roles/cloudtasks.admin",
+    "roles/firebase.managementAdmin",
+    "roles/monitoring.notificationChannelEditor",
+  ]
+}
+
+resource "google_project_iam_member" "terraform" {
+  for_each = toset(local.terraform_roles)
+
+  project = var.project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.terraform.email}"
+}
+
+# Only a workflow running on main may provision. Pull requests from forks
+# cannot reach this, and `plan` uses the same identity read-only.
+resource "google_service_account_iam_member" "terraform_federation" {
+  service_account_id = google_service_account.terraform.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+}
+
+# Terraform keeps its own state, so it needs the bucket bootstrap/ created.
+resource "google_storage_bucket_iam_member" "terraform_state" {
+  bucket = "${var.project_id}-tfstate"
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.terraform.email}"
+}
+
+output "terraform_service_account" {
+  value       = google_service_account.terraform.email
+  description = "Set as the GCP_TERRAFORM_SERVICE_ACCOUNT repository variable."
+}

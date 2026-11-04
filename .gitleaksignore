@@ -7,8 +7,19 @@
 #
 # If a line moves, the fingerprint stops matching and the false positive
 # reappears. Re-add it with the new line number rather than widening the rule.
+#
+# A .gitleaks.toml with [extend] useDefault = true and a path-scoped allowlist
+# was tried instead, to escape the line-number fragility. It was too broad:
+# with `paths` set to this file, a real key pasted onto the very line being
+# allowlisted went undetected. matchCondition = "AND" did not narrow it.
+# The fingerprint below is strictly better — it keys on the finding's content,
+# so giving this variable a real value is still caught.
+#
+# Verified: a GitHub PAT, a high-entropy generic key and an RSA private key
+# planted in an unrelated file are all caught; a real value on line 52 is
+# caught. If you change this, re-run that check rather than trusting it.
 
 # generic-api-key fires on GOOGLE_APPLICATION_CREDENTIALS= — an EMPTY value.
 # The path to a key file is filled in locally and the file itself never enters
 # the repository; production has no key at all (ADR 0004).
-.env.example:generic-api-key:50
+.env.example:generic-api-key:52

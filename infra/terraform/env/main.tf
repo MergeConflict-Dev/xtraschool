@@ -15,6 +15,10 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.10"
     }
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = "~> 8.10"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.7"
@@ -30,6 +34,13 @@ provider "google" {
   region  = var.region
 }
 
+# Firebase Hosting resources exist only in the beta provider. Unused unless
+# enable_runtime is set.
+provider "google-beta" {
+  project = var.project_id
+  region  = var.region
+}
+
 data "terraform_remote_state" "platform" {
   backend = "gcs"
   config = {
@@ -40,6 +51,13 @@ data "terraform_remote_state" "platform" {
 
 locals {
   prefix = "es-${var.environment}"
+
+  # <site>.web.app is a global namespace, so the project id is in the name to
+  # keep it unique. Override with var.hosting_site_id if it is already taken.
+  hosting_site_id = coalesce(
+    var.hosting_site_id != "" ? var.hosting_site_id : null,
+    "${var.project_id}-${var.environment}",
+  )
 
   # Which GitHub identity may deploy this environment. Staging trusts any push
   # that reached main; production trusts only a job running in the `production`

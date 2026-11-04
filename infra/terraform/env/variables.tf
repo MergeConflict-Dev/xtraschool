@@ -89,3 +89,34 @@ variable "db_point_in_time_recovery" {
   default     = false
   description = "PITR bills for write-ahead logs. Nightly backups are enough outside the event window."
 }
+
+# ------------------------------------------------------------------ runtime
+
+variable "api_image" {
+  type        = string
+  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+  description = <<-EOT
+    Placeholder only. A Cloud Run service cannot be created without an image,
+    and ours does not exist until SH-023 adds the Dockerfile. CI owns the image
+    from the first deploy onward, which is why it sits in ignore_changes.
+  EOT
+}
+
+variable "max_instances" {
+  type        = number
+  default     = 5
+  description = <<-EOT
+    A ceiling on the bill, not a capacity target. A retry storm or a crawler
+    cannot scale this past five containers; a few dozen staff do not need more.
+  EOT
+}
+
+variable "hosting_site_id" {
+  type        = string
+  default     = ""
+  description = <<-EOT
+    Firebase Hosting site, which becomes <site>.web.app and so must be globally
+    unique. Empty means "<project>-<environment>". Change it if the apply comes
+    back saying the name is taken.
+  EOT
+}

@@ -2,7 +2,7 @@
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
 .PHONY: help setup install env up down restart reset logs ps \
-        db-shell redis-shell seed dev-check \
+        db-shell seed dev-check \
         lint format typecheck test check clean
 
 help: ## Show this help
@@ -22,7 +22,7 @@ install: ## Install Python and Node dependencies
 	pnpm install
 
 # ----------------------------------------------------------------- local stack
-up: env ## Start Postgres and Valkey, wait until both are healthy
+up: env ## Start Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait
 
 down: ## Stop the stack, keep the data
@@ -42,9 +42,6 @@ ps: ## Show container status
 
 db-shell: ## Open psql against the development database
 	$(COMPOSE) exec postgres psql -U $${POSTGRES_USER:-extraschool} -d $${POSTGRES_DB:-extraschool}
-
-redis-shell: ## Open valkey-cli
-	$(COMPOSE) exec valkey valkey-cli
 
 seed: ## Seed demo data (needs the schema from SH-011)
 	uv run python infra/scripts/seed.py
