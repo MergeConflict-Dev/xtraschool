@@ -6,6 +6,16 @@ to it -- the migration comes back empty and the table is silently never
 created.
 """
 
+from extraschool_api.models.auth import LoginAttempt, PasswordResetToken, Session
 from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
+from extraschool_api.models.user import User
 
-__all__ = ["Base", "Timestamped", "UUIDPrimaryKey"]
+__all__ = [
+    "Base",
+    "LoginAttempt",
+    "PasswordResetToken",
+    "Session",
+    "Timestamped",
+    "UUIDPrimaryKey",
+    "User",
+]

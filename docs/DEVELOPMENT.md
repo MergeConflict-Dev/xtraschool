@@ -156,7 +156,7 @@ in July.
 - Max `limit` 200; default 25; lists above 10k rows are export jobs, not pages.
 
 ### 3.3 Authentication and authorisation
-- Portal: email + password (Argon2id), server-side session in a Postgres `sessions` table (12 h idle, 7 d absolute), CSRF token for cookie sessions, login rate limit 5/min/IP + 10/hour/account, password reset by signed one-time email link (30 min).
+- Portal: email + password (Argon2id), server-side session in a Postgres `sessions` table (12 h idle, 7 d absolute), CSRF token for cookie sessions, login rate limit 5/min/IP + 10/hour/account, password reset by a one-time email link (30 min). The link carries a 256-bit random token stored as a SHA-256 digest, not a signed payload: a signature proves the link came from us, which is not the property that matters — a mailbox is forwarded, backed up and sometimes breached, so the link has to stop working once it is used, and only stored state can do that.
 - Examiner: **email + OTP** (6 digits, 5 min, 3 attempts, 1 send/min) delivered over SMTP by the mailer in §3.8; on success issue a refresh token (30 d, rotated, revocable) + short access JWT (15 min). Device record stored (name, OS, last seen) so an organiser can revoke a device. Examiner accounts are created by an organiser in the portal — there is no self-signup, so OTP volume is low and no SMS provider or DLT registration is needed.
 - Roles: Admin, Organiser, Evaluator, Judge, Viewer, Examiner. Grants are `(user, role, evaluation_id|null)`. Privilege matrix as in the requirements spec; Examiner can only read words and write exam results.
 - Every request logs `request_id`, user id, role, route, latency.

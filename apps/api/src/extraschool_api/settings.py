@@ -14,7 +14,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, PostgresDsn, field_validator
+from pydantic import Field, PostgresDsn, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "staging", "production"]
@@ -58,6 +58,39 @@ class Settings(BaseSettings):
     google_cloud_project: str = ""
     gcs_bucket: str = ""
 
+    # --- auth -------------------------------------------------------------
+    session_cookie_name: str = "es_session"
+    csrf_cookie_name: str = "es_csrf"
+    session_idle_seconds: int = Field(default=43_200, ge=60)  # 12 hours
+    session_absolute_seconds: int = Field(default=604_800, ge=300)  # 7 days
+    password_reset_ttl_seconds: int = Field(default=1_800, ge=60)  # 30 minutes
+    # Enforced in the application, not at the edge. Dropping the load balancer
+    # (ADR 0008) dropped Cloud Armor with it, so there is nothing in front of
+    # Cloud Run to count requests.
+    login_rate_ip_per_minute: int = Field(default=5, ge=1)
+    login_rate_account_per_hour: int = Field(default=10, ge=1)
+    # Where the password-reset link points. Not derived from the request: the
+    # Host header is attacker-controlled, and a reset link is exactly what you
+    # do not want pointed at someone else's domain.
+    portal_base_url: str = "http://127.0.0.1:5173"
+    min_password_length: int = Field(default=12, ge=8)
+
+    # --- email ------------------------------------------------------------
+    smtp_backend: Literal["sink", "smtp"] = "sink"
+    smtp_from: str = "ExtraSchool <no-reply@extraschool.example>"
+    mail_sink_dir: str = "mail-sink"
+
+    @field_validator("session_absolute_seconds")
+    @classmethod
+    def _absolute_outlasts_idle(cls, v: int, info: ValidationInfo) -> int:
+        idle = info.data.get("session_idle_seconds")
+        if idle is not None and v < idle:
+            raise ValueError(
+                "SESSION_ABSOLUTE_SECONDS must be at least SESSION_IDLE_SECONDS; "
+                "otherwise the absolute cap expires first and the idle window never applies."
+            )
+        return v
+
     @field_validator("secret_key")
     @classmethod
     def _reject_placeholder(cls, v: str) -> str:
@@ -71,6 +104,15 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Secure cookies everywhere but local, where there is no TLS.
+
+        Hard-coding True would make local sign-in silently fail: the browser
+        accepts the Set-Cookie and then never sends it back over http.
+        """
+        return self.environment != "local"
 
     @property
     def sqlalchemy_url(self) -> str:

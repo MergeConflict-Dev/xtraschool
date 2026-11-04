@@ -7,6 +7,8 @@ Cloud Run import.
 
 from __future__ import annotations
 
+import asyncio
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -16,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from extraschool_api.api.errors import register_error_handlers
 from extraschool_api.api.middleware import RequestContextMiddleware, configure_logging
 from extraschool_api.db import dispose_engine, init_engine
-from extraschool_api.routers import health
+from extraschool_api.routers import auth, health
 from extraschool_api.settings import Settings, get_settings
 
 # Tags carry into the generated TypeScript client as namespaces, so these are
@@ -30,10 +32,39 @@ OPENAPI_TAGS = [
 ]
 
 
+def _refuse_an_incompatible_event_loop() -> None:
+    """Fail at startup rather than on every request that touches Postgres.
+
+    psycopg cannot run async on Windows' ProactorEventLoop. The selector
+    policy this package's __init__ installs covers pytest, Alembic and
+    `python -m`, but it cannot cover uvicorn: uvicorn 0.54 chooses the loop
+    with an explicit factory (uvicorn/loops/asyncio.py), which on Windows is
+    ProactorEventLoop unless it is running with a subprocess -- and --reload
+    and --workers are both subprocess modes. It also builds that loop before
+    importing the application, so there is no import side effect that could
+    get there first.
+
+    Without this the server starts, reports healthy, and returns 500 from
+    everything that reads the database. Linux is unaffected, so this never
+    runs on Cloud Run.
+    """
+    if sys.platform != "win32":  # pragma: no cover - CI is Linux
+        return
+    proactor = getattr(asyncio, "ProactorEventLoop", None)
+    if proactor is not None and isinstance(asyncio.get_running_loop(), proactor):
+        raise RuntimeError(
+            "This is a ProactorEventLoop, and psycopg cannot run async on one, "
+            "so every database call would fail.\n"
+            "Start the API with `make api`, or add --reload to the uvicorn "
+            "command: uvicorn switches to a selector loop for subprocess modes."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     configure_logging(debug=settings.debug)
+    _refuse_an_incompatible_event_loop()
     init_engine(settings)
     try:
         yield
@@ -68,7 +99,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_origins=settings.cors_origins,
             allow_credentials=True,
             allow_methods=["GET", "POST", "PATCH", "DELETE"],
-            allow_headers=["Content-Type", "X-Request-Id"],
+            # X-CSRF-Token or every unsafe request fails preflight. CORS only
+            # applies to the split-origin dev setup -- in staging and
+            # production Firebase Hosting rewrites /api to Cloud Run, so the
+            # portal and the API are one origin and none of this runs.
+            allow_headers=["Content-Type", "X-Request-Id", "X-CSRF-Token"],
             expose_headers=["X-Request-Id"],
         )
 
@@ -77,6 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Health sits at the root, not under /api: Cloud Run and the deploy smoke
     # test should not have to know the API prefix.
     app.include_router(health.router)
+    app.include_router(auth.router, prefix=settings.api_prefix)
 
     return app
 

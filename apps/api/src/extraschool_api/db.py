@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
-from extraschool_api.settings import Settings, get_settings
+from extraschool_api.settings import Settings
 
 _engine: AsyncEngine | None = None
 _sessionmaker: async_sessionmaker[AsyncSession] | None = None
@@ -81,5 +81,22 @@ async def get_session() -> AsyncIterator[AsyncSession]:
             raise
 
 
+def get_app_settings(request: Request) -> Settings:
+    """The settings this app was built with -- not a fresh read of the env.
+
+    Depending on get_settings here looked equivalent and was not. create_app
+    takes a Settings object and stores it on app.state; get_settings returns
+    an lru_cached read of the environment. Where the two differ, the engine
+    was built from one and every endpoint read the other.
+
+    It surfaced as a test writing mail into the repository instead of the
+    temporary directory its settings named, which is the harmless version.
+    The same split would have had an endpoint reading a stale cookie policy
+    or the wrong bucket.
+    """
+    settings: Settings = request.app.state.settings
+    return settings
+
+
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
-SettingsDep = Annotated[Settings, Depends(get_settings)]
+SettingsDep = Annotated[Settings, Depends(get_app_settings)]

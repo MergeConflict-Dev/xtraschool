@@ -3,71 +3,132 @@
 
     make seed
 
-Right now this creates nothing. The ORM models and migrations arrive in
-SH-011, and seeding rows before the schema exists would mean writing raw SQL
-that the first migration immediately invalidates. What it does do is verify
-that the database is reachable and migrated, and fail with a clear message
-when it is not — so `make seed` is already the right command to reach for,
-and gains its data without the workflow changing.
+Right now that means one administrator, from SEED_ADMIN_EMAIL and
+SEED_ADMIN_PASSWORD, with an Argon2id hash. That is everything SH-013 can
+seed: there are no roles yet (SH-014 adds `role_grants`) and no words
+(PT-038), so an organiser, an examiner and a word list all have to wait for
+the tables they live in.
 
-When SH-011 lands, fill in `seed()`:
+Seeding is idempotent -- running it twice changes nothing and says so.
 
-  * one admin user from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD (Argon2id)
-  * one organiser and one examiner, so role gating can be exercised
-  * a Spell Bee word list: a few dozen words across both levels and scopes,
-    enough to run a real session once EX-008 exists
-
-Seeding must stay idempotent: running it twice changes nothing.
+It refuses to run against anything but ENVIRONMENT=local. A seeded account
+has a password that is written down in a file, and the one place that is
+acceptable is a database on your own machine.
 """
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps" / "api" / "src"))
 
 from dev_check import load_env
 
-REQUIRED_TABLES = ("users",)
+# Imported for its side effect and nothing else. The package __init__ installs
+# the Windows selector event-loop policy, and psycopg refuses to run async on
+# the ProactorEventLoop asyncio would otherwise give us. It has to happen
+# before any loop exists, so it cannot wait until inside asyncio.run() -- by
+# then the loop is built and every connection fails at connect.
+import extraschool_api  # noqa: F401
+
+# Bandit flags the name, not the value. This is the placeholder we check
+# FOR, copied from .env.example: finding it set means nobody changed it.
+PLACEHOLDER_PASSWORD = "change-me-before-you-forget"  # noqa: S105
+
+
+async def seed(email: str, password: str, name: str) -> int:
+    # Imported here, not at module scope: these pull in the whole application
+    # package, and the error message for "dependencies are not installed"
+    # should be the one below rather than a traceback at import time.
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from extraschool_api.db import create_engine
+    from extraschool_api.repositories import users as users_repo
+    from extraschool_api.security.passwords import hash_password
+    from extraschool_api.settings import get_settings
+
+    settings = get_settings()
+    if settings.environment != "local":
+        print(
+            f"Refusing to seed ENVIRONMENT={settings.environment}. "
+            "A seeded account's password is written down in a file.",
+            file=sys.stderr,
+        )
+        return 1
+
+    engine = create_engine(settings)
+    try:
+        sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
+        async with sessionmaker() as db:
+            if await users_repo.get_by_email(db, email) is not None:
+                print(f"{email} already exists. Nothing to do.")
+                return 0
+
+            await users_repo.create(
+                db,
+                email=email,
+                name=name,
+                password_hash=hash_password(password),
+            )
+            await db.commit()
+    finally:
+        await engine.dispose()
+
+    print(f"Created {email}.")
+    if password == PLACEHOLDER_PASSWORD:
+        print(
+            "\nThat account still has the placeholder password from "
+            ".env.example.\nChange SEED_ADMIN_PASSWORD in .env and run "
+            "`make reset && make seed` before you forget."
+        )
+    return 0
 
 
 def main() -> int:
     env = load_env()
-    url = env.get("DATABASE_URL", "")
-    if not url:
+    if not env.get("DATABASE_URL"):
         print("DATABASE_URL is not set. Run: cp .env.example .env", file=sys.stderr)
         return 1
 
-    try:
-        import psycopg
-    except ImportError:
-        print("psycopg is not installed. Run: uv sync", file=sys.stderr)
+    email = env.get("SEED_ADMIN_EMAIL", "")
+    password = env.get("SEED_ADMIN_PASSWORD", "")
+    if not email or not password:
+        print(
+            "SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD must both be set in .env.",
+            file=sys.stderr,
+        )
         return 1
 
-    dsn = url.replace("postgresql+psycopg://", "postgresql://", 1)
+    # Checked with the same validator the login endpoint uses. Without this,
+    # a plausible-looking address in a special-use domain -- admin@…​.local was
+    # the default here until it was noticed -- seeds an account cleanly and
+    # then fails validation at the sign-in screen, which looks like a broken
+    # login rather than a bad seed.
+    from email_validator import EmailNotValidError, validate_email
+
     try:
-        conn = psycopg.connect(dsn, connect_timeout=5)
+        validate_email(email, check_deliverability=False)
+    except EmailNotValidError as exc:
+        print(f"SEED_ADMIN_EMAIL is not an address the API will accept: {exc}", file=sys.stderr)
+        print("Reserved domains such as .local, .test and .invalid are refused.", file=sys.stderr)
+        return 1
+
+    try:
+        return asyncio.run(seed(email, password, env.get("SEED_ADMIN_NAME", "Local Admin")))
+    except ImportError as exc:
+        print(f"The application package is not importable: {exc}", file=sys.stderr)
+        print("Run: uv sync", file=sys.stderr)
+        return 1
     except Exception as exc:
-        print(f"Cannot reach the database: {exc}", file=sys.stderr)
-        print("Is the stack running? Try: make up", file=sys.stderr)
+        print(f"Seeding failed: {exc}", file=sys.stderr)
+        print(
+            "Is the stack up and migrated? Try: make up && uv run alembic upgrade head",
+            file=sys.stderr,
+        )
         return 1
-
-    with conn:
-        rows = conn.execute(
-            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY(%s)",
-            (list(REQUIRED_TABLES),),
-        ).fetchall()
-        missing = set(REQUIRED_TABLES) - {row[0] for row in rows}
-
-    if missing:
-        absent = ", ".join(sorted(missing))
-        print(f"Database reachable, but the schema is not there yet (no {absent}).")
-        print("Nothing to seed until SH-011 adds the models and the first migration.")
-        return 0
-
-    print("Schema found. seed() is still empty — see the note at the top of this file.")
-    return 0
 
 
 if __name__ == "__main__":

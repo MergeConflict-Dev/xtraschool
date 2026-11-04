@@ -42,6 +42,18 @@ class ErrorCode(StrEnum):
     UNPROCESSABLE = "unprocessable"
     INTERNAL = "internal_error"
 
+    # Auth (SH-013). All four 401s are distinct because the portal does
+    # something different with each: retry the form, redirect to sign-in,
+    # show a message an administrator must act on, or re-fetch the CSRF
+    # token. Collapsing them into one would leave the client guessing.
+    INVALID_CREDENTIALS = "invalid_credentials"
+    SESSION_EXPIRED = "session_expired"
+    ACCOUNT_DISABLED = "account_disabled"
+    PASSWORD_CHANGE_REQUIRED = "password_change_required"  # noqa: S105 - an error code
+    CSRF_FAILED = "csrf_failed"
+    INVALID_TOKEN = "invalid_token"  # noqa: S105 - an error code, not a token
+    WEAK_PASSWORD = "weak_password"  # noqa: S105 - an error code, not a password
+
 
 _TITLES = {
     400: "Bad request",

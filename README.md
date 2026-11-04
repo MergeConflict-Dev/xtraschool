@@ -97,6 +97,7 @@ app cannot be built or tested until it exists.
 | `SH-003` GitHub repo and CI | Done — `.github/workflows/ci.yml`. Branch protection still to set on GitHub. |
 | `SH-004` GCP and Terraform | Done — three roots. bootstrap + platform applied; `env` pending. |
 | `SH-011` FastAPI skeleton | Done — layering, envelope, RFC 7807, request id, Alembic |
+| `SH-013` Auth: email/password sessions | Done — Argon2id, Postgres sessions, CSRF, rate limits, reset links, `make seed` |
 | `SH-009` Design system | Next |
 
 Two things CI cannot do yet, by design: the OpenAPI drift check waits for the

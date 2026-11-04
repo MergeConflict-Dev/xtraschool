@@ -43,11 +43,17 @@ ps: ## Show container status
 db-shell: ## Open psql against the development database
 	$(COMPOSE) exec postgres psql -U $${POSTGRES_USER:-extraschool} -d $${POSTGRES_DB:-extraschool}
 
-seed: ## Seed demo data (needs the schema from SH-011)
+seed: ## Create the local admin from SEED_ADMIN_* in .env
 	uv run python infra/scripts/seed.py
 
 dev-check: ## Verify the local stack is actually usable
 	@uv run python infra/scripts/dev_check.py
+
+api: ## Run the API with reload on http://127.0.0.1:8000
+	# --reload is not only for convenience. On Windows uvicorn picks a
+	# ProactorEventLoop unless it is in a subprocess mode, and psycopg cannot
+	# run async on one -- every query would fail. --reload is a subprocess mode.
+	uv run uvicorn extraschool_api.main:create_app --factory --reload --port 8000
 
 # ----------------------------------------------------------------- quality
 lint: ## Lint Python and TypeScript
