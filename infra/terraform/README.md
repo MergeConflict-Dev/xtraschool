@@ -82,11 +82,21 @@ mistake cannot reach production's foundations. See ADR 0006.
 
 ## Apply order
 
+Terraform is not installed locally — `infra/scripts/tf.sh` runs it through
+Docker with your gcloud credentials mounted read-only, and supplies the right
+backend config and `-var-file` for each layer so they cannot be mixed up:
+
 ```bash
-cd bootstrap && terraform init && terraform apply          # once, ever
-cd ../platform && terraform init -backend-config=backend.hcl && terraform apply
-cd ../env && terraform init -backend-config=staging.backend.hcl
-terraform apply -var-file=staging.tfvars
+infra/scripts/tf.sh bootstrap  apply   # once, ever — the state bucket
+infra/scripts/tf.sh platform   apply   # APIs, registry, GitHub trust, budget
+infra/scripts/tf.sh staging    apply   # stage 1 for staging
+infra/scripts/tf.sh production plan    # not applied until week 12
+```
+
+Set the quota project once first, or the budget API refuses the call:
+
+```bash
+gcloud auth application-default set-quota-project xtraschool-513706
 ```
 
 Terraform is not installed locally. Run it through Docker instead — same
