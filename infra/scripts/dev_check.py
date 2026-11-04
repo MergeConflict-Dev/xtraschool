@@ -89,6 +89,18 @@ def check_postgres(r: Result, env: dict[str, str]) -> None:
     # psycopg wants a libpq URL; SQLAlchemy's +psycopg suffix is not one.
     dsn = url.replace("postgresql+psycopg://", "postgresql://", 1)
 
+    # The containers bind 127.0.0.1 only, and on Windows `localhost` resolves
+    # to ::1 first. A driver without a connect timeout then waits on IPv6
+    # indefinitely. This check passes anyway -- it sets connect_timeout -- so
+    # without saying so here, the stack looks healthy while Alembic and the
+    # app hang with no error at all.
+    if "@localhost" in dsn:
+        r.warn(
+            "host",
+            "DATABASE_URL uses localhost; use 127.0.0.1 or tools without a "
+            "connect timeout will hang on IPv6",
+        )
+
     try:
         with psycopg.connect(dsn, connect_timeout=5) as conn:
             version = conn.execute("SHOW server_version").fetchone()

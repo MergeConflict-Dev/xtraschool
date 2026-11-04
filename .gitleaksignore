@@ -22,4 +22,4 @@
 # generic-api-key fires on GOOGLE_APPLICATION_CREDENTIALS= — an EMPTY value.
 # The path to a key file is filled in locally and the file itself never enters
 # the repository; production has no key at all (ADR 0004).
-.env.example:generic-api-key:52
+.env.example:generic-api-key:56

@@ -1,0 +1,11 @@
+"""SQLAlchemy models.
+
+Every model must be imported here. Alembic's autogenerate compares the
+database against Base.metadata, and a model that nothing imports is invisible
+to it -- the migration comes back empty and the table is silently never
+created.
+"""
+
+from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
+
+__all__ = ["Base", "Timestamped", "UUIDPrimaryKey"]

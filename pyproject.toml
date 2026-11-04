@@ -16,6 +16,7 @@ dev = [
     "pytest-cov>=6.0.0",
     "hypothesis>=6.140.0",
     "pre-commit>=4.3.0",
+    "httpx>=0.28.0",  # ASGI transport for the API tests
     # Used by infra/scripts/dev_check.py to verify the local stack. The API
     # picks its own driver in SH-011; these are tooling only.
     "psycopg[binary]>=3.2.0",
@@ -75,6 +76,11 @@ filterwarnings = ["error"]
 [tool.coverage.run]
 source = ["packages/core/src", "apps/api/src"]
 branch = true
+# SQLAlchemy's asyncio layer runs on greenlets. Without declaring that,
+# coverage's tracer never settles after a real async database connection and
+# pytest hangs after the last test passes -- no failure, no output, just a
+# process that never exits. CI would have hit its 15-minute timeout.
+concurrency = ["greenlet", "thread"]
 
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]

@@ -19,7 +19,8 @@ make check          # everything CI runs
 | `make up` / `down` | Start / stop Postgres |
 | `make reset` | Destroy the containers **and their data**, then start fresh |
 | `make db-shell` | psql against the local stack |
-| `make seed` | Demo data (does nothing until SH-011 adds the schema) |
+| `make seed` | Demo data (no rows until the first real tables land) |
+| `uv run alembic upgrade head` | Apply migrations |
 | `make dev-check` | Verify Postgres, task queue, GCP config and mail settings |
 
 ### Local ports are deliberately unusual
@@ -83,7 +84,7 @@ app cannot be built or tested until it exists.
 - **Local development is hybrid**: Postgres in docker-compose, real GCP project for Cloud Storage, Vertex AI and Cloud TTS. Background jobs run inline; there is no broker.
 - **Examiner sign-in is email + OTP over SMTP.** No SMS provider, no DLT registration. Accounts are created by an organiser; there is no self-signup.
 - **The examiner app never hosts or joins a call.** Examiners run their own Teams or Zoom call and share their screen. The content-protected overlay is therefore the feature the product rests on.
-- **The desktop app is Windows only.** No macOS build, so no Apple Developer Program and no notarisation. Signing is Azure Artifact Signing (~$120/yr), not EV — Microsoft documents that EV no longer affects SmartScreen, and at ~50 installs a year no certificate avoids the warning. It needs **Windows 10 version 2004 (build 19041)** or later: below that `setContentProtection` degrades to a black rectangle in the shared screen rather than hiding, so the app refuses to start a session.
+- **The desktop app is Windows only, and the installer is unsigned.** 30–50 examiners a year, and Microsoft documents that no certificate removes the SmartScreen prompt at that volume, so examiners click *More info → Run anyway*. `SH-022`'s training covers the dialog. Needs **Windows 10 build 19041+**: below that `setContentProtection` degrades to a black rectangle in the shared screen, so the app refuses to start a session. It needs **Windows 10 version 2004 (build 19041)** or later: below that `setContentProtection` degrades to a black rectangle in the shared screen rather than hiding, so the app refuses to start a session.
 
 - **TypeScript is held at 6.x.** TypeScript 7 is out, but `typescript-eslint` still caps at `<6.1.0`; upgrading would silently disable type-aware linting, including `no-floating-promises`. Move when typescript-eslint supports it.
 
@@ -94,7 +95,8 @@ app cannot be built or tested until it exists.
 | `SH-001` Monorepo scaffold | Done — layout, ruff/ESLint/Prettier/tsc, pre-commit, PR template, ADRs |
 | `SH-002` Local dev stack | Done — docker-compose, extensions, `.env.example`, `dev-check`, make targets |
 | `SH-003` GitHub repo and CI | Done — `.github/workflows/ci.yml`. Branch protection still to set on GitHub. |
-| `SH-004` GCP and Terraform | Done — three roots, validated. Not yet applied. |
+| `SH-004` GCP and Terraform | Done — three roots. bootstrap + platform applied; `env` pending. |
+| `SH-011` FastAPI skeleton | Done — layering, envelope, RFC 7807, request id, Alembic |
 | `SH-009` Design system | Next |
 
 Two things CI cannot do yet, by design: the OpenAPI drift check waits for the

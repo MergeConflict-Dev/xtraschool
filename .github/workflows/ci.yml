@@ -42,6 +42,9 @@ jobs:
       DATABASE_URL: postgresql+psycopg://extraschool:extraschool@localhost:5432/extraschool_test
       TEST_DATABASE_URL: postgresql+psycopg://extraschool:extraschool@localhost:5432/extraschool_test
       TASK_QUEUE_BACKEND: inline
+      # Settings validate at construction and reject the .env.example
+      # placeholder, so the suite needs a real-shaped value of its own.
+      SECRET_KEY: ci-only-value-not-used-to-sign-anything
       SCORER_PROVIDER: fake
       SMTP_BACKEND: sink
 
