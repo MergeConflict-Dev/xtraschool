@@ -296,7 +296,12 @@ locals {
     "roles/cloudsql.admin",
     "roles/run.admin",
     "roles/cloudtasks.admin",
-    "roles/firebase.managementAdmin",
+    # firebase.admin, not developAdmin: enabling Firebase on the project
+    # (google_firebase_project) needs firebase.projects.update, and only
+    # firebase.admin carries it — developAdmin has every Hosting permission
+    # but not that one. roles/firebase.managementAdmin, which was here first,
+    # does not exist at all; the apply rejected it.
+    "roles/firebase.admin",
     "roles/monitoring.notificationChannelEditor",
   ]
 }
