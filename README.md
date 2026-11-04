@@ -83,7 +83,7 @@ app cannot be built or tested until it exists.
 - **Local development is hybrid**: Postgres in docker-compose, real GCP project for Cloud Storage, Vertex AI and Cloud TTS. Background jobs run inline; there is no broker.
 - **Examiner sign-in is email + OTP over SMTP.** No SMS provider, no DLT registration. Accounts are created by an organiser; there is no self-signup.
 - **The examiner app never hosts or joins a call.** Examiners run their own Teams or Zoom call and share their screen. The content-protected overlay is therefore the feature the product rests on.
-- **The desktop app is Windows only.** No macOS build, so no Apple Developer Program and no notarisation. It needs **Windows 10 version 2004 (build 19041)** or later: below that `setContentProtection` degrades to a black rectangle in the shared screen rather than hiding, so the app refuses to start a session.
+- **The desktop app is Windows only.** No macOS build, so no Apple Developer Program and no notarisation. Signing is Azure Artifact Signing (~$120/yr), not EV — Microsoft documents that EV no longer affects SmartScreen, and at ~50 installs a year no certificate avoids the warning. It needs **Windows 10 version 2004 (build 19041)** or later: below that `setContentProtection` degrades to a black rectangle in the shared screen rather than hiding, so the app refuses to start a session.
 
 - **TypeScript is held at 6.x.** TypeScript 7 is out, but `typescript-eslint` still caps at `<6.1.0`; upgrading would silently disable type-aware linting, including `no-floating-promises`. Move when typescript-eslint supports it.
 

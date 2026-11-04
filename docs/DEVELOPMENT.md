@@ -263,7 +263,7 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 - Audio: play cached MP3 through an `<audio>` element; if a word has no audio yet, fall back to `speechSynthesis` en-GB and flag it for regeneration.
 - Keyboard: Space play, N next, H hide/show overlay, Esc end-session dialog.
 - **Pre-flight before each session**: choose the audio output device, play a test word, and show a checklist for the examiner's own Teams or Zoom call — share the whole screen, turn on "include system audio" so the student actually hears the word, and confirm the examiner card is absent from the share preview. Skipping system audio is the single most likely way a live session fails.
-- Packaging: `electron-builder` on a `windows-latest` runner, NSIS target, code-signed with an EV certificate, published to **GitHub Releases** which `electron-updater` reads directly as the update feed, channel per environment; crash reports via Sentry; logs in the user data folder with rotation.
+- Packaging: `electron-builder` on a `windows-latest` runner, NSIS target, code-signed via **Azure Artifact Signing** (not EV — Microsoft documents that EV no longer affects SmartScreen), published to **GitHub Releases** which `electron-updater` reads directly as the update feed, channel per environment; crash reports via Sentry; logs in the user data folder with rotation.
 - Security: tokens in `safeStorage`; no remote content loaded; CSP; update feed over HTTPS with signature check.
 
 ---
@@ -323,7 +323,11 @@ Source, CI, releases and installer hosting all live in one private GitHub repo. 
 
 **Branch protection on `main`:** PR required, one approving review, all checks green, no force-push. Two reviewers for `packages/core` and for anything under `infra/migrations`. Secret scanning with push protection is on.
 
-**Electron releases.** A tag also triggers a `windows-latest` build: `electron-builder` produces the NSIS installer, signs it with the EV certificate, and publishes it to **GitHub Releases**. No macOS leg — the app ships for Windows only. `electron-updater` reads that same GitHub Releases feed, so the update channel needs no separate hosting. Release notes come from the tag.
+**Electron releases.** A tag also triggers a `windows-latest` build: `electron-builder` produces the NSIS installer, signs it, and publishes it to **GitHub Releases**.
+
+**Signing will not remove the SmartScreen warning.** Microsoft's documentation is explicit that EV certificates no longer grant reputation, and that reputation instead needs "several weeks and hundreds of clean installs from a wide audience." At roughly fifty installs a year this will never accumulate, so examiners see the prompt on every release regardless of what we buy. We sign anyway, for three reasons that do hold: the prompt carries our name rather than "Unknown publisher", Windows 11 Smart App Control blocks unsigned executables outright, and `electron-updater` verifies signatures. The warning itself is handled in the examiner training (`SH-022`), not with money.
+
+No macOS leg — the app ships for Windows only. `electron-updater` reads that same GitHub Releases feed, so the update channel needs no separate hosting. Release notes come from the tag.
 
 ### 7.6 Git and quality
 - Trunk-based with short-lived branches; conventional commits; PR template with "pagination?", "indexes?", "audit log?", "tests?" checkboxes; two reviewers for `core/` and migrations; ADRs for decisions.
