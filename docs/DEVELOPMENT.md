@@ -335,7 +335,7 @@ Source, CI, releases and installer hosting all live in one private GitHub repo. 
 | Phase | Weeks | Scope | Exit gate |
 | --- | --- | --- | --- |
 | 0 Foundation | 1–5 | Monorepo, GitHub CI/CD, GCP via Terraform, design system, FastAPI conventions, pagination, auth, SMTP mailer, roles and grants, audit, Cloud Tasks, presigned storage, users screen | An admin signs in on staging, creates a user, and every write lands in the audit log |
-| 1 Spell Bee portal | 6–7 | Words CRUD with the sync version sequence, Excel import/export with a row report, Cloud TTS audio, examiner users and devices, sync and session endpoints, sessions report | 500 words imported, each with British-English audio inside a minute |
+| 1 Spell Bee module (portal) | 6–7 | Words CRUD with the sync version sequence, Excel import/export with a row report, Cloud TTS audio, examiner users and devices, sync and session endpoints, sessions report | 500 words imported, each with British-English audio inside a minute |
 | 2 Examiner app | 8–11 | Electron shell, email + OTP sign-in, delta sync and offline cache, exam engine, student stage, protected overlay, pre-flight check, summary upload, signed installers | A full offline exam runs on Windows and macOS from an installed build |
 | 3 Spell Bee release | 12–14 | E2E tests, content-protection verification on Teams and Zoom, backup restore drill, security review, runbook and training, production release | **Spell Bee v1 live.** Five real sessions run by examiners; the overlay provably never appears in a share |
 | 4 Evaluation foundation | 15–18 | Evaluations list/create, student master upload, folders and codes, barcode PDF, presigned intake, reconcile | A master uploads; labels print; scans reconcile |

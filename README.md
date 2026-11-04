@@ -60,15 +60,21 @@ login` once; until then `make dev-check` reports credentials as unconfigured.
 
 ## Build order
 
-**Spell Bee ships first**, end to end, before any Evaluation work starts.
+The portal has **two modules: Evaluation and Spell Bee**. Spell Bee ships
+first, end to end, before any Evaluation work starts — its module in the portal,
+then the desktop app that syncs from it, then the release.
+
+The order is not a preference. The Spell Bee module is what the examiner app
+authenticates against, syncs words from and uploads sessions to, so the desktop
+app cannot be built or tested until it exists.
 
 | Phase | Weeks | What |
 | --- | --- | --- |
 | 0 | 1–5 | Foundation: repo, GitHub CI/CD, GCP via Terraform, design system, auth, SMTP mailer, roles, audit, jobs |
-| 1 | 6–7 | Spell Bee portal module |
-| 2 | 8–11 | Spell Bee Examiner desktop app |
+| 1 | 6–7 | **Spell Bee module** inside the portal — the half the desktop app talks to |
+| 2 | 8–11 | Spell Bee Examiner desktop app — syncs from the module above |
 | 3 | 12–14 | **Spell Bee v1 production release** |
-| 4–8 | 15–28 | Evaluation: foundation, handwriting, drawing, reports, pilot |
+| 4–8 | 15–28 | **Evaluation module**: foundation, handwriting, drawing, reports, pilot |
 
 ## Settled decisions
 

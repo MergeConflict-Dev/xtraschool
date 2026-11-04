@@ -16,7 +16,8 @@ two operating systems, and no amount of planning proves that. Only a real sessio
 
 ## Decision
 
-Build in this order: foundation, Spell Bee portal, Spell Bee examiner app, then a
+Build in this order: foundation, the **Spell Bee module** of the portal, the
+Spell Bee examiner app, then a
 production release of Spell Bee v1 at week 14. Evaluation work starts after that.
 
 ## Consequences
