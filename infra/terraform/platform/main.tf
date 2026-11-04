@@ -64,8 +64,12 @@ variable "budget_amount_usd" {
 
 variable "alert_emails" {
   type        = list(string)
-  default     = ["asvinth@corestrat.ai"]
-  description = "Who hears about budget overruns."
+  default     = ["hello@mergeconflict.in"]
+  description = <<-EOT
+    Who hears about budget overruns. The project mailbox, deliberately, not a
+    personal or employer address — an alert that reaches one person's inbox
+    stops working the day that person changes jobs.
+  EOT
 }
 
 variable "manage_budget" {
