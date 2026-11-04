@@ -4,8 +4,13 @@
     "outDir": "./dist",
     "rootDir": "./src",
     "jsx": "react-jsx",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
   },
   "include": ["src/**/*"],
-  "references": [{ "path": "../../packages/ui" }, { "path": "../../packages/api-client" }]
+  "references": [{ "path": "../../packages/ui" }, { "path": "../../packages/api-client" }],
+  "comments": {
+    "one project": "main, preload and renderer share a tsconfig rather than splitting into node and web projects. Splitting would need src/shared in both, and a file in two composite projects is a fight with tsc that buys nothing here: eslint already enforces the boundary, giving main and preload Node globals and the renderer browser globals, which is where the mistakes actually are.",
+    "emit": "dist/ is typecheck output only. electron-vite builds what ships, into out/."
+  }
 }

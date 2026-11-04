@@ -63,3 +63,7 @@ pnpm-debug.log*
 
 # Spike captures (EX-019) — screenshots of a screen share, never committed
 spikes/**/capture-*.png
+
+# Electron build output
+apps/examiner/out/
+apps/examiner/release/

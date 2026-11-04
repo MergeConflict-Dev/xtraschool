@@ -1,0 +1,46 @@
+# Packaging. EX-013 owns this properly — installers, the update feed proven
+# end to end against a real release. What is here is the minimum
+# electron-updater needs to know where to look, so the wiring in
+# src/main/updater.ts is not pointing at nothing.
+
+appId: in.mergeconflict.extraschool.examiner
+productName: ExtraSchool Spell Bee Examiner
+copyright: Copyright © ExtraSchool
+
+directories:
+  output: release
+  buildResources: build
+
+files:
+  - out/**
+  - package.json
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # There is no code-signing certificate, by decision: one costs more per year
+  # than this project's entire cloud bill, for an app a few dozen examiners
+  # install once. Windows SmartScreen warns on first run and they click
+  # "More info" then "Run anyway" — EX-013 writes that into the install notes.
+  #
+  # The consequence for updates: electron-updater normally checks that a
+  # downloaded installer is signed by the same publisher as the running app,
+  # and with nothing signed that check can only fail. Turning it off is not
+  # optional here, it is the other half of the same decision.
+  verifyUpdateCodeSignature: false
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  # An examiner who installs over a previous version mid-season should not be
+  # asked to make decisions about it.
+  deleteAppDataOnUninstall: false
+
+# electron-updater reads releases from this repository directly. No separate
+# update server, no bucket, nothing to pay for or keep alive out of season.
+publish:
+  provider: github
+  owner: MergeConflict-Dev
+  repo: xtraschool

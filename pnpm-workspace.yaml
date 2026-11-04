@@ -3,3 +3,13 @@ packages:
   - "apps/examiner"
   - "packages/ui"
   - "packages/api-client"
+
+# pnpm refuses to run install scripts unless a package is named here. That
+# default is worth keeping: a postinstall is arbitrary code from the registry
+# running with your shell's privileges, and it is how dependency compromises
+# usually land. These two are allowed because their install step is the whole
+# point of the package -- electron downloads the runtime binary, and without
+# it `electron-vite dev` fails with "Electron uninstall" and no explanation.
+onlyBuiltDependencies:
+  - electron
+  - electron-winstaller

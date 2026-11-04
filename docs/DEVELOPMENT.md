@@ -254,7 +254,7 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 
 ## 6. Examiner desktop app (Electron)
 
-- Electron 33 + React (same `packages/ui`), `electron-vite`, TypeScript. Main process: window management, secure storage (`safeStorage`), SQLite via `better-sqlite3`, auto-update (`electron-updater`, signed), content protection.
+- Electron 45 + React (same `packages/ui`), `electron-vite`, TypeScript. Main process: window management, secure storage (`safeStorage`), SQLite via `better-sqlite3`, auto-update (`electron-updater`, unsigned — see packaging), content protection.
 - **Content protection**: the examiner overlay is its own frameless always-on-top `BrowserWindow` with `setContentProtection(true)`, which maps to `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, so screen sharing of the whole display never shows it. The stage is a normal window. Both windows talk over IPC (`contextBridge`, no `nodeIntegration`).
 - **Minimum Windows 10 version 2004, build 19041.** Below that the flag silently degrades to `WDA_MONITOR` and the overlay renders as a **black rectangle** in the capture instead of disappearing. The word is not leaked, but a black box sits on screen in front of the students and the app looks broken, and the examiner has no way to tell. `EX-017` reads the build number and **refuses to start the session** below 19041 rather than warning.
 - Microsoft is explicit that this API is **not a security feature** and not DRM; published bypasses exist. Our threat model is an honest examiner sharing their screen, not an adversary trying to capture the window, and the design should not claim more than that.
@@ -264,7 +264,7 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 - Keyboard: Space play, N next, H hide/show overlay, Esc end-session dialog.
 - **Pre-flight before each session**: choose the audio output device, play a test word, and show a checklist for the examiner's own Teams or Zoom call — share the whole screen, turn on "include system audio" so the student actually hears the word, and confirm the examiner card is absent from the share preview. Skipping system audio is the single most likely way a live session fails.
 - Packaging: `electron-builder` on a `windows-latest` runner, NSIS target, **unsigned**, published to **GitHub Releases** which `electron-updater` reads directly as the update feed, channel per environment; crash reports via Sentry; logs in the user data folder with rotation.
-- Security: tokens in `safeStorage`; no remote content loaded; CSP; update feed over HTTPS with signature check.
+- Security: tokens in `safeStorage`; no remote content loaded; CSP (a header in dev, a meta tag in the shipped build, because `onHeadersReceived` does not fire for `file://`); sandboxed renderers; `ipcRenderer` never exposed. The update feed is HTTPS, but **there is no signature check**: with no code-signing certificate there is no signature to check, and `verifyUpdateCodeSignature` is off.
 
 ---
 
