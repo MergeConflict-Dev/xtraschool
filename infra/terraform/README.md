@@ -1,0 +1,159 @@
+# Terraform — ExtraSchool on Google Cloud
+
+Everything in `asia-south1` (Mumbai), in a single project: **`xtraschool-513706`**
+(number `866045239944`, billing account `01D683-B82138-919BDF`).
+
+## The constraint this is built around
+
+Spell Bee runs **once a year**, with light traffic when it runs and none at all
+the rest of the time. An architecture that bills by the hour is the wrong shape
+for that, however small the instances are. So the rule here is:
+
+> Nothing bills by the hour unless it is doing work.
+
+That is not a nice-to-have. It is the difference between roughly **$55/year**
+and roughly **$420/year**, and it drove real architectural choices — see
+ADR 0006 and ADR 0007.
+
+| Period | What is running | $/month |
+| --- | --- | --- |
+| Development (now → ~week 10) | registry, secrets, buckets | **~1** |
+| Event season (~3 months) | + Cloud SQL micro, Cloud Run | **~12** |
+| Out of season (~9 months) | Cloud SQL **stopped**, storage only | **~3** |
+
+In rupees, at Google's fixed billing rate of **Rs 95.230/USD** plus 18% India
+GST: about **Rs 1,270/month** in production, or **Rs 60/month** during
+development. Cloud SQL is 95% of that; everything else together is Rs 50.
+
+Cloud Run scales to zero and stays inside its free tier at this volume. During
+development the database is the local `docker-compose` stack, not a cloud one —
+so there is nothing to pay for until staging deploys begin.
+
+### What we deliberately do not run
+
+| Not used | Would cost | Instead |
+| --- | --- | --- |
+| Memorystore for Valkey | **$23.36/mo** | Cloud Tasks (free tier), Postgres sessions, no cache |
+| HTTPS load balancer | **$21.90/mo** idle | Firebase Hosting, which includes a custom domain and TLS |
+| Cloud DNS | $0.20/mo | Firebase Hosting manages the domain |
+| Cloud NAT | ~$32/mo | not needed — no VPC |
+| Cloud SQL HA (Regional) | +$9.20/mo | Zonal, with backups and a tested restore |
+
+Dropping Memorystore also removes the VPC, the Private Service Connect policy
+and Direct VPC egress. Cloud Run reaches Cloud SQL over its native socket
+integration. The cheapest design here is also the simplest one, which does not
+usually happen.
+
+### Mumbai prices, from the Cloud Billing Catalog API
+
+Pulled with `infra/scripts/gcp_prices.py`, not estimated. Re-run it before
+changing instance sizes.
+
+| | $/hour | $/month |
+| --- | --- | --- |
+| Cloud SQL PostgreSQL, Zonal Micro (`db-f1-micro`) | 0.0126 | 9.20 |
+| Cloud SQL PostgreSQL, Zonal `db-g1-small` | 0.0420 | 30.66 |
+| Cloud SQL PostgreSQL, Regional (HA) Micro | 0.0252 | 18.40 |
+| Cloud SQL "Developer Compute" | 0.1200 | 87.60 |
+| Cloud SQL storage, SSD / HDD | — | 0.204 / 0.108 per GiB |
+| Cloud SQL backups | — | 0.096 per GiB |
+| Memorystore Valkey, `CUSTOM_PICO` | 0.0320 | 23.36 |
+| HTTPS load balancer, first forwarding rule | 0.0300 | 21.90 |
+
+Two of those are worth remembering. "Developer" edition is **ten times** the
+price of micro, despite the name. And the load balancer bills $21.90/month
+having served zero requests.
+
+## Why three root configurations
+
+| Root | Applied | Holds |
+| --- | --- | --- |
+| `bootstrap/` | once, by hand, **local state** | the GCS bucket every other config stores its state in |
+| `platform/` | once | things that exist regardless of environment: enabled APIs, Artifact Registry, the GitHub identity federation, the budget |
+| `env/` | once per environment | service accounts, buckets, secrets, database, Cloud Run services |
+
+`bootstrap` keeps local state because it creates the bucket that would hold its
+own state.
+
+`platform` is separate from `env` because **staging and production share one GCP
+project**. With a single root, `terraform destroy` on staging would take the
+GitHub trust and the image registry with it. Separating them means a staging
+mistake cannot reach production's foundations. See ADR 0006.
+
+## Apply order
+
+```bash
+cd bootstrap && terraform init && terraform apply          # once, ever
+cd ../platform && terraform init -backend-config=backend.hcl && terraform apply
+cd ../env && terraform init -backend-config=staging.backend.hcl
+terraform apply -var-file=staging.tfvars
+```
+
+Terraform is not installed locally. Run it through Docker instead — same
+version as CI, nothing added to your machine:
+
+```bash
+docker run --rm -it -v "$PWD:/wd" -w /wd \
+  -v "$HOME/.config/gcloud:/root/.config/gcloud" \
+  hashicorp/terraform:1.17 init
+```
+
+## Stages
+
+Stage 2 and 3 are written but switched off. Turning one on is a flag, not a
+scramble.
+
+| Stage | Flag | When |
+| --- | --- | --- |
+| 1 | *(always)* | APIs, registry, WIF, service accounts, buckets, secrets, budget |
+| 2 | `enable_data`, `enable_runtime` | first staging deploy, `SH-023` |
+| 3 | *(none needed)* | release, week 12–14 — production `env/` apply, no new services |
+
+There is no `enable_edge`. The load balancer, Cloud Armor and Cloud DNS that
+stage 3 once contained were deleted when the portal moved to Firebase Hosting
+(ADR 0008), which provides the custom domain and TLS at no cost.
+
+## Stopping the database out of season
+
+This is the single biggest lever on the annual bill, and it is one command:
+
+```bash
+gcloud sql instances patch es-production-pg --activation-policy NEVER \
+  --project=xtraschool-513706     # stop:  ~$11/mo -> ~$2/mo
+gcloud sql instances patch es-production-pg --activation-policy ALWAYS \
+  --project=xtraschool-513706     # start, a few weeks before the event
+```
+
+A stopped instance keeps its data and its storage bill, refuses connections, and
+stays stopped until started — it is not restarted automatically. Any maintenance
+update it missed is applied on the next start.
+
+Do not let Terraform fight this. `activation_policy` is in `ignore_changes` on
+the instance, so stopping it by hand does not show up as drift that the next
+`apply` reverses.
+
+## No service-account keys
+
+GitHub Actions authenticates through Workload Identity Federation. No JSON key
+is created, stored as a repo secret, or rotated. The trust is pinned to this one
+repository, and each environment's deploy identity is restricted further —
+staging to `refs/heads/main`, production to the `production` GitHub environment,
+which carries a required reviewer.
+
+If you ever find yourself about to run `gcloud iam service-accounts keys create`,
+something has gone wrong. Ask instead why the workload cannot federate.
+
+## Secrets
+
+Terraform creates **empty secret containers**. It never holds a value. Add them
+by hand, once:
+
+```bash
+printf '%s' "$VALUE" | gcloud secrets versions add es-staging-smtp-password \
+  --data-file=- --project=xtraschool-513706
+```
+
+The exception is the database password, which Terraform generates and writes to
+Secret Manager so nobody ever handles it. That value does land in Terraform
+state — which is why the state bucket has uniform access, public access
+prevention and versioning, and why nobody downloads it.

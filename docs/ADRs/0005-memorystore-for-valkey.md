@@ -1,7 +1,7 @@
 # 5. Use Memorystore for Valkey, reached over Direct VPC egress
 
 Date: 2026-11-04
-Status: Accepted
+Status: **Superseded by [ADR 0007](0007-cloud-tasks-over-celery.md)**
 
 ## Context
 
@@ -47,3 +47,20 @@ No AOF persistence initially.
   again. Revisit if a task is ever added that cannot be replayed safely.
 - Committed-use discounts are 20% for one year and 40% for three. Worth taking once
   the instance size settles after the pilot, not before.
+
+## Superseded
+
+2026-11-04, the same day. Spell Bee runs **once a year** with light traffic. The
+cheapest Memorystore node in Mumbai, `CUSTOM_PICO`, is $0.032/hour — $23.36 a
+month, $280 a year, billed continuously for a cache that is idle eleven months
+of the twelve. That is more than the database costs.
+
+Nothing in the reasoning above was wrong. It answered "which in-memory store,
+and how does Cloud Run reach it" correctly. It never asked whether the workload
+needs one at all, and at this volume it does not: sessions fit in a Postgres
+table, there is nothing worth caching, and Cloud Tasks replaces the Celery
+broker inside its free tier.
+
+Dropping Memorystore also removes the VPC, the Private Service Connect policy
+and Direct VPC egress — the failure mode this ADR was largely written to warn
+about. See [ADR 0007](0007-cloud-tasks-over-celery.md).

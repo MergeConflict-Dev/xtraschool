@@ -1,0 +1,248 @@
+# Per-environment resources. Applied once per environment, each with its own
+# state prefix and its own .tfvars:
+#
+#   terraform init -backend-config=staging.backend.hcl
+#   terraform apply -var-file=staging.tfvars
+#
+# Staging and production live in one project (ADR 0006), so separation here is
+# by name prefix and by IAM granted on individual resources — never at project
+# level, which would cross the boundary.
+
+terraform {
+  required_version = ">= 1.9"
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 8.10"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
+    }
+  }
+  backend "gcs" {
+    # bucket and prefix come from -backend-config=<env>.backend.hcl
+  }
+}
+
+provider "google" {
+  project = var.project_id
+  region  = var.region
+}
+
+data "terraform_remote_state" "platform" {
+  backend = "gcs"
+  config = {
+    bucket = var.state_bucket
+    prefix = "platform"
+  }
+}
+
+locals {
+  prefix = "es-${var.environment}"
+
+  # Which GitHub identity may deploy this environment. Staging trusts any push
+  # that reached main; production trusts only a job running in the `production`
+  # GitHub Environment, which carries a required reviewer. Both are already
+  # narrowed to this repository by the provider's attribute_condition.
+  pool = data.terraform_remote_state.platform.outputs.workload_identity_pool_name
+
+  deploy_principal = var.environment == "production" ? (
+    "principalSet://iam.googleapis.com/${local.pool}/attribute.environment/production"
+    ) : (
+    "principalSet://iam.googleapis.com/${local.pool}/attribute.ref/refs/heads/main"
+  )
+
+  # Secret containers. Values are never in Terraform — see the README — except
+  # the database password, which is generated below so that no human sees it.
+  secret_names = [
+    "secret-key",
+    "smtp-password",
+    "sentry-dsn",
+  ]
+}
+
+# ------------------------------------------------------------- identities
+
+resource "google_service_account" "deploy" {
+  project      = var.project_id
+  account_id   = "${local.prefix}-deploy"
+  display_name = "GitHub Actions deploy — ${var.environment}"
+  description  = "Federated from GitHub. No key exists; see ADR 0004."
+}
+
+resource "google_service_account" "api" {
+  project      = var.project_id
+  account_id   = "${local.prefix}-api"
+  display_name = "Cloud Run api runtime — ${var.environment}"
+}
+
+# The GitHub -> GCP trust, narrowed to this environment.
+resource "google_service_account_iam_member" "deploy_federation" {
+  service_account_id = google_service_account.deploy.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = local.deploy_principal
+}
+
+# Deploying a Cloud Run revision that runs *as* the api account requires
+# permission to act as it. Granted on that one account, not project-wide.
+resource "google_service_account_iam_member" "deploy_acts_as_api" {
+  service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+# Signing GCS URLs from Cloud Run without a key: the runtime account signs
+# blobs as itself through the IAM Credentials API. This grant is what makes
+# "no service-account keys" possible for presigned uploads and downloads.
+resource "google_service_account_iam_member" "api_signs_as_itself" {
+  service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${google_service_account.api.email}"
+}
+
+# Push images. Scoped to the shared repository resource, not the project.
+resource "google_artifact_registry_repository_iam_member" "deploy_push" {
+  project    = var.project_id
+  location   = var.region
+  repository = "containers"
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "api_pull" {
+  project    = var.project_id
+  location   = var.region
+  repository = "containers"
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.api.email}"
+}
+
+# ---------------------------------------------------------------- storage
+
+# Sheets, generated word audio and exports. Regional Mumbai at $0.023/GiB —
+# multi-region costs more and buys nothing when every user is in India.
+resource "google_storage_bucket" "media" {
+  project  = var.project_id
+  name     = "${var.project_id}-${var.environment}-media"
+  location = var.region
+
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  # Nothing is served from here directly. The API hands out presigned URLs, so
+  # the bucket itself is never public and CORS is only for direct browser
+  # uploads of answer sheets.
+  cors {
+    origin          = var.cors_origins
+    method          = ["GET", "PUT", "HEAD"]
+    response_header = ["Content-Type", "Content-MD5"]
+    max_age_seconds = 3600
+  }
+
+  # Scratch space for in-progress uploads and generated exports, cleaned up so
+  # storage does not creep upward year after year. Word audio lives under
+  # audio/ and is deliberately not covered.
+  lifecycle_rule {
+    condition {
+      age            = 30
+      matches_prefix = ["tmp/", "exports/"]
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  versioning {
+    enabled = var.environment == "production"
+  }
+
+  force_destroy = var.environment != "production"
+}
+
+resource "google_storage_bucket_iam_member" "api_media" {
+  bucket = google_storage_bucket.media.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.api.email}"
+}
+
+# ---------------------------------------------------------------- secrets
+
+resource "google_secret_manager_secret" "app" {
+  for_each = toset(local.secret_names)
+
+  project   = var.project_id
+  secret_id = "${local.prefix}-${each.value}"
+
+  replication {
+    # Pinned to Mumbai rather than automatic: every user is in India and the
+    # data should not leave the country by default.
+    user_managed {
+      replicas {
+        location = var.region
+      }
+    }
+  }
+}
+
+resource "google_secret_manager_secret_iam_member" "api_reads" {
+  for_each = google_secret_manager_secret.app
+
+  project   = var.project_id
+  secret_id = each.value.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+# The database password is the one value Terraform holds, so that nobody has
+# to. It lands in state — which is why the state bucket enforces uniform
+# access, blocks public access and keeps versions.
+resource "random_password" "db" {
+  length  = 32
+  special = false # avoids quoting problems in connection strings and psql
+}
+
+resource "google_secret_manager_secret" "db_password" {
+  project   = var.project_id
+  secret_id = "${local.prefix}-db-password"
+
+  replication {
+    user_managed {
+      replicas {
+        location = var.region
+      }
+    }
+  }
+}
+
+resource "google_secret_manager_secret_version" "db_password" {
+  secret      = google_secret_manager_secret.db_password.id
+  secret_data = random_password.db.result
+}
+
+resource "google_secret_manager_secret_iam_member" "api_reads_db_password" {
+  project   = var.project_id
+  secret_id = google_secret_manager_secret.db_password.id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.api.email}"
+}
+
+# ----------------------------------------------------------------- outputs
+
+output "deploy_service_account" {
+  value       = google_service_account.deploy.email
+  description = "service_account input to google-github-actions/auth."
+}
+
+output "api_service_account" {
+  value = google_service_account.api.email
+}
+
+output "media_bucket" {
+  value = google_storage_bucket.media.name
+}
+
+output "workload_identity_provider" {
+  value       = data.terraform_remote_state.platform.outputs.workload_identity_provider
+  description = "Repeated here so a workflow needs only this environment's outputs."
+}

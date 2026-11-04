@@ -1,0 +1,12 @@
+# Terraform working directories and local state. Nothing here belongs in git:
+# .tfstate can contain generated secrets, and .terraform/ holds provider
+# binaries that are hundreds of megabytes.
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+override.tf
+override.tf.json
+*_override.tf

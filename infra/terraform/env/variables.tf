@@ -1,0 +1,91 @@
+variable "project_id" {
+  type    = string
+  default = "xtraschool-513706"
+}
+
+variable "region" {
+  type    = string
+  default = "asia-south1"
+}
+
+variable "state_bucket" {
+  type        = string
+  default     = "xtraschool-513706-tfstate"
+  description = "Created by bootstrap/. Also where platform/ keeps the state this config reads."
+}
+
+variable "environment" {
+  type        = string
+  description = "staging or production. Prefixes every resource name."
+
+  validation {
+    condition     = contains(["staging", "production"], var.environment)
+    error_message = "environment must be staging or production — the name prefixes and IAM conditions assume it."
+  }
+}
+
+variable "cors_origins" {
+  type        = list(string)
+  default     = []
+  description = "Origins allowed to PUT answer sheets straight to GCS. Empty until the portal has a URL."
+}
+
+# ------------------------------------------------------- staged provisioning
+#
+# Spell Bee runs once a year, so nothing is created before it is needed
+# (ADR 0007). Stage 1 — identities, buckets, secrets — is always on and costs
+# about $0.50/month. These flags switch on the parts that bill by the hour.
+
+variable "enable_data" {
+  type        = bool
+  default     = false
+  description = <<-EOT
+    Cloud SQL. About $10.76/month once on, which is roughly 95% of the entire
+    bill. Turn on at SH-023, when staging first needs a real database;
+    development runs against the local docker-compose stack until then.
+  EOT
+}
+
+variable "enable_runtime" {
+  type        = bool
+  default     = false
+  description = "Cloud Run services and the Cloud Tasks queue. Scales to zero, so effectively free."
+}
+
+# ----------------------------------------------------------------- database
+
+variable "db_tier" {
+  type        = string
+  default     = "db-f1-micro"
+  description = <<-EOT
+    db-f1-micro is $0.0126/hour in Mumbai — the cheapest Cloud SQL there is,
+    and a tenth of what the confusingly-named "Developer" edition costs. It is
+    shared-core and therefore carries no SLA, which is acceptable for an event
+    that is scheduled months ahead. Check prices before changing:
+    python infra/scripts/gcp_prices.py
+  EOT
+}
+
+variable "db_disk_size_gb" {
+  type        = number
+  default     = 10
+  description = "10 GiB is the Cloud SQL minimum; it bills even while the instance is stopped."
+}
+
+variable "db_disk_type" {
+  type        = string
+  default     = "PD_HDD"
+  description = "PD_HDD is $0.108/GiB vs $0.204 for SSD. At this volume the saving outweighs the IOPS."
+}
+
+variable "db_availability_type" {
+  type        = string
+  default     = "ZONAL"
+  description = "REGIONAL doubles the compute cost for automatic failover. Revisit if the event grows."
+}
+
+variable "db_point_in_time_recovery" {
+  type        = bool
+  default     = false
+  description = "PITR bills for write-ahead logs. Nightly backups are enough outside the event window."
+}

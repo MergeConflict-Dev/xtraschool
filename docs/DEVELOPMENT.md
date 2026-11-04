@@ -11,7 +11,7 @@ Two products share one backend:
 
 | System | Users | Stack | Delivery |
 | --- | --- | --- | --- |
-| **Talent Portal** | Admin, Organiser, Evaluator, Judge, Viewer | React 18 + TypeScript (Vite) · FastAPI · PostgreSQL 16 · Valkey · GCS | Web app on GCP (asia-south1) |
+| **Talent Portal** | Admin, Organiser, Evaluator, Judge, Viewer | React 18 + TypeScript (Vite) · FastAPI · PostgreSQL 16 · GCS | Web app on GCP (asia-south1) |
 | **Spell Bee Examiner** | Examiner | Electron 33 + React · local SQLite · same FastAPI | Signed installers for Windows and macOS |
 
 Portal modules: **Evaluation** (handwriting and drawing contests: barcoded sheets, AI marking, human check, results, merged report, audit) and **Spell Bee** (word list management: words, meanings, level, scope, Excel import/export, British-English audio).
@@ -41,9 +41,10 @@ Prototypes that define expected behaviour: `prototype/extraschool-evaluation-dem
                                                │          │
                      ┌─────────────────────────┤          ├────────────────────┐
                      ▼                         ▼          ▼                    ▼
-              PostgreSQL 16            Valkey (sessions,  Celery workers   Google Cloud
-              (Cloud SQL)              queue, cache)      (score, export,  Storage (private
-                                                          tts, labels)     bucket, signed URLs)
+              PostgreSQL 16            Cloud Tasks ->     Google Cloud
+              (Cloud SQL, also         Cloud Run handlers Storage (private
+              sessions)                (score, export,    bucket, signed URLs)
+                                        tts, labels)
                                                                │
                                                                ▼
                                                  Gemini on Vertex AI (asia-south1)
@@ -79,43 +80,69 @@ extraschool/
 | --- | --- | --- |
 | local (hybrid) | docker-compose for postgres 16 and valkey; a real GCP **dev** project supplies Cloud Storage, Vertex AI and Cloud TTS behind one service-account key | seeded demo data |
 | staging | Cloud Run, Cloud SQL (small), fake scorer by default | anonymised copy |
-| production | Cloud Run (api, web), Cloud Run Jobs (workers), Cloud SQL HA, Memorystore for Valkey, GCS | live |
+| production | Cloud Run (api), Firebase Hosting (portal), Cloud Tasks, Cloud SQL Zonal, GCS | live |
 
-Local development uses real Google Cloud for storage, Vertex AI and TTS so that signed URLs, IAM and model behaviour are exercised from day one; only Postgres and Valkey run in containers, because those are the parts a stand-in gets right. The dev project carries its own budget alert.
+Local development uses real Google Cloud for storage, Vertex AI and TTS so that signed URLs, IAM and model behaviour are exercised from day one; only Postgres runs in a container, because that is the part a stand-in gets right. The dev project carries its own budget alert.
 
 ### 2.3 Google Cloud services (everything in asia-south1)
 
+Project `xtraschool-513706`, number `866045239944`.
+
 | Concern | Service |
 | --- | --- |
-| API and web | Cloud Run |
-| Background workers | Cloud Run Jobs (Celery) |
-| Database | Cloud SQL for PostgreSQL 16, HA, PITR |
-| Cache, sessions, queue broker | Memorystore for **Valkey** |
-| Private network reach from Cloud Run | Direct VPC egress (Memorystore has private IPs only) |
+| API and web | Cloud Run, scaling to zero |
+| Background work | **Cloud Tasks** pushing to Cloud Run handlers |
+| Scheduled work | Cloud Scheduler |
+| Database | Cloud SQL for PostgreSQL 16, Zonal, with backups |
+| Sessions | a Postgres table — no in-memory store |
 | Object storage (sheets, audio, exports) | Cloud Storage, private bucket, uniform access |
 | Images and containers | Artifact Registry |
 | Secrets (incl. SMTP credentials) | Secret Manager |
 | AI scoring | Gemini on Vertex AI |
-| Word audio | Cloud Text-to-Speech |
-| Edge, TLS, WAF | External HTTPS Load Balancer + Cloud Armor |
-| DNS | Cloud DNS |
+| Word audio | Cloud Text-to-Speech, generated once and cached in GCS |
 | Logs, traces, metrics, alerts | Cloud Logging, Cloud Trace, Cloud Monitoring |
 | CI/CD identity | Workload Identity Federation (GitHub OIDC, no service-account keys) |
 
-Outside GCP by necessity: **GitHub** (source, CI, releases, installer hosting), **Sentry** (crash reporting), and the **SMTP host** that sends OTP and password-reset mail.
+Outside GCP by necessity: **GitHub** (source, CI, releases, installer hosting),
+**Sentry** (crash reporting), and the **SMTP host** that sends OTP and
+password-reset mail.
 
-**Valkey, not Redis.** Memorystore for Valkey is wire-compatible — `redis-py` and Celery's redis broker connect unchanged — and it is the line Google is developing. See ADR 0005.
+**Nothing bills by the hour unless it is doing work.** Spell Bee runs once a
+year. That single fact shapes this list more than any technical preference, and
+it is why three services a platform of this kind would normally carry are
+absent:
 
-**Cloud Run cannot reach Memorystore without VPC egress.** Memorystore instances have private IPs inside a VPC and no public endpoint, so both the `api` service and the Cloud Run Jobs running Celery need **Direct VPC egress** configured in `SH-004`. This is the most common way a first deploy of this architecture fails, and it is infrastructure work, not application work.
+| Absent | Would cost | Instead |
+| --- | --- | --- |
+| Memorystore for Valkey | **$280/year** | Cloud Tasks, Postgres sessions, no cache |
+| External HTTPS Load Balancer | **$263/year** idle | Cloud Run's own URL, then a domain mapping |
+| Cloud SQL HA (Regional) | +$110/year | Zonal, with backups and a rehearsed restore |
 
-One instance serves all three jobs. In non-cluster mode they separate by logical database (0 broker, 1 sessions, 2 cache); cluster mode has no `SELECT`, so the key scheme falls back to prefixes. Confirm which applies when writing the Terraform. No AOF persistence to begin with: it bills separately, scoring jobs are idempotent and re-enqueueable, and a lost session only means signing in again.
+Prices are `asia-south1` list prices from the Cloud Billing Catalog API. Read
+them yourself with `python infra/scripts/gcp_prices.py` — the pricing pages on
+cloud.google.com render in JavaScript and third-party summaries run a year
+stale. Check before changing any instance size.
+
+**No VPC.** Dropping Memorystore removed the reason to have one. Cloud Run
+reaches Cloud SQL over its native socket integration, and everything else over
+public Google APIs with IAM. There is no subnet, no Private Service Connect
+policy, no Direct VPC egress and no Cloud NAT — and so none of the failure modes
+that come with them. See ADR 0007.
+
+**Background work is an HTTP handler, not a worker.** A job is a POST to an
+authenticated Cloud Run endpoint, enqueued through Cloud Tasks, which owns
+retries, backoff, rate limiting and scheduling as queue configuration. The
+application depends on a `TaskQueue` port with two adapters: `CloudTasksQueue`
+when deployed, and `InlineQueue` locally, which runs the handler in-process so a
+failing job fails in the test with a stack trace. Nothing is running at 3 a.m.
+in July.
 
 ---
 
 ## 3. Backend (FastAPI)
 
 ### 3.1 Conventions
-- Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, Celery 5, httpx.
+- Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, `google-cloud-tasks`, httpx.
 - Layering: `routers/` (HTTP) → `services/` (use cases) → `repositories/` (SQL) → `models/`. Routers never touch SQLAlchemy directly.
 - Every router depends on `require_role(scope)` which resolves the user, role grants and folder scope in one query.
 - Responses use envelope `{ "data": ..., "meta": {...} }`; errors use RFC 7807 problem details with a stable `code`.
@@ -129,7 +156,7 @@ One instance serves all three jobs. In non-cluster mode they separate by logical
 - Max `limit` 200; default 25; lists above 10k rows are export jobs, not pages.
 
 ### 3.3 Authentication and authorisation
-- Portal: email + password (Argon2id), server-side session in Valkey (12 h idle, 7 d absolute), CSRF token for cookie sessions, login rate limit 5/min/IP + 10/hour/account, password reset by signed one-time email link (30 min).
+- Portal: email + password (Argon2id), server-side session in a Postgres `sessions` table (12 h idle, 7 d absolute), CSRF token for cookie sessions, login rate limit 5/min/IP + 10/hour/account, password reset by signed one-time email link (30 min).
 - Examiner: **email + OTP** (6 digits, 5 min, 3 attempts, 1 send/min) delivered over SMTP by the mailer in §3.8; on success issue a refresh token (30 d, rotated, revocable) + short access JWT (15 min). Device record stored (name, OS, last seen) so an organiser can revoke a device. Examiner accounts are created by an organiser in the portal — there is no self-signup, so OTP volume is low and no SMS provider or DLT registration is needed.
 - Roles: Admin, Organiser, Evaluator, Judge, Viewer, Examiner. Grants are `(user, role, evaluation_id|null)`. Privilege matrix as in the requirements spec; Examiner can only read words and write exam results.
 - Every request logs `request_id`, user id, role, route, latency.
@@ -162,7 +189,7 @@ Spell Bee: `GET /words` (q, level, scope, sort, cursor, `updated_since`), `POST 
 
 Examiner sync: `GET /examiner/sync?since=<version>` (delta of words with `audio_url`, deleted ids, `server_version`), `GET /examiner/sync/status` (has_updates since version — lightweight, polled every 60 s), `POST /examiner/sessions` (upload a completed session: level counts, words asked, plays, timings; idempotent by client session id).
 
-### 3.5 Background jobs (Celery)
+### 3.5 Background jobs (Cloud Tasks)
 | Task | Trigger | Idempotency |
 | --- | --- | --- |
 | `intake_entry` | upload complete | entry id |
@@ -187,7 +214,7 @@ On word create/update, `generate_word_audio` calls Google Cloud TTS (`en-GB-Neur
 
 One mailer service sends everything: examiner sign-in OTPs and portal password-reset links. It connects to the configured SMTP host on **port 587 with STARTTLS** — Cloud Run blocks outbound port 25, so 587 or 465 only. Host, username and app password live in Secret Manager and are never in the repo or in `.env` outside local development.
 
-- Sends go through the `send_email` Celery task with retry and exponential backoff, so a slow or rate-limited SMTP host never blocks a request.
+- Sends go through the `send_email` task with retry and exponential backoff, so a slow or rate-limited SMTP host never blocks a request. Retries are Cloud Tasks queue configuration, not library code.
 - Templates are HTML + plain text, rendered server-side; the OTP template states the code, the five-minute expiry and that nobody from ExtraSchool will ever ask for it.
 - Per-address rate limit of 1 send/min matches the OTP rule; a suppression list holds hard bounces.
 - Local and test runs use a dev sink that writes `.eml` files to disk instead of sending.
@@ -199,7 +226,7 @@ One mailer service sends everything: examiner sign-in OTPs and portal password-r
 
 Core tables (all with `created_at`, `updated_at`; soft delete where noted):
 
-- `users`, `role_grants`, `sessions` (Valkey), `devices`, `otp_codes`
+- `users`, `role_grants`, `sessions`, `devices`, `otp_codes`
 - `evaluations`, `folders` (self-referencing; `path` ltree or materialised text), `students` (unique `(evaluation_id, unique_code)`), `print_runs`
 - `rubric_versions` (immutable once used), `passage_templates`, `passages`, `reference_images`
 - `entries`, `ai_results` (one per pass per rubric version), `final_scores` (append-only), `human_check_rules`, `human_check_queue`
@@ -244,7 +271,7 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 ### 7.1 Performance and optimisation
 - API p95 ≤ 300 ms for list endpoints at 100k students; measured in CI with k6 against staging.
 - Keyset pagination everywhere; counts cached; heavy aggregations (report KPIs) via materialised views refreshed on finalise and on a 5-minute schedule.
-- Valkey cache for folder trees, rubric resolution and human-check slices (invalidated on write).
+- No cache layer. At one event a year there is nothing hot enough to justify one; add it when a measurement, not an instinct, asks for it (ADR 0007).
 - Image pipeline: 1024 px scoring copy, 320 px thumbnail, WebP, generated once; originals never served to the UI.
 - Model cost: image cap, prompt caching, per-folder spend cap, batch API for overnight runs.
 - DB: connection pooling (PgBouncer), `EXPLAIN` checks in review for new queries, no N+1 (SQLAlchemy `selectinload`).
@@ -307,7 +334,7 @@ Source, CI, releases and installer hosting all live in one private GitHub repo. 
 
 | Phase | Weeks | Scope | Exit gate |
 | --- | --- | --- | --- |
-| 0 Foundation | 1–5 | Monorepo, GitHub CI/CD, GCP via Terraform, design system, FastAPI conventions, pagination, auth, SMTP mailer, roles and grants, audit, Celery, presigned storage, users screen | An admin signs in on staging, creates a user, and every write lands in the audit log |
+| 0 Foundation | 1–5 | Monorepo, GitHub CI/CD, GCP via Terraform, design system, FastAPI conventions, pagination, auth, SMTP mailer, roles and grants, audit, Cloud Tasks, presigned storage, users screen | An admin signs in on staging, creates a user, and every write lands in the audit log |
 | 1 Spell Bee portal | 6–7 | Words CRUD with the sync version sequence, Excel import/export with a row report, Cloud TTS audio, examiner users and devices, sync and session endpoints, sessions report | 500 words imported, each with British-English audio inside a minute |
 | 2 Examiner app | 8–11 | Electron shell, email + OTP sign-in, delta sync and offline cache, exam engine, student stage, protected overlay, pre-flight check, summary upload, signed installers | A full offline exam runs on Windows and macOS from an installed build |
 | 3 Spell Bee release | 12–14 | E2E tests, content-protection verification on Teams and Zoom, backup restore drill, security review, runbook and training, production release | **Spell Bee v1 live.** Five real sessions run by examiners; the overlay provably never appears in a share |
