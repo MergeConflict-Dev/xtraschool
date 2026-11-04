@@ -143,7 +143,15 @@ A pre-flight card standing between setup and the stage, because the app is not t
 2. **Share system audio** — one line per platform telling the examiner to share the whole screen with "include system audio" (Zoom) or "include computer sound" (Teams) turned on.
 3. **Hidden card** — *Show me* flashes a border around the examiner card and states that it will not appear in the share; the examiner confirms against their own share preview.
 
-Primary *Everything checks out — start* stays secondary-styled until all three are ticked, but is never blocked: an examiner who knows their setup can go straight through.
+Primary *Everything checks out — start* stays secondary-styled until all three are ticked, but is never blocked: an examiner who knows their setup can go straight through. These three are advice, and the examiner is the better judge of their own machine.
+
+**One check is not advice.** Before the card is even drawn, the app reads the Windows build number. Below **10.0.19041** (Windows 10 version 2004) `setContentProtection` degrades silently: instead of disappearing from the share, the examiner card becomes a **black rectangle** sitting over the stage, which the examiner cannot see and the students can. There is no safe way to run a session on that machine, so the app says so plainly and offers no way past:
+
+> **This computer can't hide the examiner card.**
+> Windows needs the May 2020 update or later. On this version the card would show as a black box to everyone watching.
+> Ask your organiser for a different computer, or update Windows and reopen the app.
+
+Named plainly, with the fix the examiner can act on, and no jargon about display affinity. A session that starts wrong cannot be un-shown to the children watching, which is why this one refuses rather than warns.
 
 ### 4.5 Live exam
 Full-screen dark stage: level pill, scope, "Word n", asked counts (L1 · L2), progress dots, instruction line, countdown "Word will be played in 3 · 2 · 1" above a dimmed orb, pulsing orb with equaliser bars (tap to replay; replay count), Level 2 meaning appears after the first play; bottom controls *Next word →* (N), *End Level 1 · start Level 2* / *Back to Level 1*, *End session*; footer with words so far and the Voice select.

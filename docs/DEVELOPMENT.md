@@ -12,7 +12,7 @@ Two products share one backend:
 | System | Users | Stack | Delivery |
 | --- | --- | --- | --- |
 | **Talent Portal** | Admin, Organiser, Evaluator, Judge, Viewer | React 18 + TypeScript (Vite) · FastAPI · PostgreSQL 16 · GCS | Web app on GCP (asia-south1) |
-| **Spell Bee Examiner** | Examiner | Electron 33 + React · local SQLite · same FastAPI | Signed installers for Windows and macOS |
+| **Spell Bee Examiner** | Examiner | Electron 33 + React · local SQLite · same FastAPI | Signed installer for **Windows only** |
 
 Portal modules: **Evaluation** (handwriting and drawing contests: barcoded sheets, AI marking, human check, results, merged report, audit) and **Spell Bee** (word list management: words, meanings, level, scope, Excel import/export, British-English audio).
 
@@ -255,13 +255,15 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 ## 6. Examiner desktop app (Electron)
 
 - Electron 33 + React (same `packages/ui`), `electron-vite`, TypeScript. Main process: window management, secure storage (`safeStorage`), SQLite via `better-sqlite3`, auto-update (`electron-updater`, signed), content protection.
-- **Content protection**: the examiner overlay is its own frameless always-on-top `BrowserWindow` with `setContentProtection(true)` (Windows `WDA_EXCLUDEFROMCAPTURE`, macOS `NSWindowSharingNone`), so screen sharing of the whole display never shows it. The stage is a normal window. Both windows talk over IPC (`contextBridge`, no `nodeIntegration`).
+- **Content protection**: the examiner overlay is its own frameless always-on-top `BrowserWindow` with `setContentProtection(true)`, which maps to `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)`, so screen sharing of the whole display never shows it. The stage is a normal window. Both windows talk over IPC (`contextBridge`, no `nodeIntegration`).
+- **Minimum Windows 10 version 2004, build 19041.** Below that the flag silently degrades to `WDA_MONITOR` and the overlay renders as a **black rectangle** in the capture instead of disappearing. The word is not leaked, but a black box sits on screen in front of the students and the app looks broken, and the examiner has no way to tell. `EX-017` reads the build number and **refuses to start the session** below 19041 rather than warning.
+- Microsoft is explicit that this API is **not a security feature** and not DRM; published bypasses exist. Our threat model is an honest examiner sharing their screen, not an adversary trying to capture the window, and the design should not claim more than that.
 - Offline-first: words and audio cached locally (`words.db`, `audio/`); `sync?since=version` on launch, on the Sync button and when the 60 s status poll reports updates (badge "n new words — sync"). Exam sessions are written locally first and uploaded with retry; never lost on crash.
 - Exam engine: pool = words of chosen level and scope; random draw without repeat within the session; 3-2-1 countdown then play; Level 2 reveals the meaning after the first play; Next, End Level 1 → Level 2, End session; summary with per-level counts and plays.
 - Audio: play cached MP3 through an `<audio>` element; if a word has no audio yet, fall back to `speechSynthesis` en-GB and flag it for regeneration.
 - Keyboard: Space play, N next, H hide/show overlay, Esc end-session dialog.
 - **Pre-flight before each session**: choose the audio output device, play a test word, and show a checklist for the examiner's own Teams or Zoom call — share the whole screen, turn on "include system audio" so the student actually hears the word, and confirm the examiner card is absent from the share preview. Skipping system audio is the single most likely way a live session fails.
-- Packaging: `electron-builder` on GitHub Actions runners, code-signed (EV cert on Windows, notarised on macOS), published to **GitHub Releases** which `electron-updater` reads directly as the update feed, channel per environment; crash reports via Sentry; logs in the user data folder with rotation.
+- Packaging: `electron-builder` on a `windows-latest` runner, NSIS target, code-signed with an EV certificate, published to **GitHub Releases** which `electron-updater` reads directly as the update feed, channel per environment; crash reports via Sentry; logs in the user data folder with rotation.
 - Security: tokens in `safeStorage`; no remote content loaded; CSP; update feed over HTTPS with signature check.
 
 ---
@@ -293,7 +295,7 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 | E2E | Playwright: sign-in → master → barcodes → upload → reconcile → evaluate → human check → report; examiner: OTP → sync → exam → summary | nightly + before release |
 | Load | k6 on staging | p95 budgets |
 | Golden sets | 30 handwriting sheets, 30 drawings with expected scores | every prompt or model change |
-| Desktop | Playwright-Electron smoke; manual content-protection check on Windows and macOS | release |
+| Desktop | Playwright-Electron smoke; manual content-protection check on Windows, in Teams and Zoom | release |
 
 ### 7.5 CI/CD — GitHub Actions to Google Cloud
 
@@ -321,7 +323,7 @@ Source, CI, releases and installer hosting all live in one private GitHub repo. 
 
 **Branch protection on `main`:** PR required, one approving review, all checks green, no force-push. Two reviewers for `packages/core` and for anything under `infra/migrations`. Secret scanning with push protection is on.
 
-**Electron releases.** A tag also triggers a `windows-latest` + `macos-latest` build matrix: `electron-builder` produces the installers, signs them (EV certificate on Windows, notarisation on macOS), and publishes to **GitHub Releases**. `electron-updater` reads that same GitHub Releases feed, so the update channel needs no separate hosting. Release notes come from the tag.
+**Electron releases.** A tag also triggers a `windows-latest` build: `electron-builder` produces the NSIS installer, signs it with the EV certificate, and publishes it to **GitHub Releases**. No macOS leg — the app ships for Windows only. `electron-updater` reads that same GitHub Releases feed, so the update channel needs no separate hosting. Release notes come from the tag.
 
 ### 7.6 Git and quality
 - Trunk-based with short-lived branches; conventional commits; PR template with "pagination?", "indexes?", "audit log?", "tests?" checkboxes; two reviewers for `core/` and migrations; ADRs for decisions.
@@ -336,7 +338,7 @@ Source, CI, releases and installer hosting all live in one private GitHub repo. 
 | --- | --- | --- | --- |
 | 0 Foundation | 1–5 | Monorepo, GitHub CI/CD, GCP via Terraform, design system, FastAPI conventions, pagination, auth, SMTP mailer, roles and grants, audit, Cloud Tasks, presigned storage, users screen | An admin signs in on staging, creates a user, and every write lands in the audit log |
 | 1 Spell Bee module (portal) | 6–7 | Words CRUD with the sync version sequence, Excel import/export with a row report, Cloud TTS audio, examiner users and devices, sync and session endpoints, sessions report | 500 words imported, each with British-English audio inside a minute |
-| 2 Examiner app | 8–11 | Electron shell, email + OTP sign-in, delta sync and offline cache, exam engine, student stage, protected overlay, pre-flight check, summary upload, signed installers | A full offline exam runs on Windows and macOS from an installed build |
+| 2 Examiner app | 8–11 | Electron shell, email + OTP sign-in, delta sync and offline cache, exam engine, student stage, protected overlay, pre-flight check, summary upload, signed installer | A full offline exam runs on Windows from an installed build |
 | 3 Spell Bee release | 12–14 | E2E tests, content-protection verification on Teams and Zoom, backup restore drill, security review, runbook and training, production release | **Spell Bee v1 live.** Five real sessions run by examiners; the overlay provably never appears in a share |
 | 4 Evaluation foundation | 15–18 | Evaluations list/create, student master upload, folders and codes, barcode PDF, presigned intake, reconcile | A master uploads; labels print; scans reconcile |
 | 5 Handwriting | 19–22 | Rubric versions, Gemini scorer, transcription + accuracy, scoring runs, human-check slice, marks with reasons, results + Excel | 500 booklets marked in staging |
@@ -358,9 +360,9 @@ Team: 2 backend, 2 frontend (one also owns Electron), 1 QA, part-time design and
 - Every word has generated British-English audio within 1 minute of creation.
 - An examiner signs in with an emailed OTP, with no SMS provider involved; an organiser can see and revoke their devices.
 - The desktop app syncs deltas, shows the "new words" badge within 2 minutes of a portal change, and runs a complete exam with the network disconnected.
-- **The examiner overlay is invisible in a shared screen on Windows and macOS, in both Teams and Zoom** — in the live share, the share preview, and a recording.
+- **The examiner overlay is invisible in a shared screen on Windows, in both Teams and Zoom** — in the live share, the share preview, and a recording. On a machine below build 19041 the session refuses to start.
 - Session results reach the portal exactly once, even when the upload is interrupted.
-- Installers are signed and notarised, published to GitHub Releases, and auto-update works from the previous version.
+- The Windows installer is EV-signed, published to GitHub Releases, and auto-update works from the previous version.
 - A Cloud SQL restore has been performed in a drill.
 
 ### 9.2 Full platform (end of phase 8)

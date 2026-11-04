@@ -21,7 +21,7 @@ GitHub Environment with a required reviewer, promoting the exact image digest th
 was tested on staging rather than rebuilding it. Alembic migrations run as a Cloud
 Run Job before traffic shifts. Rollback is routing traffic to the previous revision.
 
-Desktop installers are built on GitHub's own Windows and macOS runners, signed, and
+Desktop installers are built on GitHub's own Windows runners, signed, and
 published to GitHub Releases, which `electron-updater` reads directly as the update
 feed.
 
