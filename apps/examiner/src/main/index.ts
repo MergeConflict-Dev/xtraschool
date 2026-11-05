@@ -1,5 +1,8 @@
+import { join } from 'node:path'
+
 import { app, BrowserWindow } from 'electron'
 
+import { closeDatabase, openDatabase, SchemaTooNewError, type Database } from './db'
 import { registerIpc } from './ipc'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
 import { hardenSession, installNavigationGuards } from './security'
@@ -22,6 +25,18 @@ app.enableSandbox()
 // Without it, notifications from a packaged build show as 'electron.app...'.
 app.setAppUserModelId('in.mergeconflict.extraschool.examiner')
 
+// Decides where app.getPath('userData') points, and therefore where the
+// database lives. Set explicitly because the default is app.getName(), which
+// in development is the package name and produced
+// AppData\Roaming\@extraschool\examiner -- a path derived by accident from a
+// scoped npm name, and a different one again once electron-builder supplies
+// productName. The dev suffix is deliberate: a developer who is also an
+// examiner must not have test runs write into their real session data.
+//
+// Must be called before anything reads userData, hence here and not in
+// whenReady.
+app.setName(app.isPackaged ? 'ExtraSchool Spell Bee Examiner' : 'ExtraSchool Examiner (dev)')
+
 // One examiner, one app. A second copy would fight the first over the local
 // database and the audio device, and the examiner would have no idea why.
 if (!app.requestSingleInstanceLock()) {
@@ -36,10 +51,22 @@ if (!app.requestSingleInstanceLock()) {
 
   installNavigationGuards()
 
+  // Held for the lifetime of the process so `will-quit` can checkpoint and
+  // close it. One connection, main process only — see src/main/db.
+  let db: Database | null = null
+
   app.whenReady().then(
     () => {
       hardenSession()
-      registerIpc()
+
+      const databasePath = join(app.getPath('userData'), 'examiner.db')
+      db = openDatabase({
+        file: databasePath,
+        onMigrate: (versions) =>
+          console.warn(`[db] applied migration(s) ${versions.join(', ')} at ${databasePath}`),
+      })
+
+      registerIpc({ db, databasePath })
       createStageWindow()
       startUpdater()
 
@@ -60,12 +87,26 @@ if (!app.requestSingleInstanceLock()) {
       })
     },
     (err: unknown) => {
-      console.error('[main] failed to start', err)
+      if (err instanceof SchemaTooNewError) {
+        // Downgrade. Worth its own message: "failed to start" would send
+        // someone looking for a corrupt file rather than an older install.
+        console.error(`[main] ${err.message}`)
+      } else {
+        console.error('[main] failed to start', err)
+      }
       app.quit()
     },
   )
 
   app.on('window-all-closed', () => {
     app.quit()
+  })
+
+  // will-quit, not window-all-closed: the window can close while a session
+  // upload is still finishing, and the database has to outlive it.
+  app.on('will-quit', () => {
+    if (!db) return
+    closeDatabase(db)
+    db = null
   })
 }

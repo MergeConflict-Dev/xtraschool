@@ -30,10 +30,26 @@ export interface AppInfo {
   supportsContentProtection: boolean
 }
 
+/** What the local store looks like right now. Diagnostics only: an examiner
+ *  on the phone can read these back, and they answer "did sync run?" and "is
+ *  anything waiting to upload?" without a developer present. */
+export interface StorageStatus {
+  databasePath: string
+  schemaVersion: number
+  words: number
+  sessions: number
+  /** Ended, not yet uploaded. The number that matters after a bad venue. */
+  pendingUploads: number
+  /** False means the OS gave us no encryption key and no token can be kept. */
+  secureStorageAvailable: boolean
+  hasStoredToken: boolean
+}
+
 /** Channel names. Values are namespaced so a typo shows up in the logs as a
  *  channel nobody handles rather than a silent no-op. */
 export const IpcChannel = {
   appInfo: 'app:info',
+  storageStatus: 'storage:status',
 } as const
 
 export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel]
@@ -43,6 +59,7 @@ export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel]
  *  assumes it is cheap. */
 export interface ExaminerApi {
   getAppInfo: () => Promise<AppInfo>
+  getStorageStatus: () => Promise<StorageStatus>
 }
 
 declare global {

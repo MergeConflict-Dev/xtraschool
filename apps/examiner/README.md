@@ -96,15 +96,86 @@ first run and examiners click through. The consequence is in
 electron-updater otherwise checks a signature that does not exist and every
 update fails.
 
-## What EX-001 does not do
+## Storage (EX-002)
 
-No auth, no database, no sync, no audio, no exam. The renderer is a single card
-proving three things: `packages/ui` renders here exactly as in the portal, the
-`contextBridge` round-trip works and is typed end to end, and the Windows build
-check reaches the UI so `EX-017` has somewhere to go. `EX-009` replaces all of
-it.
+```
+%APPDATA%\ExtraSchool Spell Bee Examiner\     packaged
+%APPDATA%\ExtraSchool Examiner (dev)\         pnpm dev
+  examiner.db          SQLite: words, audio, sessions, session_words, sync_state
+  credentials.bin      the session token, encrypted by the OS
+```
 
-Verified by building and running: main, preload and renderer bundle; the app
-starts; `getAppInfo` completes across the bridge; no CSP violations in the
-production build. **It has not been looked at carefully in a browser** — the
-window renders without errors, which is not the same as looking right.
+`app.setName()` fixes those paths deliberately. The default is the package
+name, which produced `AppData\Roaming\@extraschool\examiner` — a location
+derived by accident from a scoped npm name. The dev suffix is on purpose: a
+developer who is also an examiner must not have test runs write into real
+session data.
+
+**`better-sqlite3` needs no rebuild for Electron.** Version 13 ships N-API
+prebuilds, and N-API is ABI-stable across Node and Electron versions, so the
+same binary loads in both. That means no `@electron/rebuild`, no ABI
+mismatches at package time, and — the part that matters daily — the unit tests
+run under plain Node against the exact binary the app uses. Verified in
+Electron 45 before committing to it.
+
+If that ever stops being true, `node:sqlite` is in Electron 45's Node 24 and
+was tested working. It would remove the dependency entirely at the cost of an
+experimental API.
+
+**Tables are `STRICT`.** Without it SQLite stores a string in an integer
+column and hands it back on read. On a column like `plays` that is a wrong
+number in a child's session record, discovered at upload, long after the
+session.
+
+**Foreign keys are enabled per connection.** SQLite defaults them off for
+backwards compatibility, and without `PRAGMA foreign_keys = ON` every
+`REFERENCES` clause in the schema is a comment.
+
+**Migrations use `PRAGMA user_version`**, not a migrations table: one integer
+in the file header that cannot disagree with itself, and readable before the
+schema exists. Each runs in a transaction that also advances the version, so a
+failure leaves the previous version rather than a state no code expects. DDL
+is transactional in SQLite, which is what makes that work.
+
+**Never edit a migration that has shipped.** An examiner's machine has already
+run it; changing the text changes only what new installs get, and the two
+silently diverge. Add another one.
+
+**A database from a newer build is refused, not migrated.** Downgrading is the
+one case migrations cannot handle, and running old code against a newer schema
+could corrupt a session that cannot be re-run.
+
+**`session_words` denormalises the word text and level.** A word can be edited
+or withdrawn between a session and its upload, and the record of what was
+actually asked must not change underneath it. Withdrawn words are soft-deleted
+for the same reason: out of the drawing pool, still present for sessions that
+asked them.
+
+**`safeStorage` has no plaintext fallback.** If the OS will not give us a key,
+`storeToken` throws. A token written in the clear because encryption was
+unavailable is a token nobody knows is in the clear, and the failure would be
+invisible for exactly as long as it mattered. An unreadable `credentials.bin`
+— written by a different Windows account, or restored from another machine's
+backup — is treated as "not signed in" and deleted, so it cannot fail forever.
+
+safeStorage raises the cost of casual exposure: a file copied off a shared
+laptop, a backup, a support bundle. It does not defend against code running as
+that same user, and is not claimed to.
+
+## What is not built yet
+
+No auth (`EX-003`), no sync (`EX-004`), no audio, no exam engine (`EX-008`).
+The schema has the tables those will fill; nothing writes to them yet. The
+renderer is two diagnostic cards, which `EX-009` replaces with the student
+stage.
+
+Verified by running, not only by building: main, preload and renderer bundle;
+the app starts; `getAppInfo` and `getStorageStatus` complete across the bridge;
+`better-sqlite3` loads in the real main process; the database migrates to v1 on
+a cold start with WAL and `STRICT` tables on disk; no CSP violations. 14 tests
+cover the migration runner and every constraint the schema relies on.
+
+**The window has not been looked at carefully** — rendering without errors is
+not the same as looking right. `safeStorage` is not unit-tested either: it
+needs a real Electron process, so it is exercised by running the app rather
+than by vitest.

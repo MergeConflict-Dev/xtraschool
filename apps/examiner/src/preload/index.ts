@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
-import { IpcChannel, type AppInfo, type ExaminerApi } from '../shared/ipc'
+import { IpcChannel, type AppInfo, type ExaminerApi, type StorageStatus } from '../shared/ipc'
 
 /**
  * The only bridge between the renderer and the operating system.
@@ -19,6 +19,7 @@ import { IpcChannel, type AppInfo, type ExaminerApi } from '../shared/ipc'
 
 const api: ExaminerApi = {
   getAppInfo: () => ipcRenderer.invoke(IpcChannel.appInfo) as Promise<AppInfo>,
+  getStorageStatus: () => ipcRenderer.invoke(IpcChannel.storageStatus) as Promise<StorageStatus>,
 }
 
 contextBridge.exposeInMainWorld('examiner', api)

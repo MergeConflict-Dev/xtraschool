@@ -11,5 +11,6 @@ packages:
 # point of the package -- electron downloads the runtime binary, and without
 # it `electron-vite dev` fails with "Electron uninstall" and no explanation.
 onlyBuiltDependencies:
+  - better-sqlite3
   - electron
   - electron-winstaller
