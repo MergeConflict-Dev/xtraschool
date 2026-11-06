@@ -112,3 +112,263 @@
 .shell__main > .es-card + .es-card {
   margin-top: 18px;
 }
+
+/* --------------------------------------------------------------- sign-in
+ * DESIGN.md 4.1: split, form on the left, dark hero on the right. The hero's
+ * values come from the prototype so the app and the portal are plainly the
+ * same product.
+ */
+
+.signin {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+}
+
+.signin__form {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  background: var(--panel);
+}
+
+.signin__form form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 380px;
+}
+
+.signin__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.signin__brand div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.signin__brand strong {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.signin__brand span {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.signin h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.signin__lede {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.signin__notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  background: var(--ambers);
+  color: var(--amber);
+  font-size: 13px;
+}
+
+.signin__status {
+  margin: 0;
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.signin__error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.signin__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.signin__foot {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* The hero keeps its own dark palette in both themes: it is artwork, not
+ * surface, and the prototype's portal sign-in does the same. */
+.signin__hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding: 64px;
+  background: radial-gradient(900px 500px at 20% 0%, #1c1f3f, #0d0f1c 60%), #0d0f1c;
+  color: #e5e7eb;
+}
+
+.signin__hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 3.5%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 3.5%) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+.signin__hero > * {
+  position: relative;
+}
+
+.signin__serif {
+  font-family: var(--font-hand), cursive;
+  font-size: 24px;
+  font-style: italic;
+  color: #fbbf24;
+}
+
+.signin__hero h2 {
+  margin: 12px 0 16px;
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.signin__hero h2 em {
+  font-style: normal;
+  background: linear-gradient(90deg, #f97316, #fbbf24);
+  background-clip: text;
+  color: transparent;
+}
+
+.signin__hero p {
+  max-width: 520px;
+  margin: 0;
+  font-size: 17px;
+  color: #cbd5e1;
+}
+
+.signin__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.signin__pills span {
+  padding: 6px 12px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 8%);
+  color: #fde68a;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Below this the hero is the first thing to go: the form is the screen's
+ * job, and the window can be dragged narrow on a laptop. */
+@media (width <= 900px) {
+  .signin {
+    grid-template-columns: 1fr;
+  }
+
+  .signin__hero {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------- otp */
+
+.otp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.otp__label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.otp__boxes {
+  display: flex;
+  gap: 8px;
+}
+
+.otp__box {
+  flex: 1;
+  width: 100%;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  text-align: center;
+  transition: border-color var(--dur-control) var(--ease-out);
+}
+
+.otp__box:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+  border-color: var(--acc);
+  background: var(--panel);
+}
+
+.otp__box[aria-invalid='true'] {
+  border-color: var(--red);
+}
+
+.otp__box:disabled {
+  opacity: 0.6;
+}
+
+/* ----------------------------------------------------------- who is signed in */
+
+.shell__who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  text-align: right;
+}
+
+.shell__who strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.shell__who span {
+  font-size: 11.5px;
+  color: var(--muted);
+}

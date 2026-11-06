@@ -2,10 +2,14 @@ import { join } from 'node:path'
 
 import { app, BrowserWindow } from 'electron'
 
+import type { AuthState } from '../shared/auth'
+import { IpcChannel } from '../shared/ipc'
+import { createAuthService } from './auth'
 import { closeDatabase, openDatabase, SchemaTooNewError, type Database } from './db'
 import { registerIpc } from './ipc'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
 import { hardenSession, installNavigationGuards } from './security'
+import { primeSecretStorage } from './secrets'
 import { startUpdater } from './updater'
 import { createStageWindow } from './windows'
 
@@ -55,9 +59,27 @@ if (!app.requestSingleInstanceLock()) {
   // close it. One connection, main process only — see src/main/db.
   let db: Database | null = null
 
+  /**
+   * Tells every open window that the session changed.
+   *
+   * Pushed rather than polled, because the change the renderer must not miss
+   * is the one it did not ask for: a refresh the portal rejected while sync
+   * was running. Finding out at its next render would leave an examiner
+   * typing into a stage that is no longer signed in.
+   */
+  const broadcastAuthState = (state: AuthState): void => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) win.webContents.send(IpcChannel.authChanged, state)
+    }
+  }
+
   app.whenReady().then(
-    () => {
+    async () => {
       hardenSession()
+
+      // Before the database and before auth: both read tokens, and the
+      // answer this fetches is what they read it through.
+      await primeSecretStorage()
 
       const databasePath = join(app.getPath('userData'), 'examiner.db')
       db = openDatabase({
@@ -66,7 +88,9 @@ if (!app.requestSingleInstanceLock()) {
           console.warn(`[db] applied migration(s) ${versions.join(', ')} at ${databasePath}`),
       })
 
-      registerIpc({ db, databasePath })
+      const auth = createAuthService(broadcastAuthState)
+
+      registerIpc({ db, databasePath, auth })
       createStageWindow()
       startUpdater()
 

@@ -17,6 +17,18 @@ pnpm --filter @extraschool/examiner dev
 | `preview` | runs the built bundle, as the shipped app loads it |
 | `typecheck` | `tsc --build` |
 | `package` | NSIS installer into `release/` — `EX-013` owns this properly |
+| `portal:fake` | the stand-in portal the sign-in talks to until `PT-041` lands |
+
+Signing in needs something to sign in to, so run both:
+
+```bash
+pnpm --filter @extraschool/examiner portal:fake   # prints the code it would have emailed
+pnpm --filter @extraschool/examiner dev
+```
+
+Any email address works in the stub and the six-digit code is printed in its
+terminal, where the email would have gone. `EXAMINER_PORTAL_URL` points the app
+somewhere else; in development it defaults to the stub's address.
 
 Every script goes through `scripts/dev.mjs`, which exists for one reason: it
 deletes `ELECTRON_RUN_AS_NODE` from the environment. VSCode's extension host
@@ -162,20 +174,83 @@ safeStorage raises the cost of casual exposure: a file copied off a shared
 laptop, a backup, a support bundle. It does not defend against code running as
 that same user, and is not claimed to.
 
+## Signing in (EX-003)
+
+**The portal half does not exist yet.** `PT-041` builds it and is Backlog, so
+this was written against a contract rather than a server:
+`src/main/api/contract.ts` is that contract, and `scripts/fake-portal.mjs` is
+the same contract in executable form — rotation, reuse detection, three
+attempts and one code a minute included. `src/main/api/contract.test.ts` runs
+the real client against it over real HTTP, which is what keeps the two honest.
+When `PT-041` lands, pointing that test at the real API is how the two
+implementations get compared.
+
+**No token crosses the contextBridge.** The main process holds both tokens,
+makes every authenticated request itself and hands the renderer the answer.
+A token in the renderer's heap is a token that any dependency in the React
+tree can read, and the renderer is the half of this app most likely to grow
+dependencies. `AuthService.authed()` is how `EX-004` will reach the portal.
+
+**Only the portal's own answer signs anyone out.** Not a timeout, not a
+refused connection, not a 500. This app is built so a session can run start to
+finish with the network down; an examiner who loses wifi in a school hall and
+finds themselves signed out has lost the session they came to run. `ApiError`
+and `NetworkError` are separate types so that distinction survives all the way
+up to the caller.
+
+**One refresh at a time.** Refresh tokens rotate, so the old one dies on first
+use. Three requests expiring together would fire three refreshes, two of them
+presenting a dead token — which the portal is right to read as a leak, and
+which revokes the whole family. The examiner would be signed out mid-session
+by their own app working correctly three times at once. `AuthService` keeps a
+single in-flight refresh and hands every caller the same promise.
+
+**`net.fetch`, not the global `fetch`.** Chromium's network stack honours the
+Windows proxy configuration and the Windows certificate store. Examiners sit
+on school and district networks behind proxies that terminate TLS with a root
+certificate the administrator installed — present to Chromium, absent from
+Node's bundled CA list, where `fetch` fails with a certificate error nobody in
+the building can act on.
+
+**Requesting a code always answers 202**, for an address with no account as
+much as for one with. Any difference — status, wording, even measurably
+different latency — turns the endpoint into a way to ask whether a given
+person has an account here, and they are children's teachers. The portal's
+password reset does the same and says so at length. The cost lands on this
+screen: a mistyped address gets a code that never arrives rather than "no such
+account", so the wording is "if that address has an examiner account".
+
+**The device id lives in its own file**, `device.json`, not in the encrypted
+blob and not in the database. It is not a secret, it has to outlive signing
+out, and it has to outlive a database that `EX-004` may delete and re-sync.
+Generating it here rather than letting the portal allocate one is what makes
+signing in twice update one row in the organiser's device list instead of
+adding a second.
+
+**`safeStorage` availability is asked once at startup**, by
+`primeSecretStorage()`. Electron 45 deprecates the synchronous
+`isEncryptionAvailable` and will remove it, and the async replacement cannot
+be called from the synchronous paths that need the answer. It is cached rather
+than re-asked because it cannot change while the app runs: on Windows it is
+DPAPI, fixed by the logged-in account.
+
 ## What is not built yet
 
-No auth (`EX-003`), no sync (`EX-004`), no audio, no exam engine (`EX-008`).
-The schema has the tables those will fill; nothing writes to them yet. The
-renderer is two diagnostic cards, which `EX-009` replaces with the student
-stage.
+No sync (`EX-004`), no audio, no exam engine (`EX-008`). The schema has the
+tables those will fill; nothing writes to them yet. Past the sign-in the
+renderer is three diagnostic cards, which `EX-006` replaces with the word list
+and `EX-009` with the student stage.
 
 Verified by running, not only by building: main, preload and renderer bundle;
-the app starts; `getAppInfo` and `getStorageStatus` complete across the bridge;
-`better-sqlite3` loads in the real main process; the database migrates to v1 on
-a cold start with WAL and `STRICT` tables on disk; no CSP violations. 14 tests
-cover the migration runner and every constraint the schema relies on.
+the app starts; `better-sqlite3` loads in the real main process; the database
+migrates to v1 on a cold start with WAL and `STRICT` tables on disk;
+`device.json` is written on first launch; no CSP violations and no deprecation
+warnings in the log. 58 tests cover the migration runner, every constraint the
+schema relies on, the refresh and sign-out rules, the six boxes, and the client
+against the stub portal over real HTTP.
 
-**The window has not been looked at carefully** — rendering without errors is
-not the same as looking right. `safeStorage` is not unit-tested either: it
-needs a real Electron process, so it is exercised by running the app rather
-than by vitest.
+**The sign-in screen has not been clicked through by a person.** The boxes are
+tested, the service is tested and the window renders without errors, but
+rendering without errors is not the same as looking right. `safeStorage` is not
+unit-tested either: it needs a real Electron process, so it is exercised by
+running the app rather than by vitest.

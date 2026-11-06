@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
+import type { AuthResult, AuthState, CodeSent, SignedOut } from '../shared/auth'
 import { IpcChannel, type AppInfo, type ExaminerApi, type StorageStatus } from '../shared/ipc'
 
 /**
@@ -20,6 +21,27 @@ import { IpcChannel, type AppInfo, type ExaminerApi, type StorageStatus } from '
 const api: ExaminerApi = {
   getAppInfo: () => ipcRenderer.invoke(IpcChannel.appInfo) as Promise<AppInfo>,
   getStorageStatus: () => ipcRenderer.invoke(IpcChannel.storageStatus) as Promise<StorageStatus>,
+
+  getAuthState: () => ipcRenderer.invoke(IpcChannel.authState) as Promise<AuthState>,
+  requestCode: (email) =>
+    ipcRenderer.invoke(IpcChannel.authRequestCode, email) as Promise<AuthResult<CodeSent>>,
+  verifyCode: (email, code) =>
+    ipcRenderer.invoke(IpcChannel.authVerifyCode, email, code) as Promise<AuthResult<AuthState>>,
+  signOut: (everywhere) =>
+    ipcRenderer.invoke(IpcChannel.authSignOut, everywhere) as Promise<AuthResult<SignedOut>>,
+
+  onAuthChanged: (listener) => {
+    // The event object is dropped rather than passed on. It carries `sender`,
+    // which is a live IpcRenderer handle -- exposing it through the bridge
+    // would hand the renderer the generic `send` this file exists to withhold.
+    const handler = (_event: unknown, state: AuthState) => {
+      listener(state)
+    }
+    ipcRenderer.on(IpcChannel.authChanged, handler)
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.authChanged, handler)
+    }
+  },
 }
 
 contextBridge.exposeInMainWorld('examiner', api)

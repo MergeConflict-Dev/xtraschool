@@ -1,36 +1,96 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-import { Button, Card, Pill, Toaster, toast, useTheme } from '@extraschool/ui'
+import { Button, Card, ConfirmModal, Pill, Toaster, toast, useTheme } from '@extraschool/ui'
 
+import type { AuthState } from '../shared/auth'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
+import { SignIn } from './screens/SignIn'
 
 /**
- * EX-001's renderer: enough to prove the three things the scaffold exists to
- * prove, and nothing beyond them.
+ * EX-001's renderer, now behind a sign-in.
  *
- *   1. packages/ui renders here exactly as it does in the portal
- *   2. the contextBridge round-trip works, typed end to end
- *   3. the Windows build check reaches the UI, so EX-017 has somewhere to go
+ * Signed out, the whole window is the sign-in screen. Signed in, it is still
+ * the scaffold: enough to prove the contextBridge round-trip works, that
+ * packages/ui renders here exactly as it does in the portal, and that the
+ * Windows build check reaches the UI so EX-017 has somewhere to go. The
+ * storage card is diagnostics rather than product -- an examiner on the phone
+ * can read these numbers back and answer "did sync run?" without a developer
+ * present.
  *
- * EX-002 adds the storage card. It is diagnostics, not product: an examiner
- * on the phone can read these numbers back and answer "did sync run?" and
- * "is anything waiting to upload?" without a developer present.
- *
- * EX-009 replaces all of it with the student stage.
+ * EX-006 replaces the cards with the word list, EX-009 with the stage.
  */
 export function App() {
+  const [auth, setAuth] = useState<AuthState | null>(null)
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [storage, setStorage] = useState<StorageStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
   const { theme, setTheme } = useTheme()
 
-  useEffect(() => {
-    const fail = (err: unknown) => {
-      setError(String(err))
-    }
-    window.examiner.getAppInfo().then(setInfo, fail)
-    window.examiner.getStorageStatus().then(setStorage, fail)
+  const fail = useCallback((err: unknown) => {
+    setError(String(err))
   }, [])
+
+  useEffect(() => {
+    window.examiner.getAppInfo().then(setInfo, fail)
+    window.examiner.getAuthState().then(setAuth, fail)
+
+    // Main pushes this when a refresh is rejected, which can happen while
+    // sync is running and nothing on screen asked a question.
+    return window.examiner.onAuthChanged(setAuth)
+  }, [fail])
+
+  // Re-read after every sign-in and sign-out: the stored-token pill is part
+  // of what this card is for, and it is wrong the moment auth changes.
+  useEffect(() => {
+    if (!auth) return
+    window.examiner.getStorageStatus().then(setStorage, fail)
+  }, [auth, fail])
+
+  const signOut = async (everywhere: boolean) => {
+    setSigningOut(true)
+    const result = await window.examiner.signOut(everywhere)
+    setSigningOut(false)
+    setConfirmingSignOut(false)
+
+    if (!result.ok) {
+      toast(result.error.message, { tone: 'error' })
+      return
+    }
+
+    setAuth(result.value.state)
+    if (everywhere && !result.value.notifiedPortal) {
+      // Said plainly rather than swallowed. Someone signing out everywhere is
+      // usually doing it because a computer went missing.
+      toast(
+        'Signed out here, but the portal could not be reached — your other computers are still signed in.',
+        {
+          tone: 'warning',
+          duration: 8000,
+        },
+      )
+    }
+  }
+
+  if (!auth) {
+    return (
+      <div className="shell">
+        <main className="shell__main">
+          <p className="shell__muted">{error ? `IPC failed: ${error}` : 'Starting…'}</p>
+        </main>
+      </div>
+    )
+  }
+
+  if (auth.status === 'signed-out') {
+    return (
+      <>
+        <SignIn device={auth.device} reason={auth.reason} onSignedIn={setAuth} />
+        <Toaster />
+      </>
+    )
+  }
 
   return (
     <div className="shell">
@@ -42,13 +102,28 @@ export function App() {
             <span>ExtraSchool</span>
           </div>
         </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        >
-          {theme === 'dark' ? 'Light' : 'Dark'}
-        </Button>
+
+        <div className="shell__row">
+          <div className="shell__who">
+            <strong>{auth.examiner.name}</strong>
+            <span>{auth.examiner.email}</span>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? 'Light' : 'Dark'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={signingOut}
+            onClick={() => void signOut(false)}
+          >
+            Sign out
+          </Button>
+        </div>
       </header>
 
       <main className="shell__main">
@@ -89,6 +164,27 @@ export function App() {
           )}
         </Card>
 
+        <Card title="This computer" subtitle="EX-003 — sign-in and device registration">
+          <dl className="shell__facts">
+            <dt>Signed in</dt>
+            <dd>{new Date(auth.since).toLocaleString()}</dd>
+            <dt>Device</dt>
+            <dd>{auth.device.name}</dd>
+            <dt>Platform</dt>
+            <dd>{auth.device.platform}</dd>
+          </dl>
+
+          <p className="shell__muted">
+            Your organiser sees this computer in the portal and can sign it out from there.
+          </p>
+
+          <div className="shell__row">
+            <Button variant="danger" size="sm" onClick={() => setConfirmingSignOut(true)}>
+              Sign out everywhere
+            </Button>
+          </div>
+        </Card>
+
         {storage && (
           <Card title="Local store" subtitle="EX-002 — SQLite and secure storage">
             <dl className="shell__facts">
@@ -118,6 +214,17 @@ export function App() {
           </Card>
         )}
       </main>
+
+      <ConfirmModal
+        open={confirmingSignOut}
+        onCancel={() => setConfirmingSignOut(false)}
+        onConfirm={() => void signOut(true)}
+        title="Sign out everywhere"
+        message="Every computer signed in as you is signed out, including this one. Nothing already downloaded is deleted, and sessions waiting to upload stay on the computer they were run on."
+        confirmLabel="Sign out everywhere"
+        destructive
+        loading={signingOut}
+      />
 
       <Toaster />
     </div>

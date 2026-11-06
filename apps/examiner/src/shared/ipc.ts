@@ -9,6 +9,8 @@
  * too, and it has no access to that module.
  */
 
+import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
+
 /** What the app knows about itself. Rendered in the About panel, and sent
  *  with crash reports so a bug can be tied to a build and a Windows version. */
 export interface AppInfo {
@@ -50,6 +52,12 @@ export interface StorageStatus {
 export const IpcChannel = {
   appInfo: 'app:info',
   storageStatus: 'storage:status',
+  authState: 'auth:state',
+  authRequestCode: 'auth:request-code',
+  authVerifyCode: 'auth:verify-code',
+  authSignOut: 'auth:sign-out',
+  /** main -> renderer. The only channel that is pushed rather than invoked. */
+  authChanged: 'auth:changed',
 } as const
 
 export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel]
@@ -60,6 +68,19 @@ export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel]
 export interface ExaminerApi {
   getAppInfo: () => Promise<AppInfo>
   getStorageStatus: () => Promise<StorageStatus>
+
+  // --- auth (EX-003). No token crosses this boundary; see shared/auth.ts.
+  getAuthState: () => Promise<AuthState>
+  requestCode: (email: string) => Promise<AuthResult<CodeSent>>
+  verifyCode: (email: string, code: string) => Promise<AuthResult<AuthState>>
+  signOut: (everywhere: boolean) => Promise<AuthResult<SignedOut>>
+  /**
+   * Fires when the session changes without the renderer asking -- which in
+   * practice means a refresh the portal rejected, mid-sync or mid-session.
+   * Returns its own unsubscribe, because a screen that mounts twice and
+   * subscribes twice will render the sign-out twice.
+   */
+  onAuthChanged: (listener: (state: AuthState) => void) => () => void
 }
 
 declare global {

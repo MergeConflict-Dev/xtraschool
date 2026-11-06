@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Spell Bee examiner desktop app \u2014 Windows only",
+  "description": "Spell Bee examiner desktop app — Windows only",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node scripts/dev.mjs dev",
@@ -12,7 +12,8 @@
     "typecheck": "tsc --build",
     "test": "vitest run",
     "test:watch": "vitest",
-    "package": "pnpm run build && electron-builder --win --publish never"
+    "package": "pnpm run build && electron-builder --win --publish never",
+    "portal:fake": "node scripts/fake-portal.mjs"
   },
   "dependencies": {
     "@extraschool/api-client": "workspace:*",
@@ -21,6 +22,10 @@
     "electron-updater": "6.8.11"
   },
   "devDependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.8",
     "@types/better-sqlite3": "9.6.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -28,6 +33,7 @@
     "electron": "45.2.2",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
+    "jsdom": "30.1.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "vite": "8.3.5",
@@ -35,6 +41,7 @@
   },
   "comments": {
     "electron-updater": "A runtime dependency, not a dev one: externalizeDepsPlugin leaves `dependencies` out of the main bundle, so it is resolved from node_modules inside the packaged app. react and vite are devDependencies because the renderer is bundled and nothing loads them at runtime.",
+    "portal:fake": "The stand-in for PT-041's endpoints, for development only. It is not part of the app and nothing bundles it.",
     "scripts": "Every script goes through scripts/dev.mjs, which strips ELECTRON_RUN_AS_NODE. VSCode's extension host sets it, and with it set electron.exe starts as plain Node and the app dies with an error that names nothing useful."
   }
 }
