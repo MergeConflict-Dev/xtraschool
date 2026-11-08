@@ -10,6 +10,7 @@
  */
 
 import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
+import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
 
 /** What the app knows about itself. Rendered in the About panel, and sent
  *  with crash reports so a bug can be tied to a build and a Windows version. */
@@ -58,6 +59,14 @@ export const IpcChannel = {
   authSignOut: 'auth:sign-out',
   /** main -> renderer. The only channel that is pushed rather than invoked. */
   authChanged: 'auth:changed',
+
+  examCounts: 'exam:counts',
+  examSession: 'exam:session',
+  examStart: 'exam:start',
+  examPlay: 'exam:play',
+  examNext: 'exam:next',
+  examSwitchLevel: 'exam:switch-level',
+  examEnd: 'exam:end',
 } as const
 
 export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel]
@@ -81,6 +90,18 @@ export interface ExaminerApi {
    * subscribes twice will render the sign-out twice.
    */
   onAuthChanged: (listener: (state: AuthState) => void) => () => void
+
+  // --- the exam (EX-008). The engine lives in main, beside the database it
+  // writes to as the session happens; the renderer is the stage, not the
+  // record. A reload mid-session loses nothing, which is why getSession
+  // exists at all.
+  getPoolCounts: () => Promise<PoolCounts>
+  getSession: () => Promise<SessionView | null>
+  startSession: (setup: SessionSetup) => Promise<ExamResult<SessionView>>
+  playWord: () => Promise<ExamResult<SessionView>>
+  nextWord: () => Promise<ExamResult<SessionView>>
+  switchLevel: () => Promise<ExamResult<SessionView>>
+  endSession: () => Promise<ExamResult<SessionSummary>>
 }
 
 declare global {

@@ -6,6 +6,7 @@ import type { AuthState } from '../shared/auth'
 import { IpcChannel } from '../shared/ipc'
 import { createAuthService } from './auth'
 import { closeDatabase, openDatabase, SchemaTooNewError, type Database } from './db'
+import { ExamService } from './exam'
 import { registerIpc } from './ipc'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
 import { hardenSession, installNavigationGuards } from './security'
@@ -89,8 +90,9 @@ if (!app.requestSingleInstanceLock()) {
       })
 
       const auth = createAuthService(broadcastAuthState)
+      const exam = new ExamService(db)
 
-      registerIpc({ db, databasePath, auth })
+      registerIpc({ db, databasePath, auth, exam })
       createStageWindow()
       startUpdater()
 

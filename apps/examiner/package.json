@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "package": "pnpm run build && electron-builder --win --publish never",
-    "portal:fake": "node scripts/fake-portal.mjs"
+    "portal:fake": "node scripts/fake-portal.mjs",
+    "seed:words": "node scripts/seed-words.mjs"
   },
   "dependencies": {
     "@extraschool/api-client": "workspace:*",
@@ -41,6 +42,7 @@
   },
   "comments": {
     "electron-updater": "A runtime dependency, not a dev one: externalizeDepsPlugin leaves `dependencies` out of the main bundle, so it is resolved from node_modules inside the packaged app. react and vite are devDependencies because the renderer is bundled and nothing loads them at runtime.",
+    "seed:words": "Dev only. EX-004 fills the words table from the portal and is blocked on PT-042; until then this is the only way to get a word onto the machine.",
     "portal:fake": "The stand-in for PT-041's endpoints, for development only. It is not part of the app and nothing bundles it.",
     "scripts": "Every script goes through scripts/dev.mjs, which strips ELECTRON_RUN_AS_NODE. VSCode's extension host sets it, and with it set electron.exe starts as plain Node and the app dies with an error that names nothing useful."
   }

@@ -1,0 +1,246 @@
+import type { AskedWord, Level, Scope, SessionSummary, SessionView } from '../../shared/exam'
+import type { Pool } from './pool'
+
+/**
+ * One student's session.
+ *
+ * Held in memory and written through to SQLite as it goes, rather than saved
+ * at the end: a session that ends because the laptop died is exactly the
+ * session nobody can re-run, and the child has gone home. EX-012 uploads what
+ * is on disk, so what is on disk has to be true at every moment.
+ *
+ * The rule that shapes most of this: **a word the student never heard was not
+ * asked.** It is drawn, it sits on the stage during the countdown, and if the
+ * examiner moves on before it plays it leaves no trace -- not in the asked
+ * list, not in the summary, not in the database. The three ways to leave a
+ * word differ only in whether it can come back:
+ *
+ *   next()        it stays out of the pool. The examiner moved past it on
+ *                 purpose, and offering it again a minute later would look
+ *                 like the app ignored them.
+ *   switchLevel() it returns to the pool. Nothing was wrong with the word;
+ *                 the level changed under it, and it never had its turn.
+ *   end()         moot, but it returns to the pool for consistency.
+ */
+
+export class NoWordsError extends Error {
+  constructor(
+    readonly level: Level,
+    readonly scope: Scope,
+  ) {
+    super(`No level ${level} words for scope ${scope}`)
+    this.name = 'NoWordsError'
+  }
+}
+
+/**
+ * Where a session goes as it happens. A port, so the engine's tests do not
+ * need a database and the database's test does not need an engine.
+ */
+export interface SessionRecorder {
+  begin(session: { id: string; scope: Scope; startedLevel: Level; startedAt: string }): void
+  /** Called the first time a word is played, never on the draw. */
+  wordAsked(sessionId: string, word: AskedWord, askedAt: string): void
+  /** Called on every play after the first. */
+  playsChanged(sessionId: string, seq: number, plays: number): void
+  end(sessionId: string, endedAt: string): void
+}
+
+export interface ExamSessionOptions {
+  id: string
+  pool: Pool
+  scope: Scope
+  startLevel: Level
+  recorder: SessionRecorder
+  /** Injected so a test can draw a known word instead of hoping. */
+  random?: () => number
+  now?: () => number
+}
+
+export class ExamSession {
+  readonly id: string
+  readonly scope: Scope
+  readonly startedAt: string
+
+  readonly #pool: Pool
+  readonly #recorder: SessionRecorder
+  readonly #random: () => number
+  readonly #now: () => number
+
+  /** Word ids drawn in this session, across both levels. */
+  readonly #used = new Set<number>()
+  readonly #asked: Record<Level, AskedWord[]> = { 1: [], 2: [] }
+
+  #level: Level
+  #seq = 0
+  #current: AskedWord | null = null
+  #endedAt: string | null = null
+
+  constructor({
+    id,
+    pool,
+    scope,
+    startLevel,
+    recorder,
+    random = Math.random,
+    now = Date.now,
+  }: ExamSessionOptions) {
+    if (pool[startLevel].length === 0) throw new NoWordsError(startLevel, scope)
+
+    this.id = id
+    this.scope = scope
+    this.#pool = pool
+    this.#recorder = recorder
+    this.#random = random
+    this.#now = now
+    this.#level = startLevel
+    this.startedAt = new Date(now()).toISOString()
+
+    // Written before the first word. A session that crashes after one word
+    // should still be a session, not an orphaned row of asked words.
+    recorder.begin({ id, scope, startedLevel: startLevel, startedAt: this.startedAt })
+    this.#draw()
+  }
+
+  get level(): Level {
+    return this.#level
+  }
+
+  get ended(): boolean {
+    return this.#endedAt !== null
+  }
+
+  // --------------------------------------------------------------- playing
+
+  /** Records that the student heard the current word. */
+  play(): SessionView {
+    const current = this.#current
+    if (current && !this.ended) {
+      current.plays += 1
+      const askedAt = new Date(this.#now()).toISOString()
+      if (current.plays === 1) this.#recorder.wordAsked(this.id, current, askedAt)
+      else this.#recorder.playsChanged(this.id, current.seq, current.plays)
+    }
+    return this.view()
+  }
+
+  next(): SessionView {
+    this.#release({ returnToPool: false })
+    this.#draw()
+    return this.view()
+  }
+
+  /** Level 1 to 2 and back. Words already asked stay asked, and stay drawn. */
+  switchLevel(): SessionView {
+    this.#release({ returnToPool: true })
+    this.#level = this.#level === 1 ? 2 : 1
+    this.#draw()
+    return this.view()
+  }
+
+  end(): SessionSummary {
+    if (!this.ended) {
+      this.#release({ returnToPool: true })
+      this.#endedAt = new Date(this.#now()).toISOString()
+      this.#recorder.end(this.id, this.#endedAt)
+    }
+    return this.summary()
+  }
+
+  // ---------------------------------------------------------------- views
+
+  view(): SessionView {
+    return {
+      id: this.id,
+      scope: this.scope,
+      level: this.#level,
+      startedAt: this.startedAt,
+      current: this.#current ? { ...this.#current } : null,
+      asked: { 1: this.#copy(1), 2: this.#copy(2) },
+      remaining: { 1: this.#remaining(1), 2: this.#remaining(2) },
+    }
+  }
+
+  summary(): SessionSummary {
+    const asked = { 1: this.#copy(1), 2: this.#copy(2) }
+    const all = [...asked[1], ...asked[2]]
+    const endedAt = this.#endedAt ?? new Date(this.#now()).toISOString()
+
+    return {
+      id: this.id,
+      scope: this.scope,
+      startedAt: this.startedAt,
+      endedAt,
+      durationMinutes: Math.max(
+        1,
+        Math.round((Date.parse(endedAt) - Date.parse(this.startedAt)) / 60_000),
+      ),
+      asked,
+      counts: {
+        level1: asked[1].length,
+        level2: asked[2].length,
+        total: all.length,
+        // Plays after the first. A word heard once was not replayed.
+        replays: all.reduce((total, word) => total + Math.max(0, word.plays - 1), 0),
+      },
+    }
+  }
+
+  // --------------------------------------------------------------- drawing
+
+  #draw(): void {
+    if (this.ended) return
+
+    const available = this.#pool[this.#level].filter((word) => !this.#used.has(word.id))
+    if (available.length === 0) {
+      // Not an error. The stage says there are no more words at this level
+      // and offers the other one, which is a normal way for a level to end.
+      this.#current = null
+      return
+    }
+
+    // Math.min guards the case random() returns exactly 1, which Math.random
+    // never does but an injected one can.
+    const picked =
+      available[Math.min(Math.floor(this.#random() * available.length), available.length - 1)]
+    if (!picked) return
+
+    this.#used.add(picked.id)
+    this.#seq += 1
+    const asked: AskedWord = {
+      seq: this.#seq,
+      wordId: picked.id,
+      word: picked.word,
+      meaning: picked.meaning,
+      level: this.#level,
+      plays: 0,
+    }
+    this.#asked[this.#level].push(asked)
+    this.#current = asked
+  }
+
+  /**
+   * Lets go of the current word, dropping it entirely if it was never heard.
+   *
+   * The sequence number is given back too. Nothing was written for an unplayed
+   * word, so reusing its number keeps `seq` meaning "the nth word actually
+   * asked" rather than leaving a hole that has to be explained later.
+   */
+  #release({ returnToPool }: { returnToPool: boolean }): void {
+    const current = this.#current
+    this.#current = null
+    if (!current || current.plays > 0) return
+
+    this.#asked[current.level].pop()
+    this.#seq -= 1
+    if (returnToPool) this.#used.delete(current.wordId)
+  }
+
+  #remaining(level: Level): number {
+    return this.#pool[level].filter((word) => !this.#used.has(word.id)).length
+  }
+
+  #copy(level: Level): AskedWord[] {
+    return this.#asked[level].map((word) => ({ ...word }))
+  }
+}

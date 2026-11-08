@@ -1,0 +1,96 @@
+import type { Level, PoolCounts, Scope } from '../../shared/exam'
+import type { Database } from '../db'
+
+/**
+ * The words a session may draw from.
+ *
+ * Read once when the session starts and held in memory for its duration. Not
+ * queried per draw, for two reasons: the pool cannot change while a session
+ * runs -- EX-005 pauses sync for exactly that reason -- and a draw that
+ * depends on the disk is a draw that can stall in front of a room of
+ * children. A few thousand rows of word and meaning is a megabyte at most.
+ */
+
+export interface PoolWord {
+  id: number
+  word: string
+  meaning: string | null
+  level: Level
+}
+
+export type Pool = Record<Level, PoolWord[]>
+
+/**
+ * 'both' as a *setting* means no filter; 'both' as a word's *scope* means the
+ * word belongs to both lists. They are the same string doing two jobs, which
+ * is worth saying out loud because the SQL below reads oddly otherwise.
+ */
+function scopeClause(scope: Scope): { sql: string; params: string[] } {
+  if (scope === 'both') return { sql: '', params: [] }
+  return { sql: 'AND scope IN (?, ?)', params: [scope, 'both'] }
+}
+
+interface WordRow {
+  id: number
+  word: string
+  meaning: string | null
+  level: number
+}
+
+export function loadPool(db: Database, scope: Scope): Pool {
+  const { sql, params } = scopeClause(scope)
+
+  // deleted_at IS NULL matches the words_pool partial index. A word withdrawn
+  // in the portal must stop being drawn, while staying present for the
+  // sessions that already asked it.
+  const rows = db
+    .prepare(
+      `SELECT id, word, meaning, level
+         FROM words
+        WHERE deleted_at IS NULL ${sql}
+        ORDER BY id`,
+    )
+    .all(...params) as WordRow[]
+
+  const pool: Pool = { 1: [], 2: [] }
+  for (const row of rows) {
+    const level = row.level === 2 ? 2 : 1
+    pool[level].push({ id: row.id, word: row.word, meaning: row.meaning, level })
+  }
+  return pool
+}
+
+/**
+ * Counts for every scope and level at once, for the setup screen's chips.
+ *
+ * One query rather than six: the screen shows all of them side by side, and
+ * six round trips to produce one row of numbers is six chances for them to
+ * disagree with each other.
+ */
+export function poolCounts(db: Database): PoolCounts {
+  const rows = db
+    .prepare(
+      `SELECT level, scope, count(*) AS n
+         FROM words
+        WHERE deleted_at IS NULL
+        GROUP BY level, scope`,
+    )
+    .all() as { level: number; scope: string; n: number }[]
+
+  const counts: PoolCounts = {
+    national: { 1: 0, 2: 0 },
+    state: { 1: 0, 2: 0 },
+    both: { 1: 0, 2: 0 },
+  }
+
+  for (const row of rows) {
+    const level: Level = row.level === 2 ? 2 : 1
+    // A word scoped 'both' counts towards national and state alike, which is
+    // what the chips mean: "words available if you pick this scope".
+    if (row.scope === 'national' || row.scope === 'both') counts.national[level] += row.n
+    if (row.scope === 'state' || row.scope === 'both') counts.state[level] += row.n
+    counts.both[level] += row.n
+  }
+
+  return counts
+}

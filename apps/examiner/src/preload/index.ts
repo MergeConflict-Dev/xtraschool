@@ -1,6 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
 
 import type { AuthResult, AuthState, CodeSent, SignedOut } from '../shared/auth'
+import type {
+  ExamResult,
+  PoolCounts,
+  SessionSetup,
+  SessionSummary,
+  SessionView,
+} from '../shared/exam'
 import { IpcChannel, type AppInfo, type ExaminerApi, type StorageStatus } from '../shared/ipc'
 
 /**
@@ -42,6 +49,16 @@ const api: ExaminerApi = {
       ipcRenderer.removeListener(IpcChannel.authChanged, handler)
     }
   },
+
+  getPoolCounts: () => ipcRenderer.invoke(IpcChannel.examCounts) as Promise<PoolCounts>,
+  getSession: () => ipcRenderer.invoke(IpcChannel.examSession) as Promise<SessionView | null>,
+  startSession: (setup: SessionSetup) =>
+    ipcRenderer.invoke(IpcChannel.examStart, setup) as Promise<ExamResult<SessionView>>,
+  playWord: () => ipcRenderer.invoke(IpcChannel.examPlay) as Promise<ExamResult<SessionView>>,
+  nextWord: () => ipcRenderer.invoke(IpcChannel.examNext) as Promise<ExamResult<SessionView>>,
+  switchLevel: () =>
+    ipcRenderer.invoke(IpcChannel.examSwitchLevel) as Promise<ExamResult<SessionView>>,
+  endSession: () => ipcRenderer.invoke(IpcChannel.examEnd) as Promise<ExamResult<SessionSummary>>,
 }
 
 contextBridge.exposeInMainWorld('examiner', api)
