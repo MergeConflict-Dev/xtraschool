@@ -3,8 +3,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, ConfirmModal, Pill, Toaster, toast, useTheme } from '@extraschool/ui'
 
 import type { AuthState } from '../shared/auth'
+import type { SessionSummary, SessionView } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
+import { StartSession } from './components/StartSession'
+import { SessionDone } from './screens/SessionDone'
 import { SignIn } from './screens/SignIn'
+import { Stage } from './screens/Stage'
 
 /**
  * EX-001's renderer, now behind a sign-in.
@@ -17,7 +21,8 @@ import { SignIn } from './screens/SignIn'
  * can read these numbers back and answer "did sync run?" without a developer
  * present.
  *
- * EX-006 replaces the cards with the word list, EX-009 with the stage.
+ * EX-006 replaces the cards with the word list; the stage (EX-009) takes the
+ * whole window while a session is running.
  */
 export function App() {
   const [auth, setAuth] = useState<AuthState | null>(null)
@@ -26,6 +31,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [session, setSession] = useState<SessionView | null>(null)
+  const [summary, setSummary] = useState<SessionSummary | null>(null)
   const { theme, setTheme } = useTheme()
 
   const fail = useCallback((err: unknown) => {
@@ -46,6 +53,14 @@ export function App() {
   useEffect(() => {
     if (!auth) return
     window.examiner.getStorageStatus().then(setStorage, fail)
+  }, [auth, fail])
+
+  // The engine holds the session, not this component, so a reload during one
+  // picks it up where it was rather than stranding a running session behind a
+  // screen that has forgotten about it.
+  useEffect(() => {
+    if (auth?.status !== 'signed-in') return
+    window.examiner.getSession().then(setSession, fail)
   }, [auth, fail])
 
   const signOut = async (everywhere: boolean) => {
@@ -92,6 +107,22 @@ export function App() {
     )
   }
 
+  if (session) {
+    return (
+      <>
+        <Stage
+          session={session}
+          onChange={setSession}
+          onEnded={(ended) => {
+            setSession(null)
+            setSummary(ended)
+          }}
+        />
+        <Toaster />
+      </>
+    )
+  }
+
   return (
     <div className="shell">
       <header className="shell__bar">
@@ -126,94 +157,105 @@ export function App() {
         </div>
       </header>
 
-      <main className="shell__main">
-        <Card title="Scaffold" subtitle="EX-001 — main, preload, renderer">
-          {error && <p className="shell__error">IPC failed: {error}</p>}
+      {summary ? (
+        <SessionDone
+          summary={summary}
+          onDone={() => {
+            setSummary(null)
+          }}
+        />
+      ) : (
+        <main className="shell__main">
+          <StartSession onStarted={setSession} />
 
-          {!info && !error && <p className="shell__muted">Asking the main process…</p>}
+          <Card title="Scaffold" subtitle="EX-001 — main, preload, renderer">
+            {error && <p className="shell__error">IPC failed: {error}</p>}
 
-          {info && (
-            <>
+            {!info && !error && <p className="shell__muted">Asking the main process…</p>}
+
+            {info && (
+              <>
+                <dl className="shell__facts">
+                  <dt>Version</dt>
+                  <dd>{info.version}</dd>
+                  <dt>Electron</dt>
+                  <dd>{info.electron}</dd>
+                  <dt>Chromium</dt>
+                  <dd>{info.chrome}</dd>
+                  <dt>Windows</dt>
+                  <dd>
+                    {info.release} (build {info.build})
+                  </dd>
+                </dl>
+
+                <div className="shell__row">
+                  <Pill tone={info.supportsContentProtection ? 'success' : 'danger'}>
+                    {info.supportsContentProtection
+                      ? 'Content protection supported'
+                      : 'Windows too old for content protection'}
+                  </Pill>
+                  <Button
+                    size="sm"
+                    onClick={() => toast('The design system is shared with the portal')}
+                  >
+                    Test a toast
+                  </Button>
+                </div>
+              </>
+            )}
+          </Card>
+
+          <Card title="This computer" subtitle="EX-003 — sign-in and device registration">
+            <dl className="shell__facts">
+              <dt>Signed in</dt>
+              <dd>{new Date(auth.since).toLocaleString()}</dd>
+              <dt>Device</dt>
+              <dd>{auth.device.name}</dd>
+              <dt>Platform</dt>
+              <dd>{auth.device.platform}</dd>
+            </dl>
+
+            <p className="shell__muted">
+              Your organiser sees this computer in the portal and can sign it out from there.
+            </p>
+
+            <div className="shell__row">
+              <Button variant="danger" size="sm" onClick={() => setConfirmingSignOut(true)}>
+                Sign out everywhere
+              </Button>
+            </div>
+          </Card>
+
+          {storage && (
+            <Card title="Local store" subtitle="EX-002 — SQLite and secure storage">
               <dl className="shell__facts">
-                <dt>Version</dt>
-                <dd>{info.version}</dd>
-                <dt>Electron</dt>
-                <dd>{info.electron}</dd>
-                <dt>Chromium</dt>
-                <dd>{info.chrome}</dd>
-                <dt>Windows</dt>
+                <dt>Schema</dt>
+                <dd>v{storage.schemaVersion}</dd>
+                <dt>Words</dt>
+                <dd>{storage.words}</dd>
+                <dt>Sessions</dt>
                 <dd>
-                  {info.release} (build {info.build})
+                  {storage.sessions}
+                  {storage.pendingUploads > 0 && ` (${storage.pendingUploads} awaiting upload)`}
                 </dd>
+                <dt>Database</dt>
+                <dd className="shell__path">{storage.databasePath}</dd>
               </dl>
 
               <div className="shell__row">
-                <Pill tone={info.supportsContentProtection ? 'success' : 'danger'}>
-                  {info.supportsContentProtection
-                    ? 'Content protection supported'
-                    : 'Windows too old for content protection'}
+                <Pill tone={storage.secureStorageAvailable ? 'success' : 'danger'}>
+                  {storage.secureStorageAvailable
+                    ? 'Secure storage available'
+                    : 'No secure storage — cannot keep a token'}
                 </Pill>
-                <Button
-                  size="sm"
-                  onClick={() => toast('The design system is shared with the portal')}
-                >
-                  Test a toast
-                </Button>
+                <Pill tone={storage.hasStoredToken ? 'accent' : 'neutral'}>
+                  {storage.hasStoredToken ? 'Token stored' : 'Not signed in'}
+                </Pill>
               </div>
-            </>
+            </Card>
           )}
-        </Card>
-
-        <Card title="This computer" subtitle="EX-003 — sign-in and device registration">
-          <dl className="shell__facts">
-            <dt>Signed in</dt>
-            <dd>{new Date(auth.since).toLocaleString()}</dd>
-            <dt>Device</dt>
-            <dd>{auth.device.name}</dd>
-            <dt>Platform</dt>
-            <dd>{auth.device.platform}</dd>
-          </dl>
-
-          <p className="shell__muted">
-            Your organiser sees this computer in the portal and can sign it out from there.
-          </p>
-
-          <div className="shell__row">
-            <Button variant="danger" size="sm" onClick={() => setConfirmingSignOut(true)}>
-              Sign out everywhere
-            </Button>
-          </div>
-        </Card>
-
-        {storage && (
-          <Card title="Local store" subtitle="EX-002 — SQLite and secure storage">
-            <dl className="shell__facts">
-              <dt>Schema</dt>
-              <dd>v{storage.schemaVersion}</dd>
-              <dt>Words</dt>
-              <dd>{storage.words}</dd>
-              <dt>Sessions</dt>
-              <dd>
-                {storage.sessions}
-                {storage.pendingUploads > 0 && ` (${storage.pendingUploads} awaiting upload)`}
-              </dd>
-              <dt>Database</dt>
-              <dd className="shell__path">{storage.databasePath}</dd>
-            </dl>
-
-            <div className="shell__row">
-              <Pill tone={storage.secureStorageAvailable ? 'success' : 'danger'}>
-                {storage.secureStorageAvailable
-                  ? 'Secure storage available'
-                  : 'No secure storage — cannot keep a token'}
-              </Pill>
-              <Pill tone={storage.hasStoredToken ? 'accent' : 'neutral'}>
-                {storage.hasStoredToken ? 'Token stored' : 'Not signed in'}
-              </Pill>
-            </div>
-          </Card>
-        )}
-      </main>
+        </main>
+      )}
 
       <ConfirmModal
         open={confirmingSignOut}

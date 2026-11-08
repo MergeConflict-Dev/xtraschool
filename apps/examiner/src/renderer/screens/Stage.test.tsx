@@ -1,0 +1,332 @@
+// @vitest-environment jsdom
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import '../test-setup'
+
+import type { AskedWord, Level, SessionView } from '../../shared/exam'
+import type { ExaminerApi } from '../../shared/ipc'
+import { Stage } from './Stage'
+
+/**
+ * The stage, with the speech engine and the main process stubbed out.
+ *
+ * The countdown and the keys are the parts that would fail quietly: a timer
+ * that restarts on every render never reaches zero, and a Space press that
+ * reaches both the orb and the window handler says the word twice. Neither
+ * shows up in a screenshot.
+ */
+
+class FakeUtterance {
+  onstart: (() => void) | null = null
+  onend: (() => void) | null = null
+  onerror: ((event: { error: string }) => void) | null = null
+  lang = ''
+  rate = 1
+  voice: unknown = null
+  constructor(readonly text: string) {}
+}
+
+let spoken: FakeUtterance[]
+let cancelled: number
+
+function installSpeech() {
+  spoken = []
+  cancelled = 0
+
+  const synth = {
+    getVoices: () => [],
+    speak: (utterance: FakeUtterance) => {
+      spoken.push(utterance)
+      // Audio begins immediately in the stub. The real engine fires this
+      // when sound actually starts, which is what the play count hangs on.
+      utterance.onstart?.()
+    },
+    cancel: () => {
+      cancelled += 1
+    },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }
+
+  vi.stubGlobal('speechSynthesis', synth)
+  vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+}
+
+function word(overrides: Partial<AskedWord> = {}): AskedWord {
+  return {
+    seq: 1,
+    wordId: 10,
+    word: 'alpha',
+    meaning: 'the first one',
+    level: 1,
+    plays: 0,
+    ...overrides,
+  }
+}
+
+function view(overrides: Partial<SessionView> = {}): SessionView {
+  const current = overrides.current === undefined ? word() : overrides.current
+  const level: Level = overrides.level ?? current?.level ?? 1
+  return {
+    id: 'session-1',
+    scope: 'both',
+    level,
+    startedAt: '2026-11-08T10:00:00.000Z',
+    current,
+    asked: {
+      1: current && level === 1 ? [current] : [],
+      2: current && level === 2 ? [current] : [],
+    },
+    remaining: { 1: 5, 2: 5 },
+    ...overrides,
+  }
+}
+
+const examiner = {
+  playWord: vi.fn(),
+  nextWord: vi.fn(),
+  switchLevel: vi.fn(),
+  endSession: vi.fn(),
+} as unknown as ExaminerApi
+
+beforeEach(() => {
+  // Unstubbed here rather than in afterEach: vitest runs afterEach hooks in
+  // reverse order, so this one would fire before testing-library's cleanup
+  // and pull speechSynthesis out from under the unmount that still needs it.
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+
+  installSpeech()
+  vi.mocked(examiner.playWord).mockResolvedValue({ ok: true, value: view() })
+  vi.mocked(examiner.nextWord).mockResolvedValue({ ok: true, value: view() })
+  vi.mocked(examiner.switchLevel).mockResolvedValue({ ok: true, value: view({ level: 2 }) })
+  // jsdom has no window.examiner; the preload is what provides it in the app.
+  Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
+})
+
+function mount(session: SessionView = view()) {
+  const onChange = vi.fn()
+  const onEnded = vi.fn()
+  render(<Stage session={session} onChange={onChange} onEnded={onEnded} />)
+  return { onChange, onEnded }
+}
+
+/** Runs the three one-second ticks that stand between a word and its audio. */
+async function runCountdown() {
+  for (let i = 0; i < 3; i += 1) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+  }
+}
+
+describe('Stage', () => {
+  describe('the countdown', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    it('counts three, two, one and then plays', async () => {
+      mount()
+
+      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('3')
+      expect(spoken).toHaveLength(0)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('2')
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('1')
+      expect(spoken).toHaveLength(0)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+      expect(spoken.map((u) => u.text)).toEqual(['alpha'])
+    })
+
+    it('plays once, not once per render', async () => {
+      // The trap this guards: holding the play callback in the effect's
+      // dependencies restarts the timer whenever the parent re-renders, and
+      // the word is either never played or played repeatedly.
+      mount()
+      await runCountdown()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000)
+      })
+      expect(spoken).toHaveLength(1)
+    })
+
+    it('counts the play only when the sound actually starts', async () => {
+      mount()
+      expect(examiner.playWord).not.toHaveBeenCalled()
+
+      await runCountdown()
+      expect(examiner.playWord).toHaveBeenCalledOnce()
+    })
+
+    it('starts again from three for the next word', async () => {
+      const { rerender } = render(<Stage session={view()} onChange={vi.fn()} onEnded={vi.fn()} />)
+      await runCountdown()
+      expect(spoken).toHaveLength(1)
+
+      // A new word arrives as a new seq, which is what remounts the turn and
+      // puts the countdown back to three without anything resetting it.
+      const next = word({ seq: 2, wordId: 11, word: 'bravo' })
+      rerender(<Stage session={view({ current: next })} onChange={vi.fn()} onEnded={vi.fn()} />)
+      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('3')
+
+      await runCountdown()
+      expect(spoken.map((u) => u.text)).toEqual(['alpha', 'bravo'])
+    })
+  })
+
+  describe('replaying', () => {
+    it('plays immediately when the orb is pressed, cutting the countdown', async () => {
+      const user = userEvent.setup()
+      mount()
+
+      await user.click(screen.getByRole('button', { name: /play the word/i }))
+
+      expect(spoken.map((u) => u.text)).toEqual(['alpha'])
+      // jsdom does not load the stylesheet, so the attribute the CSS hangs
+      // off is what there is to assert on.
+      expect(screen.getByText(/Word will be played in/)).toHaveAttribute('data-hidden')
+    })
+
+    it('replays on Space, and only once', async () => {
+      // Space on a focused button already activates it. If the window
+      // handler fired as well the word would be said twice from one press.
+      const user = userEvent.setup()
+      mount()
+
+      await user.keyboard(' ')
+      expect(spoken).toHaveLength(1)
+
+      await user.click(screen.getByRole('button', { name: /play the word/i }))
+      await user.keyboard(' ')
+      expect(spoken).toHaveLength(3)
+    })
+
+    it('cancels whatever is speaking before starting again', async () => {
+      const user = userEvent.setup()
+      mount()
+
+      await user.keyboard(' ')
+      await user.keyboard(' ')
+      expect(cancelled).toBeGreaterThanOrEqual(2)
+    })
+
+    it('names the play count on the orb, for anyone not watching it', () => {
+      mount(view({ current: word({ plays: 2 }) }))
+      expect(
+        screen.getByRole('button', { name: 'Play the word again (2 so far)' }),
+      ).toBeInTheDocument()
+    })
+  })
+
+  describe('the keys', () => {
+    it('moves on with N', async () => {
+      const user = userEvent.setup()
+      mount()
+
+      await user.keyboard('n')
+      expect(examiner.nextWord).toHaveBeenCalledOnce()
+    })
+
+    it('leaves the keys alone while a control has focus', async () => {
+      const user = userEvent.setup()
+      mount()
+
+      // Tab to a real button; Space there means "press this button", and the
+      // stage must not also treat it as a replay.
+      await user.tab()
+      await user.keyboard(' ')
+
+      expect(spoken.length).toBeLessThanOrEqual(1)
+      expect(examiner.nextWord).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('what the student sees', () => {
+    it('never shows the word', () => {
+      mount(view({ current: word({ word: 'xylophone' }) }))
+      expect(screen.queryByText('xylophone')).not.toBeInTheDocument()
+    })
+
+    it('keeps the meaning off a Level 1 stage entirely', async () => {
+      const user = userEvent.setup()
+      mount(view({ current: word({ level: 1, plays: 0 }) }))
+
+      await user.keyboard(' ')
+      expect(screen.queryByText(/the first one/)).not.toBeInTheDocument()
+      expect(screen.getByText(/Listen carefully, then spell the word/)).toBeInTheDocument()
+    })
+
+    it('shows the Level 2 meaning only after the word has played', () => {
+      const { rerender } = render(
+        <Stage
+          session={view({ current: word({ level: 2, plays: 0 }), level: 2 })}
+          onChange={vi.fn()}
+          onEnded={vi.fn()}
+        />,
+      )
+      expect(screen.queryByText(/the first one/)).not.toBeInTheDocument()
+      expect(screen.getByText(/Listen, read the meaning/)).toBeInTheDocument()
+
+      rerender(
+        <Stage
+          session={view({ current: word({ level: 2, plays: 1 }), level: 2 })}
+          onChange={vi.fn()}
+          onEnded={vi.fn()}
+        />,
+      )
+      expect(screen.getByText(/the first one/)).toBeInTheDocument()
+    })
+  })
+
+  describe('running out', () => {
+    it('says so and drops the Next control', () => {
+      mount(view({ current: null, remaining: { 1: 0, 2: 3 } }))
+
+      expect(screen.getByText(/No more Level 1 words for this scope/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /next word/i })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /End Level 1/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
+    })
+  })
+
+  describe('the controls', () => {
+    it('ends the session and hands back the summary', async () => {
+      const user = userEvent.setup()
+      const summary = { id: 'session-1', counts: { total: 2 } }
+      vi.mocked(examiner.endSession).mockResolvedValue({
+        ok: true,
+        value: summary as never,
+      })
+
+      const { onEnded } = mount()
+      await user.click(screen.getByRole('button', { name: 'End session' }))
+
+      expect(onEnded).toHaveBeenCalledWith(summary)
+      // Nothing should still be talking over the summary screen.
+      expect(cancelled).toBeGreaterThan(0)
+    })
+
+    it('switches level', async () => {
+      const user = userEvent.setup()
+      const { onChange } = mount()
+
+      await user.click(screen.getByRole('button', { name: /End Level 1/ }))
+      expect(examiner.switchLevel).toHaveBeenCalledOnce()
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ level: 2 }))
+    })
+  })
+})

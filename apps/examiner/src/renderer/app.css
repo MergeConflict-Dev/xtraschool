@@ -372,3 +372,433 @@
   font-size: 11.5px;
   color: var(--muted);
 }
+
+/* ----------------------------------------------------------------- stage
+ * DESIGN.md 4.5. Dark in both themes, deliberately: this is the surface a
+ * room of children looks at on a shared screen, and it does not follow the
+ * examiner's preference for the rest of the app.
+ *
+ * The word is never drawn here. At Level 1 the student hears it and sees
+ * nothing; at Level 2 the meaning appears once it has been played. The word
+ * belongs on the examiner's own window, which EX-010 adds.
+ */
+
+.stage {
+  --stage-bg: #0f1117;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  overflow: hidden;
+  background: var(--stage-bg);
+  color: #fff;
+}
+
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(900px 500px at 50% 110%, rgb(79 70 229 / 35%), transparent 60%);
+  pointer-events: none;
+}
+
+.stage > * {
+  position: relative;
+}
+
+.stage__bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 24px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.stage__level {
+  padding: 4px 12px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 8%);
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.stage__asked {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.stage__asked strong {
+  font-size: 15px;
+  color: #fff;
+}
+
+.stage__dots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 24px;
+}
+
+.stage__dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 15%);
+}
+
+.stage__dots i.is-current {
+  background: #fff;
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 20%);
+}
+
+.stage__centre {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px;
+  text-align: center;
+}
+
+.stage__instruction {
+  margin: 0;
+  font-size: 17px;
+  color: #cbd5e1;
+}
+
+.stage__countdown {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #fde68a;
+}
+
+/* Kept in the layout rather than removed, so the orb does not jump up the
+ * screen the moment the count finishes. */
+.stage__countdown[data-hidden] {
+  visibility: hidden;
+}
+
+.stage__orb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 220px;
+  height: 220px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #8b84ff, #4f46e5 55%, #2a1f9e);
+  box-shadow: 0 30px 80px -20px rgb(79 70 229 / 80%);
+  color: #fff;
+  cursor: pointer;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-control) var(--ease-out);
+}
+
+.stage__orb:hover {
+  transform: scale(1.03);
+}
+
+/* The press has to be felt: this is the control an examiner reaches for
+ * mid-sentence, and a button that does not move is a button they press
+ * twice. */
+.stage__orb:active {
+  transform: scale(0.97);
+}
+
+.stage__orb:focus-visible {
+  outline: 3px solid #fde68a;
+  outline-offset: 6px;
+}
+
+/* Dimmed through the countdown, so it is plain that the word has not played
+ * yet and the circle is not waiting to be pressed. */
+.stage__orb[data-dimmed] {
+  opacity: 0.35;
+}
+
+.stage__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 60px;
+}
+
+.stage__bars i {
+  width: 8px;
+  height: 12px;
+  border-radius: 4px;
+  background: #fff;
+  opacity: 0.9;
+}
+
+.stage__hint {
+  margin: 0;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.stage__kbd {
+  padding: 1px 6px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: var(--r-kbd);
+  background: rgb(255 255 255 / 12%);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: inherit;
+}
+
+.stage__meaning {
+  max-width: 760px;
+  margin: 0;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: #e5e7eb;
+}
+
+.stage__meaning em {
+  margin-right: 10px;
+  font-family: var(--font-hand), serif;
+  font-style: italic;
+  color: #fde68a;
+}
+
+.stage__controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 24px 8px;
+}
+
+/* The shared Button is built for a light panel; on the stage it has to read
+ * across a room against a near-black background. */
+.stage__controls .es-btn {
+  border-color: rgb(255 255 255 / 14%);
+  background: rgb(255 255 255 / 8%);
+  color: #fff;
+}
+
+.stage__controls .es-btn:hover:not(:disabled) {
+  background: rgb(255 255 255 / 14%);
+}
+
+.stage__controls .es-btn--primary {
+  border-color: #4f46e5;
+  background: #4f46e5;
+}
+
+.stage__controls .es-btn--primary:hover:not(:disabled) {
+  background: #4338ca;
+}
+
+.stage__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px 20px;
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.stage__voice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stage__voice select {
+  width: 240px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: var(--r-control);
+  background: rgb(255 255 255 / 8%);
+  color: #fff;
+  font-size: 12.5px;
+}
+
+/* Motion is confined to this block, so turning it off is one rule rather
+ * than a hunt. Every animation here reports something: the orb pulses only
+ * while sound is actually coming out, the bars move only then, and the
+ * meaning rises once, because it has just appeared. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage__orb[data-speaking] {
+    animation: stage-pulse 1.1s var(--ease-in-out) infinite;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i {
+    animation: stage-eq 0.7s var(--ease-in-out) infinite;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(2) {
+    animation-delay: 0.1s;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(3) {
+    animation-delay: 0.2s;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(4) {
+    animation-delay: 0.3s;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(5) {
+    animation-delay: 0.15s;
+  }
+
+  .stage__meaning {
+    animation: stage-rise 240ms var(--ease-out);
+  }
+}
+
+@keyframes stage-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes stage-eq {
+  0%,
+  100% {
+    height: 12px;
+  }
+
+  50% {
+    height: 52px;
+  }
+}
+
+/* Never from nothing: the meaning travels the last few pixels into place
+ * rather than appearing out of the air. */
+@keyframes stage-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ------------------------------------------------------- session summary */
+
+.done__title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.done__lede {
+  margin: 6px 0 20px;
+  color: var(--muted);
+}
+
+.done__counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.done__counts div {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+
+.done__counts b {
+  display: block;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.done__counts span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.done__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.done__table th,
+.done__table td {
+  padding: 7px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+}
+
+.done__table th {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.done__word {
+  font-weight: 700;
+}
+
+.done__meaning {
+  color: var(--text2);
+}
+
+@media (width <= 700px) {
+  .done__counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* -------------------------------------------------- start a session card */
+
+.start__row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+@media (width <= 560px) {
+  .start__row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Said once, quietly, at the bottom of the stage. The examiner should know
+ * which accent the student is hearing; it is not an error and must not read
+ * as one in front of a room. */
+.stage__notice {
+  margin: 0;
+  padding: 0 24px 16px;
+  font-size: 12px;
+  text-align: center;
+  color: #fbbf24;
+}

@@ -18,6 +18,7 @@ pnpm --filter @extraschool/examiner dev
 | `typecheck` | `tsc --build` |
 | `package` | NSIS installer into `release/` — `EX-013` owns this properly |
 | `portal:fake` | the stand-in portal the sign-in talks to until `PT-041` lands |
+| `seed:words` | puts a word list on this computer until `EX-004` can sync one |
 
 Signing in needs something to sign in to, so run both:
 
@@ -234,23 +235,79 @@ be called from the synchronous paths that need the answer. It is cached rather
 than re-asked because it cannot change while the app runs: on Windows it is
 DPAPI, fixed by the logged-in account.
 
+## Running a session (EX-008, EX-009)
+
+```bash
+pnpm --filter @extraschool/examiner seed:words   # 43 words from the prototype
+pnpm --filter @extraschool/examiner dev
+```
+
+**The engine is in main, beside the database, and writes through as it goes**
+rather than saving at the end. A session that ends because the laptop died is
+exactly the session nobody can re-run, and the child has gone home. The
+renderer is the stage, not the record: a reload mid-session picks up where it
+was, because the session was never the renderer's to hold.
+
+**A word the student never heard was not asked.** It is drawn, it sits on the
+stage through the countdown, and if the examiner moves on before it plays it
+leaves no trace -- not in the asked list, not in the summary, not in
+`session_words`. The three exits differ only in whether the word can come
+back: `Next` leaves it out of the pool, because the examiner moved past it on
+purpose; switching level returns it, because nothing was wrong with the word
+and it simply never had its turn.
+
+The prototype instead keeps a skipped word and marks it "skip". That made
+sense while the examiner also marked right and wrong; with marking gone --
+DESIGN.md 4.5 and 4.6 have no such control -- "asked" has to mean the student
+heard it, or the summary is not a count of the words the child was given.
+
+**The pool is read once when the session starts.** It cannot change while one
+runs, which is what `EX-005` pauses sync for, and a draw that waits on the
+disk is a draw that can stall in front of a room of children.
+
+**The word is never drawn on the stage.** At Level 1 the student hears it and
+sees nothing; at Level 2 the meaning appears once it has played. The renderer
+*is* given the word -- it has to be, it is what speaks it -- and not showing
+it is the stage's job. Keeping it off a shared screen is `EX-010`'s.
+
+**Audio is speech synthesis, which is `EX-011`'s fallback arriving early.**
+`EX-011` plays an MP3 generated once by Cloud TTS so that every student hears
+the same voice; it needs `EX-004`, which needs `PT-042`. Until then the stage
+speaks through the browser, and the accent is whatever the laptop has:
+**Windows ships US voices only** -- Electron offers three on the machine this
+was written on and all three are `en-US`. Setting `lang` does not help, the
+chosen voice is what speaks. The stage says so in its footer rather than
+letting an examiner assume the student is hearing the `en-GB` DESIGN.md asks
+for.
+
+**There is no examiner card yet**, so at Level 1 the examiner is working by
+ear. That is `EX-010`, which needs the `EX-019` spike finished. `H` belongs
+with it: there is nothing to hide until there is a window to hide.
+
+Two pieces of scaffolding go away when their real screens arrive: the "Run a
+session" card (`EX-007` owns setup) and the summary (`EX-012` owns it,
+including Copy results, Next student, and the upload).
+
 ## What is not built yet
 
-No sync (`EX-004`), no audio, no exam engine (`EX-008`). The schema has the
-tables those will fill; nothing writes to them yet. Past the sign-in the
-renderer is three diagnostic cards, which `EX-006` replaces with the word list
-and `EX-009` with the student stage.
+No sync (`EX-004`), no cached audio (`EX-011`), no word list (`EX-006`), no
+session setup screen (`EX-007`), no examiner card (`EX-010`), no upload
+(`EX-012`). `words` and `audio` are still filled by hand; `sessions` and
+`session_words` are written for real.
 
 Verified by running, not only by building: main, preload and renderer bundle;
 the app starts; `better-sqlite3` loads in the real main process; the database
 migrates to v1 on a cold start with WAL and `STRICT` tables on disk;
 `device.json` is written on first launch; no CSP violations and no deprecation
-warnings in the log. 58 tests cover the migration runner, every constraint the
-schema relies on, the refresh and sign-out rules, the six boxes, and the client
-against the stub portal over real HTTP.
+warnings in the log. 112 tests cover the migration runner, every constraint the
+schema relies on, the refresh and sign-out rules, the six boxes, the exam
+engine against both a faked recorder and a real SQLite file, the stage's
+countdown and keys, and the auth client against the stub portal over real
+HTTP.
 
-**The sign-in screen has not been clicked through by a person.** The boxes are
-tested, the service is tested and the window renders without errors, but
-rendering without errors is not the same as looking right. `safeStorage` is not
+**No screen here has been clicked through by a person.** The boxes, the
+countdown and the keys are tested, the engine is tested, and the window
+renders without errors -- but rendering without errors is not the same as
+looking right, and nobody has yet heard a word come out of the stage. `safeStorage` is not
 unit-tested either: it needs a real Electron process, so it is exercised by
 running the app rather than by vitest.
