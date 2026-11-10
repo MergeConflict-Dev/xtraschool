@@ -11,7 +11,7 @@
 
 import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
 import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
-import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState } from './sync'
+import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState, UploadState } from './sync'
 import type { WordPage, WordQuery } from './words'
 
 /** What the app knows about itself. Rendered in the About panel, and sent
@@ -94,6 +94,10 @@ export const IpcChannel = {
   /** main -> renderer, while a sync runs. */
   syncProgress: 'sync:progress',
 
+  // --- session upload (EX-012)
+  sessionUpload: 'session:upload',
+  sessionUploadState: 'session:upload-state',
+
   // --- diagnostics (EX-014)
   logsInfo: 'logs:info',
   logsExport: 'logs:export',
@@ -152,6 +156,13 @@ export interface ExaminerApi {
    *  messages. */
   checkForUpdates: () => Promise<SyncAvailability | null>
   onSyncProgress: (listener: (progress: SyncProgress) => void) => () => void
+
+  // --- the session upload (EX-012). Written to SQLite first and sent
+  // afterwards, idempotent by the id this machine generated, so a retry
+  // after a timeout updates the portal's row rather than recording the
+  // child twice.
+  uploadSession: (sessionId: string) => Promise<SyncOutcome>
+  getUploadState: (sessionId: string) => Promise<UploadState | null>
 
   getLogInfo: () => Promise<LogInfo>
   exportLogs: () => Promise<LogExport>

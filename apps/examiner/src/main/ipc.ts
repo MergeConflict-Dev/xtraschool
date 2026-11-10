@@ -10,6 +10,7 @@ import type { AuthService } from './auth'
 import { type Database } from './db'
 import type { ExamService } from './exam'
 import type { SyncService } from './sync'
+import { pendingUploads, uploadState } from './sync/sessions'
 import { SCHEMA_VERSION } from './db/migrations'
 import type { Logging } from './log'
 import { report } from './log'
@@ -81,6 +82,23 @@ function bundleName(): string {
 
 export function registerIpc({ db, databasePath, auth, exam, logging, sync }: IpcContext): void {
   ipcMain.handle(IpcChannel.appInfo, () => appInfo())
+
+  // --- the session upload (EX-012)
+  ipcMain.handle(IpcChannel.sessionUpload, (_event, id: unknown) =>
+    typeof id === 'string'
+      ? sync.uploadSessionById(id)
+      : { ok: false as const, reason: 'portal_error' as const },
+  )
+
+  ipcMain.handle(IpcChannel.sessionUploadState, (_event, id: unknown) => {
+    if (typeof id !== 'string') return null
+    const state = uploadState(db, id)
+    if (state === null) return null
+    // The backlog excludes this session, so the screen can say 'and 2
+    // others waiting' without counting the one it is showing.
+    const others = pendingUploads(db).filter((other) => other !== id).length
+    return { ...state, pending: others }
+  })
 
   // --- the word list (EX-006). Coerced rather than trusted: these
   // channels are reachable by anything running in the renderer, and a

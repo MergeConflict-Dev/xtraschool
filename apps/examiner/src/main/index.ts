@@ -127,7 +127,15 @@ if (!app.requestSingleInstanceLock()) {
         // pool is read once when the session starts -- but it can take the
         // disk and the network at the moment the examiner least wants either.
         sessionRunning: () => exam.current() !== null,
+        // Both arms of AuthState carry the device: it is this machine's
+        // identity, not the session's, and it outlives signing out.
+        deviceId: auth.state().device.id,
       })
+
+      // Anything a previous run could not deliver. Fire and forget: a
+      // portal that is down must not hold up a window opening, and an
+      // examiner about to run a session does not need to know.
+      void sync.uploadPending()
 
       registerIpc({ db, databasePath, auth, exam, logging, sync })
       createStageWindow()

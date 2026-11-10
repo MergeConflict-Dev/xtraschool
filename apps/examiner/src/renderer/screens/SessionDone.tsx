@@ -1,14 +1,22 @@
-import { Button, Card, Pill } from '@extraschool/ui'
+import { useCallback, useEffect, useState } from 'react'
+
+import { Button, Card, Pill, toast } from '@extraschool/ui'
 
 import { LEVELS, type SessionSummary } from '../../shared/exam'
+import type { UploadState } from '../../shared/sync'
 
 /**
- * What the session came to.
+ * What the session came to (EX-012).
  *
- * EX-012 owns this screen properly: Next student (same settings), Change
- * settings, Copy results (CSV), and the upload to the portal with retry. This
- * is the four counts and the words, which is what EX-008 produces and what
- * has to be readable before any of that is worth building.
+ * Per-level counts, the words with their play counts, Next student, Change
+ * settings, Copy results, and the upload.
+ *
+ * **The session is already saved before this screen exists.** EX-008 writes
+ * each word at the moment it is played, so nothing here is responsible for
+ * not losing it -- which is why the upload can fail quietly and be retried
+ * later rather than blocking an examiner who has another child waiting.
+ * That is the whole shape of this screen: the result is safe, the delivery
+ * is best-effort, and the next student can start immediately.
  */
 
 const SCOPE_LABEL = {
@@ -19,11 +27,112 @@ const SCOPE_LABEL = {
 
 export interface SessionDoneProps {
   summary: SessionSummary
-  onDone: () => void
+  /** Same scope and level, straight into the next child. */
+  onNextStudent: () => void
+  /** Back to setup, to change scope or level. */
+  onChangeSettings: () => void
 }
 
-export function SessionDone({ summary, onDone }: SessionDoneProps) {
+/**
+ * The summary as a spreadsheet row per word.
+ *
+ * CSV rather than the screen's layout, because what happens to this is that
+ * somebody pastes it into Excel beside the other children's. Quoted and
+ * escaped: a meaning contains commas, and one unquoted comma shifts every
+ * column after it.
+ */
+function toCsv(summary: SessionSummary): string {
+  const escape = (value: string | number): string => {
+    const text = String(value)
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+  }
+
+  const rows = [['Level', 'Order', 'Word', 'Meaning', 'Plays']]
+  for (const level of LEVELS) {
+    for (const [index, word] of summary.asked[level].entries()) {
+      rows.push([
+        String(level),
+        String(index + 1),
+        word.word,
+        word.meaning ?? '',
+        String(word.plays),
+      ])
+    }
+  }
+
+  // CRLF: this is opened in Excel on Windows, which is the only consumer.
+  return rows.map((row) => row.map(escape).join(',')).join('\r\n')
+}
+
+function uploadMessage(state: UploadState | null, busy: boolean): string {
+  if (busy) return 'Sending to the portal…'
+  if (state === null) return ''
+  if (state.uploaded) return 'Sent to the portal.'
+  if (state.attempts === 0) return 'Saved on this computer. Not sent yet.'
+  return `Saved on this computer. Could not send it yet (${state.attempts} ${
+    state.attempts === 1 ? 'try' : 'tries'
+  }); it will be retried.`
+}
+
+export function SessionDone({ summary, onNextStudent, onChangeSettings }: SessionDoneProps) {
   const { counts } = summary
+  const [upload, setUpload] = useState<UploadState | null>(null)
+  // Starts true because the upload is attempted the moment this screen
+  // opens. Setting it inside the effect instead is a cascading render,
+  // and a first frame that claims nothing is happening when it is.
+  const [sending, setSending] = useState(true)
+
+  const refresh = useCallback(() => {
+    window.examiner.getUploadState(summary.id).then(setUpload, () => {})
+  }, [summary.id])
+
+  // Tried once when the screen opens. Not on a timer and not blocking:
+  // the result is already on disk, and an examiner with a child waiting
+  // should not be watching a spinner for the portal's benefit.
+  useEffect(() => {
+    let cancelled = false
+    window.examiner.uploadSession(summary.id).then(
+      () => {
+        if (cancelled) return
+        setSending(false)
+        refresh()
+      },
+      () => {
+        if (cancelled) return
+        setSending(false)
+        refresh()
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [summary.id, refresh])
+
+  const retry = async () => {
+    setSending(true)
+    const outcome = await window.examiner.uploadSession(summary.id)
+    setSending(false)
+    refresh()
+    if (!outcome.ok) {
+      toast(
+        outcome.reason === 'offline'
+          ? 'Still no connection. It stays on this computer and will be sent later.'
+          : 'The portal could not take it yet. It will be retried.',
+        { tone: 'warning' },
+      )
+    }
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(toCsv(summary))
+      toast('Results copied. Paste them into a spreadsheet.', { tone: 'success' })
+    } catch {
+      // Clipboard access can be refused, and an examiner told nothing would
+      // paste an empty cell and not know why.
+      toast('This computer would not let the app use the clipboard.', { tone: 'error' })
+    }
+  }
 
   return (
     <main className="shell__main">
@@ -52,59 +161,72 @@ export function SessionDone({ summary, onDone }: SessionDoneProps) {
         </div>
       </div>
 
-      {LEVELS.map((level) => {
-        const words = summary.asked[level]
-        return (
+      <div className="done__actions">
+        <Button variant="primary" onClick={onNextStudent}>
+          Next student
+        </Button>
+        <Button variant="secondary" onClick={onChangeSettings}>
+          Change settings
+        </Button>
+        <Button variant="secondary" onClick={() => void copy()}>
+          Copy results
+        </Button>
+      </div>
+
+      <Card title="This session" subtitle={uploadMessage(upload, sending)}>
+        <div className="shell__row">
+          <Pill tone={upload?.uploaded ? 'success' : 'warning'}>
+            {upload?.uploaded ? 'Sent' : 'On this computer'}
+          </Pill>
+          {upload && !upload.uploaded && (
+            <Button size="sm" variant="secondary" loading={sending} onClick={() => void retry()}>
+              Try again
+            </Button>
+          )}
+          {upload && upload.pending > 0 && (
+            <span className="shell__muted">
+              {upload.pending} earlier {upload.pending === 1 ? 'session' : 'sessions'} also waiting
+            </span>
+          )}
+        </div>
+        <p className="shell__muted">
+          The result is saved here as it happens, so nothing is lost if this computer or the network
+          fails. Sending it to the portal can wait.
+        </p>
+      </Card>
+
+      {LEVELS.map((level) =>
+        summary.asked[level].length === 0 ? null : (
           <Card
             key={level}
             title={`Level ${level}`}
-            actions={
-              words.length > 0 ? (
-                <Pill tone="success">
-                  {words.length} {words.length === 1 ? 'word' : 'words'} asked
-                </Pill>
-              ) : (
-                <Pill tone="neutral">Not used in this session</Pill>
-              )
-            }
+            subtitle={`${summary.asked[level].length} words`}
           >
-            {words.length > 0 && (
-              <table className="done__table">
-                <thead>
-                  <tr>
-                    <th scope="col">#</th>
-                    <th scope="col">Word</th>
-                    <th scope="col">Meaning</th>
-                    <th scope="col">Plays</th>
+            <table className="done__table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Word</th>
+                  <th>Meaning</th>
+                  <th>Plays</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.asked[level].map((word, index) => (
+                  <tr key={word.seq}>
+                    <td>{index + 1}</td>
+                    <td className="done__word">{word.word}</td>
+                    <td className="done__meaning">{word.meaning ?? '—'}</td>
+                    <td>{word.plays}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {words.map((word, index) => (
-                    <tr key={word.seq}>
-                      <td>{index + 1}</td>
-                      <td className="done__word">{word.word}</td>
-                      <td className="done__meaning">{word.meaning ?? '—'}</td>
-                      <td>{word.plays}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+                ))}
+              </tbody>
+            </table>
           </Card>
-        )
-      })}
-
-      <Card>
-        <p className="shell__muted">
-          The session is already saved on this computer. Uploading it to the portal, and the rest of
-          this screen, is EX-012.
-        </p>
-        <div className="shell__row">
-          <Button variant="primary" onClick={onDone}>
-            Done
-          </Button>
-        </div>
-      </Card>
+        ),
+      )}
     </main>
   )
 }
+
+export { toCsv }

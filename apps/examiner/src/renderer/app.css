@@ -1079,3 +1079,13 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The three things an examiner does with a finished session (EX-012).
+ * Above the tables, because between students is the one moment they have
+ * no time at all -- the words are for afterwards. */
+.done__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}

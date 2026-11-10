@@ -57,6 +57,17 @@ export interface SyncState {
   last: SyncOutcome | null
 }
 
+/** How a finished session's upload stands (EX-012). */
+export interface UploadState {
+  uploaded: boolean
+  /** How many times it has been tried. Shown after the first failure,
+   *  so an examiner can see it is being retried rather than ignored. */
+  attempts: number
+  lastError: string | null
+  /** Other finished sessions still waiting, this one excluded. */
+  pending: number
+}
+
 /** The 60-second poll's answer, as the renderer sees it (EX-005). */
 export interface SyncAvailability {
   hasUpdates: boolean

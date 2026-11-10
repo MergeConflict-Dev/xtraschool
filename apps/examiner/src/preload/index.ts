@@ -8,7 +8,13 @@ import type {
   SessionSummary,
   SessionView,
 } from '../shared/exam'
-import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState } from '../shared/sync'
+import type {
+  SyncAvailability,
+  SyncOutcome,
+  SyncProgress,
+  SyncState,
+  UploadState,
+} from '../shared/sync'
 import type { WordPage, WordQuery } from '../shared/words'
 import {
   IpcChannel,
@@ -63,6 +69,11 @@ const api: ExaminerApi = {
       ipcRenderer.removeListener(IpcChannel.syncProgress, handler)
     }
   },
+
+  uploadSession: (sessionId) =>
+    ipcRenderer.invoke(IpcChannel.sessionUpload, sessionId) as Promise<SyncOutcome>,
+  getUploadState: (sessionId) =>
+    ipcRenderer.invoke(IpcChannel.sessionUploadState, sessionId) as Promise<UploadState | null>,
 
   getLogInfo: () => ipcRenderer.invoke(IpcChannel.logsInfo) as Promise<LogInfo>,
   exportLogs: () => ipcRenderer.invoke(IpcChannel.logsExport) as Promise<LogExport>,

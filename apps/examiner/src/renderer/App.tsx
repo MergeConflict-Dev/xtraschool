@@ -180,8 +180,23 @@ export function App() {
       {summary ? (
         <SessionDone
           summary={summary}
-          onDone={() => {
+          onNextStudent={() => {
+            // Same scope and level, straight into the next child: between
+            // students is the one moment an examiner has no time at all.
             setSummary(null)
+            void window.examiner
+              .startSession({
+                scope: summary.scope,
+                startLevel: summary.asked[1].length > 0 ? 1 : 2,
+              })
+              .then((result) => {
+                if (result.ok) setSession(result.value)
+                else setView('setup')
+              })
+          }}
+          onChangeSettings={() => {
+            setSummary(null)
+            setView('setup')
           }}
         />
       ) : (

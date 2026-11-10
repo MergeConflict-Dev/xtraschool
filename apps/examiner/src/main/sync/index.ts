@@ -14,6 +14,7 @@ import type { AuthService } from '../auth'
 import type { Database } from '../db'
 import type { SyncOutcome, SyncPhase, SyncProgress, SyncState } from '../../shared/sync'
 import { applyDelta, readLastSyncedAt, readVersion, resetWords, wordsNeedingAudio } from './apply'
+import { buildUpload, pendingUploads } from './sessions'
 import { AUDIO_DIR, downloadAll, pruneAudio } from './audio'
 
 /**
@@ -50,6 +51,8 @@ export interface SyncDeps {
   readonly onProgress: (progress: SyncProgress) => void
   /** True while a session is running. Sync refuses rather than queues. */
   readonly sessionRunning: () => boolean
+  /** This machine's device id, recorded against every session. */
+  readonly deviceId: string
 }
 
 export class SyncService {
@@ -199,6 +202,46 @@ export class SyncService {
    * local row is marked uploaded only after the portal confirms -- the other
    * order loses a session to a response that never arrived.
    */
+  /**
+   * Uploads one finished session by id, reading it back from the database.
+   *
+   * From the database rather than from memory, because the upload that
+   * matters most is the retry days later, in a process that never ran the
+   * session.
+   */
+  async uploadSessionById(sessionId: string): Promise<SyncOutcome> {
+    const upload = buildUpload(this.#deps.db, sessionId, this.#deps.deviceId)
+    if (upload === null) {
+      // Not an error worth a reason the UI can show: a session that has not
+      // ended is not a result, it is a laptop that was closed.
+      return { ok: false, reason: 'portal_error', detail: 'That session is not finished.' }
+    }
+    return this.uploadSession(upload)
+  }
+
+  /**
+   * Tries every session the portal has not acknowledged.
+   *
+   * Run after a sync and at startup. Stops at the first failure rather than
+   * grinding through twenty: they will all fail the same way, and twenty
+   * attempts against a portal that is down is a retry storm this app would
+   * be the cause of.
+   */
+  async uploadPending(): Promise<{ uploaded: number; left: number }> {
+    if (this.#deps.sessionRunning()) return { uploaded: 0, left: 0 }
+
+    const ids = pendingUploads(this.#deps.db)
+    let uploaded = 0
+
+    for (const id of ids) {
+      const outcome = await this.uploadSessionById(id)
+      if (!outcome.ok) break
+      uploaded += 1
+    }
+
+    return { uploaded, left: pendingUploads(this.#deps.db).length }
+  }
+
   async uploadSession(upload: SessionUpload): Promise<SyncOutcome> {
     try {
       const result = await this.#deps.auth.authed<SessionUploadResult>(SyncEndpoint.sessions, {

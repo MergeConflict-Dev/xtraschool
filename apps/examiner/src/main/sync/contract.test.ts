@@ -147,6 +147,7 @@ describe('the examiner sync contract', () => {
       now: () => new Date(),
       onProgress: () => {},
       sessionRunning: options.sessionRunning ?? (() => false),
+      deviceId: DEVICE.id,
     })
   }
 
@@ -318,6 +319,7 @@ describe('the examiner sync contract', () => {
       now: () => new Date(),
       onProgress: () => {},
       sessionRunning: () => false,
+      deviceId: DEVICE.id,
     })
 
     const outcome = await sync.sync()
