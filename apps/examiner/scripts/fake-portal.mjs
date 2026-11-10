@@ -271,6 +271,171 @@ function nameFrom(email) {
     .join(' ')
 }
 
+// ------------------------------------------------------- sync (PT-042)
+//
+// An executable copy of src/main/api/sync-contract.ts, including the parts
+// that are easy to leave out of a stub and therefore easy to get wrong in
+// the client: paging, a version that only advances, deletions that arrive as
+// ids, and a session upload that is idempotent by the id the desktop app
+// generated.
+//
+// The word list is small and in memory. Versions come from one counter, the
+// same way the real column's Postgres sequence does, so `since` behaves here
+// exactly as it will there.
+
+let nextVersion = 0
+/** id -> word row, with its own version and deleted flag. */
+const words = new Map()
+
+function seedWords() {
+  const rows = [
+    ['accommodate', 'To provide lodging or sufficient space for.', 2, 'both'],
+    ['bicycle', 'A vehicle with two wheels, pedals and a seat.', 1, 'state'],
+    ['courageous', 'Not deterred by danger or pain; brave.', 2, 'both'],
+    ['definitely', 'Without doubt; certainly.', 1, 'national'],
+    ['embarrass', 'To cause someone to feel awkward or ashamed.', 2, 'national'],
+    ['forty', 'The number equivalent to four times ten.', 1, 'both'],
+    ['government', 'The group of people with authority to govern a country.', 2, 'state'],
+    ['harass', 'To subject someone to aggressive pressure.', 2, 'national'],
+    ['immediately', 'At once; without delay.', 1, 'both'],
+    ['jewellery', 'Personal ornaments such as rings and necklaces.', 1, 'state'],
+  ]
+  for (const [word, meaning, level, scope] of rows) {
+    const id = randomUUID()
+    nextVersion += 1
+    words.set(id, {
+      id,
+      word,
+      meaning,
+      level,
+      scope,
+      version: nextVersion,
+      // Null, as it is on the real portal until PT-039 has generated any
+      // audio. The client must cope with a word that has none.
+      audio_url: null,
+      audio_hash: null,
+      deleted: false,
+      updated_at: new Date().toISOString(),
+    })
+  }
+}
+seedWords()
+
+function changesSince(since) {
+  return [...words.values()].filter((w) => w.version > since).sort((a, b) => a.version - b.version)
+}
+
+function syncDelta(req, res) {
+  const identity = bearer(req)
+  if (!identity) return problem(res, 401, 'session_expired', 'Sign in again.')
+
+  const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`)
+  const since = Number(url.searchParams.get('since') ?? 0)
+  const limit = Math.min(Number(url.searchParams.get('limit') ?? 500), 500)
+
+  // FAKE_PORTAL_SYNC_RESET=1 makes the first delta demand a full resync, so
+  // the client's reset path can be exercised on purpose rather than hoped
+  // about.
+  if (process.env.FAKE_PORTAL_SYNC_RESET === '1' && since > 0) {
+    return problem(res, 409, 'sync_reset', 'Start again from version 0.')
+  }
+
+  const pending = changesSince(since)
+  const page = pending.slice(0, limit)
+  const hasMore = pending.length > page.length
+
+  ok(res, {
+    words: page.filter((w) => !w.deleted).map(toWire),
+    deleted: page.filter((w) => w.deleted).map((w) => w.id),
+    // The highest version in THIS page, not the global maximum: a client
+    // that stored the global one would skip every page after the first.
+    server_version: page.length > 0 ? page[page.length - 1].version : since,
+    has_more: hasMore,
+  })
+}
+
+function toWire(w) {
+  return {
+    id: w.id,
+    word: w.word,
+    meaning: w.meaning,
+    level: w.level,
+    scope: w.scope,
+    version: w.version,
+    audio_url: w.audio_url,
+    audio_hash: w.audio_hash,
+    updated_at: w.updated_at,
+  }
+}
+
+function syncStatus(req, res) {
+  const identity = bearer(req)
+  if (!identity) return problem(res, 401, 'session_expired', 'Sign in again.')
+
+  const url = new URL(req.url, `http://${req.headers.host ?? 'localhost'}`)
+  const since = Number(url.searchParams.get('since') ?? 0)
+  const pending = changesSince(since)
+
+  ok(res, {
+    has_updates: pending.length > 0,
+    pending: pending.length,
+    server_version: nextVersion,
+  })
+}
+
+/** client session id -> the upload we already accepted. */
+const sessions = new Map()
+
+async function uploadSession(req, res) {
+  const identity = bearer(req)
+  if (!identity) return problem(res, 401, 'session_expired', 'Sign in again.')
+
+  const body = await readJson(req)
+  if (!body || typeof body.id !== 'string' || !Array.isArray(body.words)) {
+    return problem(res, 422, 'session_rejected', 'That session is not the shape expected.')
+  }
+
+  // Idempotent by the id the desktop app generated, which is the point: a
+  // retry after a timeout must update the row rather than record the child
+  // twice.
+  const seen = sessions.has(body.id)
+  sessions.set(body.id, body)
+  log(`session ${body.id}: ${body.words.length} words ${seen ? '(again)' : ''}`)
+  ok(res, { id: body.id, created: !seen })
+}
+
+// Dev conveniences, so a developer can watch sync do something without
+// editing this file. Neither exists on the real portal.
+function devAddWord(req, res) {
+  const id = randomUUID()
+  nextVersion += 1
+  words.set(id, {
+    id,
+    word: `newword${nextVersion}`,
+    meaning: 'Added by the stub so sync has something to deliver.',
+    level: 1,
+    scope: 'both',
+    version: nextVersion,
+    audio_url: null,
+    audio_hash: null,
+    deleted: false,
+    updated_at: new Date().toISOString(),
+  })
+  log(`added a word at version ${nextVersion}`)
+  ok(res, { id, version: nextVersion })
+}
+
+function devWithdrawWord(req, res) {
+  const first = [...words.values()].find((w) => !w.deleted)
+  if (!first) return problem(res, 404, 'not_found', 'Nothing left to withdraw.')
+  nextVersion += 1
+  first.deleted = true
+  first.version = nextVersion
+  first.updated_at = new Date().toISOString()
+  log(`withdrew ${first.word} at version ${nextVersion}`)
+  ok(res, { id: first.id, version: nextVersion })
+}
+
 // ------------------------------------------------------------------ server
 
 const ROUTES = {
@@ -279,6 +444,15 @@ const ROUTES = {
   'POST /auth/examiner/refresh': refresh,
   'POST /auth/examiner/signout': signOut,
   'GET /auth/examiner/me': me,
+
+  'GET /examiner/sync': syncDelta,
+  'GET /examiner/sync/status': syncStatus,
+  'POST /examiner/sessions': uploadSession,
+
+  // Not on the real portal. They exist so a developer can make sync have
+  // something to do without restarting the stub.
+  'POST /dev/add-word': devAddWord,
+  'POST /dev/withdraw-word': devWithdrawWord,
 }
 
 const server = createServer((req, res) => {
@@ -305,4 +479,5 @@ server.listen(PORT, '127.0.0.1', () => {
   log(`listening on http://127.0.0.1:${port}`)
   log(`access tokens last ${ACCESS_TTL}s; codes last ${CODE_TTL_MS / 1000}s`)
   log('sign in with any email address; the code is printed here')
+  log(`${words.size} words seeded; POST /dev/add-word to make sync do something`)
 })

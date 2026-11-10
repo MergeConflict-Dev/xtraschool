@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, net } from 'electron'
 
 import type { AuthState } from '../shared/auth'
 import { IpcChannel } from '../shared/ipc'
@@ -9,6 +9,7 @@ import { closeDatabase, openDatabase, SchemaTooNewError, type Database } from '.
 import { ExamService } from './exam'
 import { registerIpc } from './ipc'
 import { installLogging } from './log'
+import { SyncService } from './sync'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
 import { hardenSession, installNavigationGuards } from './security'
 import { primeSecretStorage } from './secrets'
@@ -106,7 +107,29 @@ if (!app.requestSingleInstanceLock()) {
       const auth = createAuthService(broadcastAuthState)
       const exam = new ExamService(db)
 
-      registerIpc({ db, databasePath, auth, exam, logging })
+      const sync = new SyncService({
+        db,
+        auth,
+        userDataDir: app.getPath('userData'),
+        // net.fetch, not the global one, for the same reason auth uses it:
+        // examiners sit on school networks behind proxies that terminate TLS
+        // with a root certificate the administrator installed -- present to
+        // Chromium, absent from Node's bundled CA list, where the download
+        // fails with an error nobody in the building can act on.
+        fetch: (url, init) => net.fetch(url, init),
+        now: () => new Date(),
+        onProgress: (progress) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (!win.isDestroyed()) win.webContents.send(IpcChannel.syncProgress, progress)
+          }
+        },
+        // A sync landing mid-session cannot change what is being drawn -- the
+        // pool is read once when the session starts -- but it can take the
+        // disk and the network at the moment the examiner least wants either.
+        sessionRunning: () => exam.current() !== null,
+      })
+
+      registerIpc({ db, databasePath, auth, exam, logging, sync })
       createStageWindow()
       startUpdater()
 

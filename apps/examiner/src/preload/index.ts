@@ -8,6 +8,7 @@ import type {
   SessionSummary,
   SessionView,
 } from '../shared/exam'
+import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState } from '../shared/sync'
 import {
   IpcChannel,
   type AppInfo,
@@ -35,6 +36,23 @@ import {
 const api: ExaminerApi = {
   getAppInfo: () => ipcRenderer.invoke(IpcChannel.appInfo) as Promise<AppInfo>,
   getStorageStatus: () => ipcRenderer.invoke(IpcChannel.storageStatus) as Promise<StorageStatus>,
+
+  getSyncState: () => ipcRenderer.invoke(IpcChannel.syncState) as Promise<SyncState>,
+  syncNow: () => ipcRenderer.invoke(IpcChannel.syncNow) as Promise<SyncOutcome>,
+  checkForUpdates: () =>
+    ipcRenderer.invoke(IpcChannel.syncCheck) as Promise<SyncAvailability | null>,
+
+  onSyncProgress: (listener) => {
+    // The event object is dropped rather than passed on; it carries
+    // `sender`, which is a live IpcRenderer handle.
+    const handler = (_event: unknown, progress: SyncProgress) => {
+      listener(progress)
+    }
+    ipcRenderer.on(IpcChannel.syncProgress, handler)
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.syncProgress, handler)
+    }
+  },
 
   getLogInfo: () => ipcRenderer.invoke(IpcChannel.logsInfo) as Promise<LogInfo>,
   exportLogs: () => ipcRenderer.invoke(IpcChannel.logsExport) as Promise<LogExport>,

@@ -11,6 +11,7 @@
 
 import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
 import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
+import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState } from './sync'
 
 /** What the app knows about itself. Rendered in the About panel, and sent
  *  with crash reports so a bug can be tied to a build and a Windows version. */
@@ -79,6 +80,13 @@ export const IpcChannel = {
   appInfo: 'app:info',
   storageStatus: 'storage:status',
 
+  // --- sync (EX-004, EX-005)
+  syncState: 'sync:state',
+  syncNow: 'sync:now',
+  syncCheck: 'sync:check',
+  /** main -> renderer, while a sync runs. */
+  syncProgress: 'sync:progress',
+
   // --- diagnostics (EX-014)
   logsInfo: 'logs:info',
   logsExport: 'logs:export',
@@ -113,6 +121,17 @@ export interface ExaminerApi {
   // nothing in the portal plan owns one -- so "send" means the examiner gets
   // a file they can attach to an email, which is what they were going to be
   // asked for anyway.
+  // --- sync (EX-004). The engine lives in main, beside the database it
+  // writes to; the renderer starts it and watches.
+  getSyncState: () => Promise<SyncState>
+  syncNow: () => Promise<SyncOutcome>
+  /** The 60-second poll (EX-005). Null when it could not be asked, which
+   *  is not an error -- a laptop in a school hall is offline most of the
+   *  day and a message about it every minute teaches people to ignore
+   *  messages. */
+  checkForUpdates: () => Promise<SyncAvailability | null>
+  onSyncProgress: (listener: (progress: SyncProgress) => void) => () => void
+
   getLogInfo: () => Promise<LogInfo>
   exportLogs: () => Promise<LogExport>
   openLogsFolder: () => Promise<void>

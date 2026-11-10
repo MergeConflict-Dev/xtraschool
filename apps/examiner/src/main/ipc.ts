@@ -8,6 +8,7 @@ import { IpcChannel, type LogExport, type LogInfo, type StorageStatus } from '..
 import type { AuthService } from './auth'
 import { type Database } from './db'
 import type { ExamService } from './exam'
+import type { SyncService } from './sync'
 import { SCHEMA_VERSION } from './db/migrations'
 import type { Logging } from './log'
 import { report } from './log'
@@ -28,6 +29,7 @@ export interface IpcContext {
   readonly auth: AuthService
   readonly exam: ExamService
   readonly logging: Logging
+  readonly sync: SyncService
 }
 
 const SCOPES: readonly Scope[] = ['national', 'state', 'both']
@@ -60,8 +62,18 @@ function bundleName(): string {
   )
 }
 
-export function registerIpc({ db, databasePath, auth, exam, logging }: IpcContext): void {
+export function registerIpc({ db, databasePath, auth, exam, logging, sync }: IpcContext): void {
   ipcMain.handle(IpcChannel.appInfo, () => appInfo())
+
+  // --- sync (EX-004, EX-005)
+
+  ipcMain.handle(IpcChannel.syncState, () => sync.state())
+  ipcMain.handle(IpcChannel.syncNow, () => sync.sync())
+  ipcMain.handle(IpcChannel.syncCheck, async () => {
+    const status = await sync.status()
+    if (status === null) return null
+    return { hasUpdates: status.has_updates, pending: status.pending }
+  })
 
   // --- diagnostics (EX-014)
 

@@ -1,0 +1,436 @@
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import Database from 'better-sqlite3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { SyncDelta, SyncWord } from '../api/sync-contract'
+import { closeDatabase, openDatabase } from '../db'
+import type { Database as Db } from '../db'
+import { applyDelta, readLastSyncedAt, readVersion, resetWords, wordsNeedingAudio } from './apply'
+import { audioPath, downloadAll, downloadOne, pruneAudio } from './audio'
+
+/**
+ * Applying a delta, and keeping the audio honest.
+ *
+ * The engine's failure modes are all quiet ones. A page applied without its
+ * version bump means the next sync asks for changes after a version it never
+ * received, and those words are gone until somebody reinstalls. A truncated
+ * MP3 is not silence -- it plays half a word and stops, in front of a room
+ * of children. Neither shows up as an error anywhere.
+ */
+
+let dir: string
+let db: Db
+
+const NOW = '2026-11-11T09:00:00.000Z'
+
+function word(overrides: Partial<SyncWord> = {}): SyncWord {
+  return {
+    id: 'w-1',
+    word: 'atlas',
+    meaning: 'A book of maps.',
+    level: 1,
+    scope: 'both',
+    version: 1,
+    audio_url: null,
+    audio_hash: null,
+    updated_at: NOW,
+    ...overrides,
+  }
+}
+
+function delta(overrides: Partial<SyncDelta> = {}): SyncDelta {
+  return { words: [], deleted: [], server_version: 1, has_more: false, ...overrides }
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'es-sync-'))
+  db = openDatabase({ file: join(dir, 'examiner.db') })
+})
+
+afterEach(() => {
+  closeDatabase(db)
+  rmSync(dir, { recursive: true, force: true })
+})
+
+function rows(): { id: string; word: string; deleted_at: string | null; version: number }[] {
+  return db.prepare(`SELECT id, word, deleted_at, version FROM words ORDER BY id`).all() as never
+}
+
+describe('applying a delta', () => {
+  it('inserts a word and records the version', () => {
+    const counts = applyDelta(db, delta({ words: [word()], server_version: 7 }), NOW)
+    expect(counts).toEqual({ added: 1, updated: 0, deleted: 0 })
+    expect(readVersion(db)).toBe(7)
+    expect(rows()[0]).toMatchObject({ id: 'w-1', word: 'atlas', deleted_at: null })
+  })
+
+  it('updates a word it already has', () => {
+    applyDelta(db, delta({ words: [word()] }), NOW)
+    const counts = applyDelta(
+      db,
+      delta({ words: [word({ word: 'atlases', version: 9 })], server_version: 9 }),
+      NOW,
+    )
+    expect(counts).toEqual({ added: 0, updated: 1, deleted: 0 })
+    expect(rows()[0]?.word).toBe('atlases')
+  })
+
+  it('withdraws a word by id without removing the row', () => {
+    // The row stays because a finished session still refers to it, and
+    // session_words denormalises the text so the record cannot change.
+    applyDelta(db, delta({ words: [word()] }), NOW)
+    const counts = applyDelta(db, delta({ deleted: ['w-1'], server_version: 4 }), NOW)
+    expect(counts.deleted).toBe(1)
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]?.deleted_at).toBe(NOW)
+  })
+
+  it('does not count a withdrawal it had already applied', () => {
+    // A delta may repeat a deletion, and telling an examiner "3 words
+    // removed" when they lost none erodes trust in the rest of the message.
+    applyDelta(db, delta({ words: [word()] }), NOW)
+    applyDelta(db, delta({ deleted: ['w-1'] }), NOW)
+    expect(applyDelta(db, delta({ deleted: ['w-1'] }), NOW).deleted).toBe(0)
+  })
+
+  it('brings a withdrawn word back when the portal sends it again', () => {
+    // The portal can un-withdraw one, and an examiner whose copy stayed
+    // deleted would be drawing from a smaller pool than everybody else.
+    applyDelta(db, delta({ words: [word()] }), NOW)
+    applyDelta(db, delta({ deleted: ['w-1'] }), NOW)
+    applyDelta(db, delta({ words: [word({ version: 11 })], server_version: 11 }), NOW)
+    expect(rows()[0]?.deleted_at).toBeNull()
+  })
+
+  it('takes the version from the page, not from the words', () => {
+    // A page of nothing but deletions has no word versions to take a
+    // maximum of, and resuming from 0 would re-fetch the entire list.
+    applyDelta(db, delta({ deleted: ['nothing-here'], server_version: 31 }), NOW)
+    expect(readVersion(db)).toBe(31)
+  })
+
+  it('writes the words and the version in one transaction', () => {
+    // The failure this prevents: a page applied whose version did not land,
+    // so the next sync asks for changes after a version it never received
+    // and those words are gone until somebody reinstalls.
+    const broken = delta({
+      words: [word(), word({ id: 'w-2', level: 9 as never })],
+      server_version: 5,
+    })
+    expect(() => applyDelta(db, broken, NOW)).toThrow()
+    expect(rows()).toHaveLength(0)
+    expect(readVersion(db)).toBe(0)
+  })
+
+  it('records when it last synced', () => {
+    expect(readLastSyncedAt(db)).toBeNull()
+    applyDelta(db, delta({ words: [word()] }), NOW)
+    expect(readLastSyncedAt(db)).toBe(NOW)
+  })
+
+  it('starts from zero on a database that has never synced', () => {
+    expect(readVersion(db)).toBe(0)
+  })
+
+  it('treats a nonsense stored version as never synced', () => {
+    // Slow and correct. Guessing a number would be fast and wrong.
+    db.prepare(`INSERT INTO sync_state (key, value, updated_at) VALUES (?, ?, ?)`).run(
+      'words_version',
+      'not a number',
+      NOW,
+    )
+    expect(readVersion(db)).toBe(0)
+  })
+})
+
+describe('resetting', () => {
+  it('clears the words and the version', () => {
+    applyDelta(db, delta({ words: [word()], server_version: 12 }), NOW)
+    resetWords(db, NOW)
+    expect(rows()).toHaveLength(0)
+    expect(readVersion(db)).toBe(0)
+  })
+})
+
+describe('which words still need audio', () => {
+  it('lists a word whose audio has never been fetched', () => {
+    applyDelta(
+      db,
+      delta({ words: [word({ audio_url: 'https://a/1.mp3', audio_hash: 'a'.repeat(64) })] }),
+      NOW,
+    )
+    expect(wordsNeedingAudio(db).map((w) => w.id)).toEqual(['w-1'])
+  })
+
+  it('ignores a word with no audio on the portal either', () => {
+    applyDelta(db, delta({ words: [word()] }), NOW)
+    expect(wordsNeedingAudio(db)).toEqual([])
+  })
+
+  it('ignores a word whose file is already the right one', () => {
+    const hash = 'a'.repeat(64)
+    applyDelta(
+      db,
+      delta({ words: [word({ audio_url: 'https://a/1.mp3', audio_hash: hash })] }),
+      NOW,
+    )
+    db.prepare(
+      `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at) VALUES (?,?,?,?,?)`,
+    ).run('w-1', 'x.mp3', 10, hash, NOW)
+    expect(wordsNeedingAudio(db)).toEqual([])
+  })
+
+  it('lists a word whose audio was regenerated', () => {
+    // The hash moved, so the cached file is the old clip. Playing it would
+    // say the right word in the wrong recording, which nobody would notice.
+    applyDelta(
+      db,
+      delta({ words: [word({ audio_url: 'https://a/1.mp3', audio_hash: 'b'.repeat(64) })] }),
+      NOW,
+    )
+    db.prepare(
+      `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at) VALUES (?,?,?,?,?)`,
+    ).run('w-1', 'x.mp3', 10, 'a'.repeat(64), NOW)
+    expect(wordsNeedingAudio(db).map((w) => w.id)).toEqual(['w-1'])
+  })
+
+  it('ignores a withdrawn word', () => {
+    applyDelta(
+      db,
+      delta({ words: [word({ audio_url: 'https://a/1.mp3', audio_hash: 'a'.repeat(64) })] }),
+      NOW,
+    )
+    applyDelta(db, delta({ deleted: ['w-1'] }), NOW)
+    expect(wordsNeedingAudio(db)).toEqual([])
+  })
+})
+
+describe('downloading audio', () => {
+  const BYTES = Buffer.from('a tiny mp3 stand-in')
+  // sha256 of BYTES, computed the same way the downloader does.
+  const HASH = createHash('sha256').update(BYTES).digest('hex')
+
+  function respond(body: Buffer, status = 200): Response {
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: () => String(body.byteLength) },
+      arrayBuffer: () =>
+        Promise.resolve(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)),
+    } as unknown as Response
+  }
+
+  /**
+   * A word that exists in `words` before its audio is fetched.
+   *
+   * `audio.word_id` references it, so a download for a word the database has
+   * never seen fails on the foreign key -- which is right, and which no real
+   * sync does: the delta is applied first and the audio pass reads back from
+   * the table.
+   */
+  function audioWord(overrides: Partial<SyncWord> = {}): SyncWord {
+    const row = word({ audio_url: 'https://portal/a.mp3', audio_hash: HASH, ...overrides })
+    applyDelta(db, delta({ words: [row], server_version: row.version }), NOW)
+    return row
+  }
+
+  it('stores a file whose hash matches and records it', async () => {
+    const fetchLike = vi.fn(() => Promise.resolve(respond(BYTES)))
+    const ok = await downloadOne(db, join(dir, 'audio'), audioWord(), fetchLike, NOW)
+
+    expect(ok).toBe(true)
+    const row = db.prepare(`SELECT path, bytes, sha256 FROM audio`).get() as {
+      path: string
+      bytes: number
+      sha256: string
+    }
+    expect(row.sha256).toBe(HASH)
+    expect(row.bytes).toBe(BYTES.byteLength)
+    expect(readFileSync(join(dir, 'audio', row.path))).toEqual(BYTES)
+  })
+
+  it('refuses a file whose hash does not match', async () => {
+    // Not silence: a truncated clip plays half a word and stops, in front of
+    // a room of children, and nothing about it looks wrong on disk.
+    const fetchLike = vi.fn(() => Promise.resolve(respond(Buffer.from('different bytes'))))
+    const ok = await downloadOne(db, join(dir, 'audio'), audioWord(), fetchLike, NOW)
+
+    expect(ok).toBe(false)
+    expect(db.prepare(`SELECT count(*) n FROM audio`).get()).toEqual({ n: 0 })
+    // Fetched once, not three times: the bytes arrived intact and are the
+    // wrong bytes, so retrying the same URL fetches the same wrong file.
+    expect(fetchLike).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a network failure and keeps the file it finally gets', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    const fetchLike = vi.fn(() => {
+      calls += 1
+      if (calls < 3) return Promise.reject(new Error('ECONNRESET'))
+      return Promise.resolve(respond(BYTES))
+    })
+
+    const pending = downloadOne(db, join(dir, 'audio'), audioWord(), fetchLike, NOW)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await pending).toBe(true)
+    expect(calls).toBe(3)
+    vi.useRealTimers()
+  })
+
+  it('gives up after three attempts without failing the sync', async () => {
+    vi.useFakeTimers()
+    const fetchLike = vi.fn(() => Promise.reject(new Error('ECONNRESET')))
+
+    const pending = downloadOne(db, join(dir, 'audio'), audioWord(), fetchLike, NOW)
+    await vi.advanceTimersByTimeAsync(10_000)
+    // False, not a throw. An examiner with the word list and no audio can
+    // still run a session through the fallback voice; one whose sync aborted
+    // on the third MP3 has neither.
+    expect(await pending).toBe(false)
+    expect(fetchLike).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
+  })
+
+  it('refuses an empty response', async () => {
+    vi.useFakeTimers()
+    const fetchLike = vi.fn(() => Promise.resolve(respond(Buffer.alloc(0))))
+    const pending = downloadOne(db, join(dir, 'audio'), audioWord(), fetchLike, NOW)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await pending).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('refuses a file far larger than a word', async () => {
+    vi.useFakeTimers()
+    const huge = {
+      ok: true,
+      status: 200,
+      headers: { get: () => String(50 * 1024 * 1024) },
+      arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+    } as unknown as Response
+    const pending = downloadOne(
+      db,
+      join(dir, 'audio'),
+      audioWord(),
+      () => Promise.resolve(huge),
+      NOW,
+    )
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await pending).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('leaves no .part file behind on success', async () => {
+    // Replacing by rename is atomic on NTFS, so the folder holds one
+    // complete file or the other and never half of each.
+    await downloadOne(
+      db,
+      join(dir, 'audio'),
+      audioWord(),
+      () => Promise.resolve(respond(BYTES)),
+      NOW,
+    )
+    expect(readdirSync(join(dir, 'audio')).filter((n) => n.endsWith('.part'))).toEqual([])
+  })
+
+  it('names the file after the hash, so regenerated audio is a new file', () => {
+    expect(audioPath('w-1', 'a'.repeat(64))).not.toBe(audioPath('w-1', 'b'.repeat(64)))
+  })
+
+  it('reports progress for each word', async () => {
+    const seen: [number, number][] = []
+    await downloadAll(
+      db,
+      join(dir, 'audio'),
+      [audioWord(), audioWord({ id: 'w-2', audio_url: 'https://portal/b.mp3' })],
+      () => Promise.resolve(respond(BYTES)),
+      NOW,
+      (done, total) => seen.push([done, total]),
+    )
+    expect(seen).toEqual([
+      [1, 2],
+      [2, 2],
+    ])
+  })
+
+  it('counts what it got and what it did not', async () => {
+    let calls = 0
+    const result = await downloadAll(
+      db,
+      join(dir, 'audio'),
+      [
+        audioWord(),
+        audioWord({ id: 'w-2', audio_url: 'https://portal/b.mp3', audio_hash: 'c'.repeat(64) }),
+      ],
+      () => {
+        calls += 1
+        return Promise.resolve(respond(BYTES))
+      },
+      NOW,
+    )
+    expect(result).toEqual({ downloaded: 1, failed: 1 })
+    expect(calls).toBe(2)
+  })
+})
+
+describe('pruning audio', () => {
+  it('removes a file no row points at', async () => {
+    // Regenerated audio leaves the old file behind, and over a season that
+    // is a folder that only grows.
+    const audioDir = join(dir, 'audio')
+    const bytes = Buffer.from('x')
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    const row = word({ audio_url: 'https://a/1.mp3', audio_hash: hash })
+    applyDelta(db, delta({ words: [row] }), NOW)
+
+    await downloadOne(
+      db,
+      audioDir,
+      row,
+      () =>
+        Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: { get: () => '1' },
+          arrayBuffer: () => Promise.resolve(bytes.buffer.slice(0, 1)),
+        } as unknown as Response),
+      NOW,
+    )
+
+    writeFileSync(join(audioDir, 'orphan.mp3'), 'stale')
+    writeFileSync(join(audioDir, 'interrupted.part'), 'half')
+
+    expect(pruneAudio(db, audioDir)).toBe(2)
+    expect(readdirSync(audioDir).some((n) => n === 'orphan.mp3')).toBe(false)
+  })
+
+  it('does nothing when the folder does not exist yet', () => {
+    // The normal state of a machine that has synced words but no audio.
+    expect(pruneAudio(db, join(dir, 'never-made'))).toBe(0)
+  })
+
+  it('leaves files it does not recognise alone', () => {
+    const audioDir = join(dir, 'audio')
+    mkdirSync(audioDir, { recursive: true })
+    writeFileSync(join(audioDir, 'notes.txt'), 'someone put this here')
+    expect(pruneAudio(db, audioDir)).toBe(0)
+    expect(readdirSync(audioDir)).toContain('notes.txt')
+  })
+})
+
+describe('the database the engine writes to', () => {
+  it('is the same one the exam engine draws its pool from', () => {
+    // Not a separate store kept in step by hand: a synced word has to be
+    // drawable in the next session without anything copying it across.
+    applyDelta(db, delta({ words: [word()] }), NOW)
+    const direct = new Database(join(dir, 'examiner.db'), { readonly: true })
+    const found = direct.prepare(`SELECT word FROM words WHERE deleted_at IS NULL`).get()
+    direct.close()
+    expect(found).toEqual({ word: 'atlas' })
+  })
+})
