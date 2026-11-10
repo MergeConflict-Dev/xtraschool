@@ -365,15 +365,17 @@ async def import_words(
 def queue_audio(words: list[str]) -> None:
     """Queue Cloud TTS generation for words that were added or changed.
 
-    A no-op today, and a named one rather than a `# TODO`. PT-039 writes the
-    `generate_word_audio` task and SH-016 builds the queue it runs on; until
-    both exist there is nothing to enqueue onto. The call site is here, where
-    it belongs, so that landing those two is a change to this function rather
-    than a hunt for every place a word changes.
+    A no-op today, and a named one rather than a `# TODO`. The queue itself
+    exists now (SH-016); what is missing is the handler. PT-039 registers
+    `generate_word_audio`, and enqueueing onto a name nothing has registered
+    would be a task the handler endpoint answers 404 to -- visible only in a
+    queue log. The call site is here, where it belongs, so landing PT-039 is
+    a change to this function rather than a hunt for every place a word
+    changes.
 
     Changed, not only added: editing a word's spelling changes how it is
     pronounced, and the cached MP3 would otherwise keep saying the old one.
     """
     if not words:
         return
-    log.info("word_audio_queue_skipped", words=len(words), reason="PT-039 and SH-016 not built")
+    log.info("word_audio_queue_skipped", words=len(words), reason="PT-039 not built")

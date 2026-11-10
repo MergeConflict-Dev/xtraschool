@@ -8,6 +8,7 @@ created.
 
 from extraschool_api.models.auth import LoginAttempt, PasswordResetToken, Session
 from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
+from extraschool_api.models.task_run import TaskRun, TaskStatus
 from extraschool_api.models.user import User
 from extraschool_api.models.word import Scope, Word
 
@@ -17,6 +18,8 @@ __all__ = [
     "PasswordResetToken",
     "Scope",
     "Session",
+    "TaskRun",
+    "TaskStatus",
     "Timestamped",
     "UUIDPrimaryKey",
     "User",

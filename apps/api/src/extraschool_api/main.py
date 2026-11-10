@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from extraschool_api.api.errors import register_error_handlers
 from extraschool_api.api.middleware import RequestContextMiddleware, configure_logging
 from extraschool_api.db import dispose_engine, init_engine
-from extraschool_api.routers import auth, health, words
+from extraschool_api.routers import auth, health, tasks, words
 from extraschool_api.settings import Settings, get_settings
 
 # Tags carry into the generated TypeScript client as namespaces, so these are
@@ -114,6 +114,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router, prefix=settings.api_prefix)
     app.include_router(words.router, prefix=settings.api_prefix)
+    # Not in the OpenAPI schema: Cloud Tasks calls this, never a browser.
+    app.include_router(tasks.router, prefix=settings.api_prefix)
 
     return app
 

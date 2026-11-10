@@ -23,6 +23,12 @@ dependencies = [
     # FastAPI needs this to parse multipart/form-data; without it an
     # UploadFile parameter raises at import time, not at request time.
     "python-multipart>=0.0.33",
+    # SH-016. Cloud Tasks is the whole background-job system: it owns
+    # retries, backoff, rate limiting and scheduling, so there is no
+    # Celery and no broker to run (ADR 0007).
+    "google-cloud-tasks>=2.26.0",
+    # Verifying the OIDC token Cloud Tasks presents to a job handler.
+    "google-auth>=2.62.2",
 ]
 
 

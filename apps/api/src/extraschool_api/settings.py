@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     cloud_tasks_queue: str = ""
     cloud_tasks_location: str = "asia-south1"
     task_handler_base_url: str = ""
+    #: The service account Cloud Tasks mints its OIDC token as, and therefore
+    #: the only caller a job handler will accept. Terraform sets it from
+    #: google_service_account.tasks; empty means no caller is accepted, which
+    #: is the right default for a misconfigured deploy.
+    cloud_tasks_service_account: str = ""
 
     # --- google cloud -----------------------------------------------------
     google_cloud_project: str = ""
