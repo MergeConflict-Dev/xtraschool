@@ -24,16 +24,26 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
+import structlog
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.api.pagination import PageParams, PageResult, Sorting, paginate
-from extraschool_api.models.word import Word
+from extraschool_api.models.word import Scope, Word
 from extraschool_api.repositories import words as repo
+from extraschool_api.services import word_sheets as sheets
+
+log = structlog.get_logger()
+
+#: A national word list is a few thousand words. The cap is here so that a
+#: filter nobody narrowed cannot ask a 512 MiB instance to build a workbook
+#: of everything the table will ever hold.
+EXPORT_LIMIT = 20_000
 
 #: The columns a client may sort by. A whitelist, not getattr: see
 #: api/pagination.py. `version` is here because it is how a human checks what
@@ -159,6 +169,38 @@ async def update_word(session: AsyncSession, word_id: uuid.UUID, changes: dict[s
     return updated
 
 
+async def list_all_for_export(
+    session: AsyncSession,
+    *,
+    q: str | None = None,
+    level: int | None = None,
+    scope: Any = None,
+    updated_since: datetime | None = None,
+) -> list[Word]:
+    """Every word matching the filters, in spreadsheet order.
+
+    Not paginated, deliberately: an export of the first 25 words is not an
+    export. It is capped instead, because the thing that must not happen is
+    a 512 MiB instance trying to build a workbook of a million rows.
+
+    Ordered by word rather than by version, because the file is for a person
+    to read and edit, and the order they expect is alphabetical.
+    """
+    stmt = (
+        repo.listing(q=q, level=level, scope=scope, updated_since=updated_since)
+        .order_by(Word.word.asc(), Word.id.asc())
+        .limit(EXPORT_LIMIT + 1)
+    )
+    rows = list((await session.execute(stmt)).scalars().all())
+    if len(rows) > EXPORT_LIMIT:
+        raise ProblemError(
+            422,
+            ErrorCode.UNPROCESSABLE,
+            f"That is more than {EXPORT_LIMIT:,} words. Narrow the filters and export in parts.",
+        )
+    return rows
+
+
 async def delete_word(session: AsyncSession, word_id: uuid.UUID) -> Word:
     """Withdraw a word from the list.
 
@@ -170,3 +212,168 @@ async def delete_word(session: AsyncSession, word_id: uuid.UUID) -> Word:
     withdrawn = await repo.soft_delete(session, row, datetime.now(UTC))
     await session.commit()
     return withdrawn
+
+
+# ------------------------------------------------------------- import (PT-048)
+
+
+@dataclass(frozen=True)
+class RowOutcome:
+    """What happened to one spreadsheet row, and why.
+
+    `row` is the line number Excel shows, because that is the number the
+    person fixing the file is looking at. A report that says "17 rows failed"
+    without saying which is a report nobody can act on.
+    """
+
+    row: int
+    word: str
+    action: Literal["added", "updated", "unchanged", "rejected"]
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
+class ImportReport:
+    dry_run: bool
+    added: int
+    updated: int
+    unchanged: int
+    rejected: int
+    #: Every row, in file order. The caller decides how many to show.
+    rows: list[RowOutcome]
+
+    @property
+    def accepted(self) -> int:
+        return self.added + self.updated + self.unchanged
+
+
+def _changes_for(row: sheets.ParsedRow, existing: Word) -> dict[str, Any]:
+    """Only the fields that actually differ.
+
+    An import that re-saves an unchanged word would bump its `version` --
+    the trigger fires on every UPDATE -- and tell every examiner in the
+    country to re-download a word list that did not change. Re-importing the
+    same file twice has to be free, because somebody will.
+    """
+    wanted: dict[str, Any] = {
+        "word": row.word,
+        "meaning": row.meaning,
+        "level": row.level,
+        "scope": row.scope,
+    }
+    return {field: value for field, value in wanted.items() if getattr(existing, field) != value}
+
+
+async def import_words(
+    session: AsyncSession, data: bytes, *, dry_run: bool = False
+) -> ImportReport:
+    """Apply a spreadsheet to the word list.
+
+    Matching is by spelling, case-insensitively, against words that are not
+    withdrawn -- the same rule `uq_words_word_active` enforces. A row whose
+    word is already there is an edit; anything else is an addition. There is
+    no way to withdraw a word by leaving it out of the file, deliberately:
+    an import that deletes by omission turns a partial spreadsheet into a
+    catastrophe, and somebody will one day import a file containing only the
+    twelve words they just wrote.
+
+    `dry_run` runs every step except the commit, so the preview is produced
+    by the code that does the work rather than by a second implementation of
+    the same rules that can disagree with it.
+    """
+    parsed = sheets.parse(data)
+
+    # One query rather than one per row. A 5,000-row import would otherwise
+    # be 5,000 round trips, which is a request that times out rather than a
+    # slow one.
+    spellings = {row.word.lower() for row in parsed.valid}
+    existing = await repo.get_many_by_spelling(session, spellings)
+
+    outcomes: list[RowOutcome] = []
+    counts = {"added": 0, "updated": 0, "unchanged": 0, "rejected": 0}
+    # Within-file duplicates are the common real failure: two people added
+    # the same word to different parts of the sheet. The first wins and the
+    # second is named, rather than the pair silently becoming one row.
+    seen: dict[str, int] = {}
+
+    for row in parsed.rows:
+        if not row.ok:
+            outcomes.append(
+                RowOutcome(row=row.number, word=row.word, action="rejected", reason=row.error)
+            )
+            counts["rejected"] += 1
+            continue
+
+        key = row.word.lower()
+        if key in seen:
+            outcomes.append(
+                RowOutcome(
+                    row=row.number,
+                    word=row.word,
+                    action="rejected",
+                    reason=f"Already in this file at row {seen[key]}.",
+                )
+            )
+            counts["rejected"] += 1
+            continue
+        seen[key] = row.number
+
+        match = existing.get(key)
+        if match is None:
+            if not dry_run:
+                await repo.create(
+                    session,
+                    word=row.word,
+                    meaning=row.meaning,
+                    level=row.level or 1,
+                    scope=Scope(row.scope),
+                )
+            outcomes.append(RowOutcome(row=row.number, word=row.word, action="added"))
+            counts["added"] += 1
+            continue
+
+        changes = _changes_for(row, match)
+        if not changes:
+            outcomes.append(RowOutcome(row=row.number, word=row.word, action="unchanged"))
+            counts["unchanged"] += 1
+            continue
+
+        if not dry_run:
+            await repo.apply_changes(session, match, changes)
+        outcomes.append(RowOutcome(row=row.number, word=row.word, action="updated"))
+        counts["updated"] += 1
+
+    if dry_run:
+        # Nothing was written, but a flush may have happened inside the
+        # session anyway on a mixed run; rolling back makes "preview" mean
+        # what it says whatever the layers above did.
+        await session.rollback()
+    else:
+        await session.commit()
+        queue_audio([o.word for o in outcomes if o.action in ("added", "updated")])
+
+    return ImportReport(
+        dry_run=dry_run,
+        added=counts["added"],
+        updated=counts["updated"],
+        unchanged=counts["unchanged"],
+        rejected=counts["rejected"],
+        rows=outcomes,
+    )
+
+
+def queue_audio(words: list[str]) -> None:
+    """Queue Cloud TTS generation for words that were added or changed.
+
+    A no-op today, and a named one rather than a `# TODO`. PT-039 writes the
+    `generate_word_audio` task and SH-016 builds the queue it runs on; until
+    both exist there is nothing to enqueue onto. The call site is here, where
+    it belongs, so that landing those two is a change to this function rather
+    than a hunt for every place a word changes.
+
+    Changed, not only added: editing a word's spelling changes how it is
+    pronounced, and the cached MP3 would otherwise keep saying the old one.
+    """
+    if not words:
+        return
+    log.info("word_audio_queue_skipped", words=len(words), reason="PT-039 and SH-016 not built")

@@ -16,6 +16,13 @@ dependencies = [
     "alembic>=1.20.0",
     "structlog>=26.1.0",
     "argon2-cffi>=25.1.0",
+    # PT-048: the word list is maintained in Excel by the people who own
+    # it, not in a web form. Reads and writes .xlsx, so one dependency
+    # covers both the import and the export.
+    "openpyxl>=3.1.5",
+    # FastAPI needs this to parse multipart/form-data; without it an
+    # UploadFile parameter raises at import time, not at request time.
+    "python-multipart>=0.0.33",
 ]
 
 

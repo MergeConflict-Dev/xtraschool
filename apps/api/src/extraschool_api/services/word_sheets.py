@@ -1,0 +1,379 @@
+"""Reading and writing the word list as Excel (PT-048).
+
+The word list is maintained in a spreadsheet by the people who own it, not in
+a web form. That is not a limitation to work around; it is the actual
+workflow, and the import has to survive what a real spreadsheet looks like
+after three people have edited it.
+
+So the reader is deliberately forgiving about everything that does not change
+meaning, and completely unforgiving about everything that does:
+
+* **Headers are matched loosely.** "Word", "word", "WORD ", "Term" and
+  "Spelling" are the same column. Somebody will rename it, and failing the
+  whole import because a header gained a capital letter wastes an afternoon
+  for no safety.
+* **Columns may be in any order**, and extra columns are ignored. An export
+  that has been annotated with "checked by" is still a valid import.
+* **Values are trimmed and collapsed**, because a trailing space in a cell is
+  invisible and would otherwise create a second copy of a word.
+* **Every rejection names its row and its reason.** A report saying "17 rows
+  failed" is not actionable; "row 23: Level 2 words need a meaning" is.
+
+Nothing here writes to the database. The service decides what to do with the
+parsed rows, and `dry_run` is the same code path right up to the commit --
+which is the only way a preview is worth trusting.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from io import BytesIO
+from typing import Any
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from extraschool_api.models.word import MAX_MEANING_LENGTH, MAX_WORD_LENGTH, Scope
+
+#: Every spelling of a header that means the same column. Compared after
+#: lowercasing and stripping everything that is not a letter, so "Word (en-GB)"
+#: and "word_en_gb" both land on "wordengb" -- which is why the aliases below
+#: are written without spaces or punctuation.
+HEADER_ALIASES: dict[str, str] = {
+    "word": "word",
+    "words": "word",
+    "term": "word",
+    "spelling": "word",
+    "meaning": "meaning",
+    "meanings": "meaning",
+    "definition": "meaning",
+    "description": "meaning",
+    "level": "level",
+    "lvl": "level",
+    "difficulty": "level",
+    "scope": "scope",
+    "list": "scope",
+    "contest": "scope",
+    "category": "scope",
+}
+
+REQUIRED_COLUMNS = ("word",)
+
+#: Enough for a national word list several times over. The cap exists so an
+#: accidental upload of the wrong file fails in a sentence rather than by
+#: exhausting the memory of a 512 MiB Cloud Run instance.
+MAX_ROWS = 20_000
+
+_NOT_LETTERS = re.compile(r"[^a-z0-9]+")
+
+
+def _key(header: Any) -> str:
+    return _NOT_LETTERS.sub("", str(header or "").strip().lower())
+
+
+def _clean(value: Any) -> str:
+    """Trimmed, with runs of whitespace collapsed.
+
+    openpyxl hands back a float for a cell Excel decided was numeric, so a
+    level typed as 2 arrives as 2.0 and `str(2.0)` is "2.0". Integral floats
+    are narrowed first, or every numeric column would be rejected.
+    """
+    if value is None:
+        return ""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return " ".join(str(value).split())
+
+
+def _cell(values: tuple[Any, ...], columns: dict[str, int], name: str) -> str:
+    """One named column from a row, or "" when the sheet has no such column.
+
+    Module level rather than a closure in the read loop: a function defined
+    inside a loop that reads the loop variable is bound late, and while this
+    one happens to be called immediately, the next person to move the call
+    would not find that out until an import produced quiet nonsense.
+    """
+    index = columns.get(name)
+    if index is None or index >= len(values):
+        return ""
+    return _clean(values[index])
+
+
+class SheetError(Exception):
+    """The file is unusable as a whole. Rows have reasons; this has one too."""
+
+
+@dataclass
+class ParsedRow:
+    """One spreadsheet row, cleaned, with its original line number.
+
+    `number` is the row as Excel shows it -- 1-based and counting the header
+    -- because that is the number the person fixing it will be looking at.
+    """
+
+    number: int
+    word: str
+    meaning: str | None
+    level: int | None
+    scope: str | None
+    error: str | None = None
+
+    @property
+    def ok(self) -> bool:
+        return self.error is None
+
+
+@dataclass
+class ParsedSheet:
+    rows: list[ParsedRow] = field(default_factory=list)
+    #: Headers that were present and understood, for the report's benefit.
+    columns: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def valid(self) -> list[ParsedRow]:
+        return [row for row in self.rows if row.ok]
+
+
+def _validate(row: ParsedRow) -> None:
+    """Fills in `error` with the first thing wrong, in the order a human
+    would notice it."""
+    if not row.word:
+        row.error = "No word in this row."
+        return
+    if len(row.word) > MAX_WORD_LENGTH:
+        row.error = f"The word is longer than {MAX_WORD_LENGTH} characters."
+        return
+    if row.meaning and len(row.meaning) > MAX_MEANING_LENGTH:
+        row.error = f"The meaning is longer than {MAX_MEANING_LENGTH} characters."
+        return
+    if row.level not in (1, 2):
+        row.error = "Level must be 1 or 2."
+        return
+    if row.scope not in {s.value for s in Scope}:
+        row.error = "Scope must be national, state or both."
+        return
+    if row.level == 2 and not row.meaning:
+        # The same rule the API enforces: Level 2 reveals the meaning after
+        # the word plays, so a Level 2 word without one cannot be run.
+        row.error = "Level 2 words need a meaning — it is shown to the student."
+
+
+def _read_level(raw: str) -> int | None:
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
+def _read_scope(raw: str) -> str | None:
+    """Defaults to 'both' when the column is absent or the cell is empty.
+
+    A word with no scope stated belongs to both contests -- that is the
+    widest, least surprising reading, and the alternative is rejecting a
+    perfectly good two-column sheet of words and meanings.
+    """
+    if not raw:
+        return Scope.BOTH.value
+    lowered = raw.lower()
+    aliases = {
+        "national": Scope.NATIONAL.value,
+        "nationals": Scope.NATIONAL.value,
+        "n": Scope.NATIONAL.value,
+        "state": Scope.STATE.value,
+        "states": Scope.STATE.value,
+        "s": Scope.STATE.value,
+        "both": Scope.BOTH.value,
+        "all": Scope.BOTH.value,
+        "b": Scope.BOTH.value,
+    }
+    return aliases.get(lowered)
+
+
+def parse(data: bytes) -> ParsedSheet:
+    """Reads the first worksheet into cleaned, validated rows.
+
+    `read_only` and `data_only`: the first streams rather than building the
+    whole object graph, and the second gives the *values* of formula cells
+    rather than the formula text -- a word list built with CONCAT would
+    otherwise import a column of "=A2&B2".
+    """
+    try:
+        book = load_workbook(BytesIO(data), read_only=True, data_only=True)
+    except Exception as exc:  # openpyxl raises a zoo of exception types
+        raise SheetError(
+            "That file could not be read as a spreadsheet. Save it as .xlsx and try again."
+        ) from exc
+
+    try:
+        sheet = book.worksheets[0]
+        rows = sheet.iter_rows(values_only=True)
+
+        try:
+            header = next(rows)
+        except StopIteration:
+            raise SheetError("The spreadsheet is empty.") from None
+
+        columns: dict[str, int] = {}
+        for index, cell in enumerate(header):
+            name = HEADER_ALIASES.get(_key(cell))
+            # First wins: a sheet with two "word" columns uses the leftmost
+            # rather than silently preferring whichever came last.
+            if name is not None and name not in columns:
+                columns[name] = index
+
+        missing = [name for name in REQUIRED_COLUMNS if name not in columns]
+        if missing:
+            raise SheetError(
+                "The first row must name the columns. Expected a 'word' column; "
+                f"found: {', '.join(str(c) for c in header if c) or 'nothing'}."
+            )
+
+        parsed = ParsedSheet(columns=columns)
+        for offset, values in enumerate(rows, start=2):
+            if all(value is None or _clean(value) == "" for value in values):
+                continue  # a blank spacer row, not an error
+
+            if len(parsed.rows) >= MAX_ROWS:
+                raise SheetError(
+                    f"That file has more than {MAX_ROWS:,} rows. Split it and import in parts."
+                )
+
+            meaning = _cell(values, columns, "meaning")
+            row = ParsedRow(
+                number=offset,
+                word=_cell(values, columns, "word"),
+                meaning=meaning or None,
+                # Level is required by validation; an absent column means
+                # every row says so, which is the honest outcome.
+                level=(
+                    _read_level(_cell(values, columns, "level")) if "level" in columns else None
+                ),
+                scope=_read_scope(_cell(values, columns, "scope")),
+            )
+            _validate(row)
+            parsed.rows.append(row)
+
+        if not parsed.rows:
+            raise SheetError("The spreadsheet has a header but no rows.")
+
+        return parsed
+    finally:
+        book.close()
+
+
+# ------------------------------------------------------------------ writing
+
+HEADERS = ("word", "meaning", "level", "scope")
+
+_HEADER_FILL = PatternFill("solid", fgColor="1F2937")
+_HEADER_FONT = Font(color="FFFFFF", bold=True)
+_WIDTHS = {"word": 24, "meaning": 64, "level": 8, "scope": 12}
+
+
+def _sheet(title: str) -> tuple[Workbook, Any]:
+    book = Workbook()
+    sheet = book.active
+    sheet.title = title
+    sheet.append([name.capitalize() for name in HEADERS])
+
+    for index, name in enumerate(HEADERS, start=1):
+        cell = sheet.cell(row=1, column=index)
+        cell.fill = _HEADER_FILL
+        cell.font = _HEADER_FONT
+        sheet.column_dimensions[get_column_letter(index)].width = _WIDTHS[name]
+
+    # The header stays visible while somebody scrolls two thousand words.
+    sheet.freeze_panes = "A2"
+    return book, sheet
+
+
+def _save(book: Workbook) -> bytes:
+    buffer = BytesIO()
+    book.save(buffer)
+    book.close()
+    return buffer.getvalue()
+
+
+def template() -> bytes:
+    """An empty sheet with the headers, and two rows showing the shape.
+
+    The examples are real words rather than "example1", because the thing
+    they demonstrate is that Level 2 needs a meaning and Level 1 does not --
+    and a placeholder cannot show that.
+    """
+    book, sheet = _sheet("Words")
+    sheet.append(["bicycle", "A vehicle with two wheels, pedals and a seat.", 1, "both"])
+    sheet.append(
+        [
+            "acquaintance",
+            "A person one knows slightly, but who is not a close friend.",
+            2,
+            "national",
+        ]
+    )
+
+    # The instructions live on their own worksheet, not under the data.
+    #
+    # Written there after the first version put them in a merged cell below
+    # the examples: the reader takes the first worksheet and treats every
+    # non-blank row as a word, so the note itself came back as "row 5:
+    # Level must be 1 or 2". A template its own importer rejects is the one
+    # thing a template must never be.
+    notes = book.create_sheet("How to use")
+    notes.column_dimensions["A"].width = 100
+    for line in (
+        "Spell Bee word list — import template",
+        "",
+        "Fill in the Words sheet. Delete the two example rows before importing.",
+        "",
+        "word      Required. The spelling the student has to produce.",
+        "meaning   Required for Level 2, optional for Level 1.",
+        "level     1 or 2. Level 2 shows the meaning after the word plays.",
+        "scope     national, state or both. Leave blank for both.",
+        "",
+        "Columns may be in any order, and extra columns are ignored.",
+        "Importing the same file twice changes nothing.",
+        "A word left out of the file is not removed from the list.",
+    ):
+        cell = notes.cell(row=notes.max_row + 1, column=1)
+        cell.value = line
+        cell.alignment = Alignment(wrap_text=False, vertical="top")
+    notes["A1"].font = Font(bold=True, size=14)
+
+    return _save(book)
+
+
+def export(rows: list[Any]) -> bytes:
+    """The given words as a spreadsheet, in the order they were handed over.
+
+    Deliberately the same shape the importer reads, so an export can be
+    edited and sent straight back. A separate "export format" with a prettier
+    layout would be a file nobody can re-import, which for a word list that
+    lives in Excel is the whole point lost.
+    """
+    book, sheet = _sheet("Words")
+    for row in rows:
+        sheet.append([row.word, row.meaning or "", row.level, row.scope])
+    return _save(book)
+
+
+def filename(prefix: str) -> str:
+    return f"{prefix}-{datetime.now(UTC).strftime('%Y-%m-%d')}.xlsx"
+
+
+__all__ = [
+    "HEADER_ALIASES",
+    "MAX_ROWS",
+    "ParsedRow",
+    "ParsedSheet",
+    "SheetError",
+    "export",
+    "filename",
+    "parse",
+    "template",
+]

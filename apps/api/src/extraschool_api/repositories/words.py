@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.filters import between, compact, in_any, search
@@ -143,3 +143,35 @@ async def apply_changes(session: AsyncSession, row: Word, changes: dict[str, obj
     # sync against a version that has already been superseded.
     await session.refresh(row)
     return row
+
+
+async def get_many_by_spelling(session: AsyncSession, spellings: set[str]) -> dict[str, Word]:
+    """Existing words for a batch of spellings, keyed by the lowercased word.
+
+    One query rather than one per row. A 5,000-row import matching row by
+    row would be 5,000 round trips -- a request that times out rather than
+    one that is merely slow.
+
+    Chunked because Postgres has a parameter limit per statement and a large
+    import would sail past it. The chunk size is well under the 65,535 cap,
+    which leaves room for the rest of the statement without arithmetic
+    nobody will re-check.
+    """
+    found: dict[str, Word] = {}
+    wanted = [s for s in spellings if s]
+    chunk = 5_000
+
+    for start in range(0, len(wanted), chunk):
+        batch = wanted[start : start + chunk]
+        rows = (
+            await session.execute(
+                select(Word).where(
+                    func.lower(Word.word).in_(batch),
+                    Word.deleted_at.is_(None),
+                )
+            )
+        ).scalars()
+        for row in rows:
+            found[row.word.lower()] = row
+
+    return found

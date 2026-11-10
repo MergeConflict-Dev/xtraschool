@@ -23,13 +23,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, File, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from extraschool_api.api.deps import CurrentUserDep
 from extraschool_api.api.envelope import Envelope, Page, envelope
+from extraschool_api.api.errors import ErrorCode, ProblemError
 from extraschool_api.api.pagination import PageParamsDep
 from extraschool_api.db import SessionDep
 from extraschool_api.models.word import (
@@ -38,6 +39,7 @@ from extraschool_api.models.word import (
     Scope,
     Word,
 )
+from extraschool_api.services import word_sheets as sheets
 from extraschool_api.services import words as service
 
 router = APIRouter(prefix="/words", tags=["spellbee"])
@@ -132,6 +134,146 @@ async def list_words(
     )
     meta = result.meta.model_copy(update={"request_id": _rid(request)})
     return Page[WordOut](data=[WordOut.of(row) for row in result.rows], meta=meta)
+
+
+# --- Excel (PT-048). The word list is maintained in a spreadsheet by the
+# people who own it; these three endpoints are that workflow, not a bulk-edit
+# convenience bolted onto a web form.
+
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+#: Enough for a national word list several times over, small enough that an
+#: accidental upload of the wrong file is refused before it is read into
+#: memory. Checked against the declared size and again while reading, because
+#: content-length is whatever the client said it was.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+class RowOutcomeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    #: The line number Excel shows, header included.
+    row: int
+    word: str
+    action: Literal["added", "updated", "unchanged", "rejected"]
+    reason: str | None = None
+
+
+class ImportReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    dry_run: bool
+    added: int
+    updated: int
+    unchanged: int
+    rejected: int
+    rows: list[RowOutcomeOut]
+
+
+@router.get("/template", summary="Download an import template")
+async def word_template(_user: CurrentUserDep) -> Response:
+    """An empty sheet with the headers and two example rows.
+
+    Served ahead of /{word_id} in this file on purpose: FastAPI matches in
+    declaration order, and a route added after it would be shadowed by the
+    UUID path -- which fails as a 422 about an invalid UUID rather than as
+    anything that points at the real problem.
+    """
+    return Response(
+        content=sheets.template(),
+        media_type=XLSX_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="spell-bee-word-template.xlsx"'},
+    )
+
+
+@router.get("/export", summary="Export the word list")
+async def export_words(
+    session: SessionDep,
+    _user: CurrentUserDep,
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    level: Annotated[int | None, Query(ge=1, le=2)] = None,
+    scope: Annotated[Scope | None, Query()] = None,
+    updated_since: Annotated[datetime | None, Query()] = None,
+) -> Response:
+    """Exactly the filters the list screen is showing, as a spreadsheet.
+
+    Same parameters as `GET /words` and the same shape the importer reads,
+    so an export can be edited and sent straight back. A prettier
+    export-only layout would be a file nobody can re-import, which for a
+    list that lives in Excel loses the point.
+    """
+    rows = await service.list_all_for_export(
+        session, q=q, level=level, scope=scope, updated_since=updated_since
+    )
+    return Response(
+        content=sheets.export(rows),
+        media_type=XLSX_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="{sheets.filename("spell-bee-words")}"'
+        },
+    )
+
+
+@router.post("/import", summary="Import words from a spreadsheet")
+async def import_words(
+    request: Request,
+    session: SessionDep,
+    _user: CurrentUserDep,
+    file: Annotated[UploadFile, File(description="An .xlsx file.")],
+    dry_run: Annotated[
+        bool, Query(description="Validate and report without writing anything.")
+    ] = False,
+) -> Envelope[ImportReportOut]:
+    """Apply a spreadsheet, or preview what applying it would do.
+
+    `dry_run=true` runs every step except the commit, so the preview comes
+    from the code that does the work rather than a second implementation of
+    the same rules that can drift from it.
+
+    Words are matched by spelling. A word missing from the file is **not**
+    withdrawn: an import that deletes by omission turns a partial
+    spreadsheet into a catastrophe, and somebody will one day import a file
+    containing only the twelve words they just wrote.
+    """
+    data = await _read_upload(file)
+    try:
+        report = await service.import_words(session, data, dry_run=dry_run)
+    except sheets.SheetError as exc:
+        # The message is written for the person holding the file.
+        raise ProblemError(422, ErrorCode.UNPROCESSABLE, str(exc)) from exc
+
+    return envelope(ImportReportOut.model_validate(report), _rid(request))
+
+
+async def _read_upload(file: UploadFile) -> bytes:
+    """Reads the body, refusing anything too big before it is in memory.
+
+    The declared size is checked first because it is free, and then the read
+    is capped anyway -- `content-length` is whatever the client said it was,
+    and a chunked upload does not have to declare one at all.
+    """
+    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
+        raise ProblemError(
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            ErrorCode.PAYLOAD_TOO_LARGE,
+            f"That file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+        )
+
+    chunks: list[bytes] = []
+    total = 0
+    while chunk := await file.read(64 * 1024):
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise ProblemError(
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                ErrorCode.PAYLOAD_TOO_LARGE,
+                f"That file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+
+    if total == 0:
+        raise ProblemError(422, ErrorCode.UNPROCESSABLE, "No file was uploaded.")
+    return b"".join(chunks)
 
 
 @router.get("/{word_id}", summary="One word", response_model=Envelope[WordOut])
