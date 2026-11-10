@@ -1089,3 +1089,77 @@
   gap: 12px;
   margin-bottom: 18px;
 }
+
+/* ------------------------------------------------- before you share (EX-017)
+ * DESIGN.md 4.4a. Three advisory checks and one refusal.
+ */
+
+.preflight__list {
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  counter-reset: preflight;
+}
+
+.preflight__list > li {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.preflight__list > li:last-child {
+  border-bottom: 0;
+}
+
+.preflight__list p {
+  margin: 0 0 10px;
+  font-size: 13.5px;
+  color: var(--text2);
+}
+
+.preflight__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+/* Reserved whether or not it is ticked, so nothing shifts sideways as the
+ * examiner works down the list. */
+.preflight__tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--panel);
+}
+
+.preflight__list > li[data-done] .preflight__tick {
+  border-color: var(--success, #16a34a);
+  background: var(--success, #16a34a);
+  color: #fff;
+}
+
+.preflight__platforms {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text2);
+}
+
+/* The one message on this screen that is not advice. Stated plainly, with
+ * the fix the examiner can act on and no jargon about display affinity. */
+.preflight__stop {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--danger, #dc2626);
+  border-left-width: 3px;
+  border-radius: var(--r-card);
+  font-size: 14px;
+  line-height: 1.55;
+}

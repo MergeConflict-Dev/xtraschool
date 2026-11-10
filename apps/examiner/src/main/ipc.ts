@@ -14,7 +14,7 @@ import { pendingUploads, uploadState } from './sync/sessions'
 import { SCHEMA_VERSION } from './db/migrations'
 import type { Logging } from './log'
 import { report } from './log'
-import { appInfo } from './platform'
+import { appInfo, supportsContentProtection } from './platform'
 import { readAudio } from './audio'
 import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
@@ -221,7 +221,25 @@ export function registerIpc({ db, databasePath, auth, exam, logging, sync }: Ipc
 
   ipcMain.handle(IpcChannel.examCounts, () => exam.counts())
   ipcMain.handle(IpcChannel.examSession, () => exam.current())
-  ipcMain.handle(IpcChannel.examStart, (_event, setup: unknown) => exam.start(readSetup(setup)))
+  ipcMain.handle(IpcChannel.examStart, (_event, setup: unknown) => {
+    // EX-017's refusal, enforced here rather than only on the screen that
+    // shows it. The pre-flight card can be skipped by anything that reaches
+    // this channel, and "the UI does not offer it" is not a guarantee when
+    // the consequence is a black rectangle over the stage that the examiner
+    // cannot see and a room of children can.
+    if (process.platform === 'win32' && !supportsContentProtection()) {
+      return {
+        ok: false as const,
+        error: {
+          code: 'unsafe_display' as const,
+          message:
+            "This computer can't hide the examiner card. Windows needs the May 2020 update " +
+            'or later; on this version the card would show as a black box to everyone watching.',
+        },
+      }
+    }
+    return exam.start(readSetup(setup))
+  })
   ipcMain.handle(IpcChannel.examPlay, () => exam.play())
   ipcMain.handle(IpcChannel.examNext, () => exam.next())
   ipcMain.handle(IpcChannel.examSwitchLevel, () => exam.switchLevel())

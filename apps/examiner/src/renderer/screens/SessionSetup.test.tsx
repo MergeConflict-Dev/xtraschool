@@ -36,10 +36,12 @@ beforeEach(() => {
 })
 
 function mount(pool: PoolCounts | null = counts) {
-  const onStarted = vi.fn()
+  // Setup no longer starts the session: EX-017's pre-flight card stands
+  // between the choice and the stage, so this hands the choice on.
+  const onChosen = vi.fn()
   const onBack = vi.fn()
-  render(<SessionSetup counts={pool} onStarted={onStarted} onBack={onBack} />)
-  return { onStarted, onBack }
+  render(<SessionSetup counts={pool} onChosen={onChosen} onBack={onBack} />)
+  return { onChosen, onBack }
 }
 
 describe('SessionSetup', () => {
@@ -56,16 +58,15 @@ describe('SessionSetup', () => {
     expect(screen.getByRole('radio', { name: /Level 1/ })).toBeChecked()
   })
 
-  it('starts the session with what was chosen', async () => {
+  it('hands on what was chosen', async () => {
     const user = userEvent.setup()
-    const { onStarted } = mount()
+    const { onChosen } = mount()
 
     await user.click(screen.getByRole('radio', { name: /State words and shared ones/ }))
     await user.click(screen.getByRole('radio', { name: /Level 2/ }))
-    await user.click(screen.getByRole('button', { name: 'Start the session' }))
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
 
-    expect(examiner.startSession).toHaveBeenCalledWith({ scope: 'state', startLevel: 2 })
-    expect(onStarted).toHaveBeenCalledOnce()
+    expect(onChosen).toHaveBeenCalledWith({ scope: 'state', startLevel: 2 })
   })
 
   it('shows how many words the chosen scope has at each level', async () => {
@@ -100,26 +101,13 @@ describe('SessionSetup', () => {
       mount({ national: { 1: 0, 2: 5 }, state: { 1: 3, 2: 3 }, both: { 1: 3, 2: 8 } })
 
       // Level 1 is selected by default and has 3 words under 'both'.
-      expect(screen.getByRole('button', { name: 'Start the session' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled()
 
       await user.click(screen.getByRole('radio', { name: /National words and shared ones/ }))
 
-      expect(screen.getByRole('button', { name: 'Start the session' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
       expect(screen.getByText(/no Level 1 words in this scope/)).toBeInTheDocument()
     })
-  })
-
-  it('reports a refusal from the engine', async () => {
-    vi.mocked(examiner.startSession).mockResolvedValue({
-      ok: false,
-      error: { code: 'no_words', message: 'No words for that level and scope.' },
-    } as never)
-    const user = userEvent.setup()
-    const { onStarted } = mount()
-
-    await user.click(screen.getByRole('button', { name: 'Start the session' }))
-    expect(await screen.findByText('No words for that level and scope.')).toBeInTheDocument()
-    expect(onStarted).not.toHaveBeenCalled()
   })
 
   it('explains what will happen before it happens', () => {
@@ -140,6 +128,6 @@ describe('SessionSetup', () => {
     // getPoolCounts is one IPC hop; a blank screen for its duration is a
     // flash of nothing on the way to a session.
     mount(null)
-    expect(screen.getByRole('button', { name: 'Start the session' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
   })
 })

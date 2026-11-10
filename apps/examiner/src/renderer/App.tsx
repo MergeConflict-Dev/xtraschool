@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, ConfirmModal, Pill, Toaster, toast, useTheme } from '@extraschool/ui'
 
 import type { AuthState } from '../shared/auth'
-import type { PoolCounts, SessionSummary, SessionView } from '../shared/exam'
+import type { PoolCounts, SessionSetup as Setup, SessionSummary, SessionView } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
 import { Diagnostics } from './components/Diagnostics'
+import { PreFlight } from './screens/PreFlight'
 import { SessionSetup } from './screens/SessionSetup'
 import { WordList } from './screens/WordList'
 import { SessionDone } from './screens/SessionDone'
@@ -37,7 +38,10 @@ export function App() {
   const [summary, setSummary] = useState<SessionSummary | null>(null)
   const [counts, setCounts] = useState<PoolCounts | null>(null)
   // 'words' is the screen an examiner lands on; 'setup' is EX-007's.
-  const [view, setView] = useState<'words' | 'setup' | 'diagnostics'>('words')
+  const [view, setView] = useState<'words' | 'setup' | 'preflight' | 'diagnostics'>('words')
+  // Held between setup and the stage: EX-017's card stands in the
+  // middle, and the choice has to survive it.
+  const [pending, setPending] = useState<Setup | null>(null)
   const { theme, setTheme } = useTheme()
 
   const fail = useCallback((err: unknown) => {
@@ -210,7 +214,32 @@ export function App() {
           )}
 
           {view === 'setup' && (
-            <SessionSetup counts={counts} onStarted={setSession} onBack={() => setView('words')} />
+            <SessionSetup
+              counts={counts}
+              onChosen={(setup) => {
+                setPending(setup)
+                setView('preflight')
+              }}
+              onBack={() => setView('words')}
+            />
+          )}
+
+          {view === 'preflight' && (
+            <PreFlight
+              info={info}
+              onBack={() => setView('setup')}
+              onStart={() => {
+                if (!pending) return
+                void window.examiner.startSession(pending).then((result) => {
+                  if (result.ok) {
+                    setSession(result.value)
+                    setView('words')
+                  } else {
+                    setView('setup')
+                  }
+                })
+              }}
+            />
           )}
 
           {view === 'diagnostics' && (

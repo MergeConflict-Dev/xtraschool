@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { Button, Card } from '@extraschool/ui'
 
-import type { Level, PoolCounts, Scope, SessionView } from '../../shared/exam'
+import type { Level, PoolCounts, Scope, SessionSetup as Setup } from '../../shared/exam'
 
 /**
  * Session setup (EX-007), DESIGN.md 4.4.
@@ -38,27 +38,22 @@ const LEVELS: { value: Level; title: string; detail: string }[] = [
 
 export interface SessionSetupProps {
   counts: PoolCounts | null
-  onStarted: (session: SessionView) => void
+  /** Hands the choice to the pre-flight card (EX-017), which starts it. */
+  onChosen: (setup: Setup) => void
   onBack: () => void
 }
 
-export function SessionSetup({ counts, onStarted, onBack }: SessionSetupProps) {
+export function SessionSetup({ counts, onChosen, onBack }: SessionSetupProps) {
   const [scope, setScope] = useState<Scope>('both')
   const [startLevel, setStartLevel] = useState<Level>(1)
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
 
   const available = counts?.[scope]
   const chosenLevelEmpty = available !== undefined && available[startLevel] === 0
 
-  const start = async () => {
-    setBusy(true)
+  const choose = () => {
     setError(null)
-    const result = await window.examiner.startSession({ scope, startLevel })
-    setBusy(false)
-
-    if (result.ok) onStarted(result.value)
-    else setError(result.error.message)
+    onChosen({ scope, startLevel })
   }
 
   return (
@@ -144,13 +139,8 @@ export function SessionSetup({ counts, onStarted, onBack }: SessionSetupProps) {
           <Button variant="secondary" onClick={onBack}>
             ← Word list
           </Button>
-          <Button
-            variant="primary"
-            loading={busy}
-            disabled={chosenLevelEmpty}
-            onClick={() => void start()}
-          >
-            Start the session
+          <Button variant="primary" disabled={chosenLevelEmpty} onClick={choose}>
+            Continue
           </Button>
         </div>
 

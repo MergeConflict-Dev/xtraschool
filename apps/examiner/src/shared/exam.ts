@@ -82,7 +82,13 @@ export interface SessionSetup {
 }
 
 /** Why a session could not start. The screen says something different for each. */
-export type ExamErrorCode = 'no_words' | 'already_running' | 'no_session'
+/**
+ * `unsafe_display` is EX-017's refusal, and the only one here that is
+ * about the machine rather than the word list. Below Windows 10 build
+ * 19041 the examiner overlay captures as a black rectangle instead of
+ * disappearing, which the examiner cannot see and the students can.
+ */
+export type ExamErrorCode = 'no_words' | 'already_running' | 'no_session' | 'unsafe_display'
 
 export interface ExamError {
   code: ExamErrorCode
