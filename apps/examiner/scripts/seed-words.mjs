@@ -98,9 +98,12 @@ if (clear) {
   process.exit(0)
 }
 
-// The id is the portal's id, not a local one. These are negative so that a
-// real sync, which uses the portal's positive ids, can never collide with a
-// seeded row -- and so a glance at the table says which words are fake.
+// The id is the portal's id, not a local one. The portal issues UUIDs
+// (PT-038), so these are deliberately not UUIDs: a real id can never collide
+// with 'dev-0001', and a glance at the table says which words are fake.
+//
+// They were negative integers until schema v2, when words.id became TEXT to
+// match what the portal actually allocates.
 const insert = db.prepare(
   `INSERT INTO words (id, level, scope, word, meaning, version, updated_at)
    VALUES (?, ?, ?, ?, ?, 1, ?)
@@ -116,7 +119,7 @@ const insert = db.prepare(
 const now = new Date().toISOString()
 const seed = db.transaction(() => {
   WORDS.forEach(([word, meaning, level, scope], index) => {
-    insert.run(-(index + 1), level, scope, word, meaning, now)
+    insert.run(`dev-${String(index + 1).padStart(4, '0')}`, level, scope, word, meaning, now)
   })
 })
 seed()

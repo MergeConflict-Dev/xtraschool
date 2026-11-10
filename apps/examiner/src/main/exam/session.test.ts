@@ -15,7 +15,10 @@ import { ExamSession, NoWordsError, type SessionRecorder } from './session'
 const START = Date.parse('2026-11-08T10:00:00.000Z')
 
 function word(id: number, text: string, level: Level) {
-  return { id, word: text, meaning: `${text} means something`, level }
+  // Word ids are the portal's UUIDs since schema v2, so these only have to
+  // be distinct strings. The number stays in the signature because every
+  // call site reads better as word(1, ...) than word('w1', ...).
+  return { id: `w${id}`, word: text, meaning: `${text} means something`, level }
 }
 
 function makePool(): Pool {

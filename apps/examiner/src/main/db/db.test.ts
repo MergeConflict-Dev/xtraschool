@@ -231,3 +231,149 @@ describe('durability settings', () => {
     reopened.close()
   })
 })
+
+describe('migration 2: word ids become text', () => {
+  /**
+   * v1 declared `words.id INTEGER`, assuming the portal allocated sequential
+   * ids. PT-038 shows it does not -- every portal table uses a UUID primary
+   * key. The tables are STRICT, so a UUID arriving into an INTEGER column is
+   * refused rather than coerced, and SQLite cannot ALTER a column's type.
+   * Hence the twelve-step rebuild, and hence this test: a rebuild that drops
+   * the data, or the foreign key, or an index, still leaves a database that
+   * opens perfectly well.
+   */
+  function buildV1(file: string) {
+    const db = new Database(file)
+    opened.push(db)
+    db.pragma('foreign_keys = ON')
+    const v1 = MIGRATIONS.find((m) => m.version === 1)
+    if (!v1) throw new Error('migration 1 is missing')
+    db.exec(v1.sql)
+    db.pragma('user_version = 1')
+    return db
+  }
+
+  function seedV1(db: Database.Database) {
+    db.prepare(
+      `INSERT INTO words (id, level, scope, word, meaning, version, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(-1, 1, 'both', 'alpha', 'the first one', 7, '2026-11-08T10:00:00.000Z')
+    db.prepare(
+      `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run(-1, 'a/b.mp3', 1234, 'f'.repeat(64), '2026-11-08T10:00:00.000Z')
+    db.prepare(
+      `INSERT INTO sessions (id, scope, started_level, started_at) VALUES ('s1','both',1,'t')`,
+    ).run()
+    db.prepare(
+      `INSERT INTO session_words (session_id, seq, word_id, level, word, plays, asked_at)
+       VALUES ('s1', 1, ?, 1, 'alpha', 2, 't')`,
+    ).run(-1)
+  }
+
+  it('carries every row across, as text', () => {
+    const file = join(dir, 'v1.db')
+    const db = buildV1(file)
+    seedV1(db)
+
+    expect(migrate(db)).toEqual([2])
+
+    const word = db.prepare(`SELECT id, typeof(id) AS t, word, version FROM words`).get() as {
+      id: string
+      t: string
+      word: string
+      version: number
+    }
+    expect(word).toMatchObject({ id: '-1', t: 'text', word: 'alpha', version: 7 })
+
+    const audio = db.prepare(`SELECT word_id, typeof(word_id) AS t FROM audio`).get()
+    expect(audio).toMatchObject({ word_id: '-1', t: 'text' })
+
+    const asked = db.prepare(`SELECT word_id, typeof(word_id) AS t, plays FROM session_words`).get()
+    expect(asked).toMatchObject({ word_id: '-1', t: 'text', plays: 2 })
+  })
+
+  it('accepts a uuid afterwards, which is the entire point', () => {
+    const db = buildV1(join(dir, 'v1.db'))
+    migrate(db)
+
+    const uuid = '0f9c2a71-8e3d-4a5b-9c1e-2d6f7a8b9c0d'
+    db.prepare(
+      `INSERT INTO words (id, level, scope, word, meaning, version, updated_at)
+       VALUES (?, 1, 'both', 'bravo', NULL, 1, 't')`,
+    ).run(uuid)
+
+    expect(db.prepare(`SELECT id FROM words WHERE word = 'bravo'`).get()).toEqual({ id: uuid })
+  })
+
+  it('refused one before the migration, which is why it exists', () => {
+    const db = buildV1(join(dir, 'v1.db'))
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO words (id, level, scope, word, meaning, version, updated_at)
+           VALUES (?, 1, 'both', 'bravo', NULL, 1, 't')`,
+        )
+        .run('0f9c2a71-8e3d-4a5b-9c1e-2d6f7a8b9c0d'),
+    ).toThrow()
+  })
+
+  it('keeps the cascade from words to audio', () => {
+    // Rebuilt tables lose their foreign keys silently: nothing fails, the
+    // rows simply stop being cleaned up, and a withdrawn word leaves its
+    // MP3 on disk forever.
+    const db = buildV1(join(dir, 'v1.db'))
+    seedV1(db)
+    migrate(db)
+
+    db.prepare(`DELETE FROM words WHERE id = '-1'`).run()
+    const left = db.prepare(`SELECT count(*) n FROM audio`).get() as { n: number }
+    expect(left.n).toBe(0)
+  })
+
+  it('rebuilds both indexes', () => {
+    // Dropped with their table. The pool query and every sync read them.
+    const db = buildV1(join(dir, 'v1.db'))
+    migrate(db)
+    const names = (
+      db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index'`).all() as {
+        name: string
+      }[]
+    ).map((row) => row.name)
+    expect(names).toContain('words_pool')
+    expect(names).toContain('words_version')
+  })
+
+  it('leaves no scaffolding behind', () => {
+    const db = buildV1(join(dir, 'v1.db'))
+    migrate(db)
+    const tables = (
+      db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as {
+        name: string
+      }[]
+    ).map((row) => row.name)
+    expect(tables.filter((name) => name.endsWith('_new'))).toEqual([])
+  })
+
+  it('leaves a fresh database at the same version as an upgraded one', () => {
+    // A machine that installs today and one that upgrades must not diverge:
+    // create_all-style drift is how two schemas quietly differ in production.
+    const upgraded = buildV1(join(dir, 'v1.db'))
+    migrate(upgraded)
+    const fresh = open(join(dir, 'fresh.db'))
+
+    expect(upgraded.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION)
+    expect(fresh.pragma('user_version', { simple: true })).toBe(SCHEMA_VERSION)
+
+    const schemaOf = (db: Database.Database) =>
+      (
+        db
+          .prepare(`SELECT sql FROM sqlite_master WHERE name IN ('words','audio','session_words')`)
+          .all() as { sql: string }[]
+      )
+        .map((row) => row.sql.replace(/\s+/g, ' ').trim())
+        .sort()
+
+    expect(schemaOf(upgraded)).toEqual(schemaOf(fresh))
+  })
+})

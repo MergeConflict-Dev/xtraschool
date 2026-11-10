@@ -68,7 +68,7 @@ export class ExamSession {
   readonly #now: () => number
 
   /** Word ids drawn in this session, across both levels. */
-  readonly #used = new Set<number>()
+  readonly #used = new Set<string>()
   readonly #asked: Record<Level, AskedWord[]> = { 1: [], 2: [] }
 
   #level: Level

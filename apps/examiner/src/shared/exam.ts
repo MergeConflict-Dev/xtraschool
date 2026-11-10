@@ -19,7 +19,7 @@ export const LEVELS: readonly Level[] = [1, 2]
 /** One word as it was asked. `seq` is its position in the whole session. */
 export interface AskedWord {
   seq: number
-  wordId: number
+  wordId: string
   word: string
   meaning: string | null
   level: Level

@@ -150,6 +150,18 @@ schema exists. Each runs in a transaction that also advances the version, so a
 failure leaves the previous version rather than a state no code expects. DDL
 is transactional in SQLite, which is what makes that work.
 
+**Word ids are the portal's UUIDs, not integers (schema v2).** v1 declared
+`words.id INTEGER`, on the assumption that the server allocated sequential
+ids. `PT-038` showed it does not: every portal table uses a UUID primary key,
+and words are not the exception -- a sequential id would leak the size of the
+word list and the order words were added. The tables are `STRICT`, so a UUID
+arriving in an INTEGER column is refused rather than coerced, and SQLite
+cannot `ALTER` a column's type; v2 is therefore the twelve-step rebuild of
+`words`, `audio` and `session_words`, carrying existing rows across with
+`CAST`. The order matters -- children are dropped before `words`, and
+`audio_new` references `words_new` so that `ALTER TABLE ... RENAME` rewrites
+the clause rather than cascading rows out of it.
+
 **Never edit a migration that has shipped.** An examiner's machine has already
 run it; changing the text changes only what new installs get, and the two
 silently diverge. Add another one.

@@ -12,7 +12,7 @@ import type { Database } from '../db'
  */
 
 export interface PoolWord {
-  id: number
+  id: string
   word: string
   meaning: string | null
   level: Level
@@ -31,7 +31,7 @@ function scopeClause(scope: Scope): { sql: string; params: string[] } {
 }
 
 interface WordRow {
-  id: number
+  id: string
   word: string
   meaning: string | null
   level: number

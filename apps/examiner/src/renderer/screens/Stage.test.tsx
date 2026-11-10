@@ -57,7 +57,7 @@ function installSpeech() {
 function word(overrides: Partial<AskedWord> = {}): AskedWord {
   return {
     seq: 1,
-    wordId: 10,
+    wordId: 'w10',
     word: 'alpha',
     meaning: 'the first one',
     level: 1,
@@ -179,7 +179,7 @@ describe('Stage', () => {
 
       // A new word arrives as a new seq, which is what remounts the turn and
       // puts the countdown back to three without anything resetting it.
-      const next = word({ seq: 2, wordId: 11, word: 'bravo' })
+      const next = word({ seq: 2, wordId: 'w11', word: 'bravo' })
       rerender(<Stage session={view({ current: next })} onChange={vi.fn()} onEnded={vi.fn()} />)
       expect(screen.getByText(/Word will be played in/)).toHaveTextContent('3')
 

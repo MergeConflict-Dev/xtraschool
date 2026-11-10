@@ -53,6 +53,12 @@ const logging = installLogging({ dir: join(app.getPath('userData'), 'logs') })
 // One examiner, one app. A second copy would fight the first over the local
 // database and the audio device, and the examiner would have no idea why.
 if (!app.requestSingleInstanceLock()) {
+  // Said out loud, because from the outside this is indistinguishable from
+  // the app failing to start: the process exits in well under a second,
+  // having drawn nothing. Found the hard way -- a run that quit 57ms after
+  // starting, with a log that recorded only 'started' and 'quit', while a
+  // forgotten instance from two hours earlier held the lock.
+  logging.write('INFO', 'another copy is already running; this one exits and focuses that window')
   app.quit()
 } else {
   app.on('second-instance', () => {

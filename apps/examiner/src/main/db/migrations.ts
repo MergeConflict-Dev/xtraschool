@@ -120,6 +120,94 @@ CREATE TABLE sync_state (
 ) STRICT;
 `,
   },
+  {
+    version: 2,
+    name: 'word ids are the portal’s UUIDs, not integers',
+    sql: `
+-- The portal issues UUIDs for words (PT-038), not integers.
+--
+-- v1 declared 'words.id INTEGER', on the assumption that the server would
+-- allocate sequential ids. It does not: every table in the portal uses a
+-- UUID primary key (apps/api/.../models/base.py), and words are not the
+-- exception -- a sequential id would leak the size of the word list and the
+-- order words were added, which is the house rule's whole point.
+--
+-- The tables are STRICT, so the declared type is enforced and an id would
+-- arrive as a string into an INTEGER column and be refused. SQLite cannot
+-- ALTER a column's type either, so this is the twelve-step rebuild.
+--
+-- Existing rows are kept, cast to text. On a developer's machine they are
+-- the negative ids from scripts/seed-words.mjs; nothing has shipped, so
+-- there are no real ones anywhere. EX-004's first sync replaces them.
+
+-- Built first, while the old tables still exist to copy from.
+CREATE TABLE words_new (
+  id           TEXT    PRIMARY KEY,
+  level        INTEGER NOT NULL CHECK (level IN (1, 2)),
+  scope        TEXT    NOT NULL,
+  word         TEXT    NOT NULL,
+  meaning      TEXT,
+  audio_url    TEXT,
+  audio_sha256 TEXT,
+  version      INTEGER NOT NULL,
+  deleted_at   TEXT,
+  updated_at   TEXT    NOT NULL
+) STRICT;
+
+INSERT INTO words_new (id, level, scope, word, meaning, audio_url, audio_sha256,
+                       version, deleted_at, updated_at)
+SELECT CAST(id AS TEXT), level, scope, word, meaning, audio_url, audio_sha256,
+       version, deleted_at, updated_at
+  FROM words;
+
+-- References words_new deliberately. ALTER TABLE ... RENAME rewrites the
+-- REFERENCES clause in step three, so this ends up pointing at 'words'.
+-- Pointing it at the old 'words' instead would mean dropping that table
+-- while a child referenced it, and with foreign_keys ON that cascades the
+-- rows straight back out of this one.
+CREATE TABLE audio_new (
+  word_id    TEXT    PRIMARY KEY REFERENCES words_new (id) ON DELETE CASCADE,
+  path       TEXT    NOT NULL,
+  bytes      INTEGER NOT NULL,
+  sha256     TEXT    NOT NULL,
+  fetched_at TEXT    NOT NULL
+) STRICT;
+
+INSERT INTO audio_new (word_id, path, bytes, sha256, fetched_at)
+SELECT CAST(word_id AS TEXT), path, bytes, sha256, fetched_at FROM audio;
+
+-- session_words.word_id has no foreign key, by design: the row denormalises
+-- the word so a session's record cannot change underneath it. It still has
+-- to hold the same kind of id, because PT-042 uploads it.
+CREATE TABLE session_words_new (
+  session_id TEXT    NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+  seq        INTEGER NOT NULL,
+  word_id    TEXT    NOT NULL,
+  level      INTEGER NOT NULL CHECK (level IN (1, 2)),
+  word       TEXT    NOT NULL,
+  plays      INTEGER NOT NULL DEFAULT 0,
+  asked_at   TEXT    NOT NULL,
+  PRIMARY KEY (session_id, seq)
+) STRICT;
+
+INSERT INTO session_words_new (session_id, seq, word_id, level, word, plays, asked_at)
+SELECT session_id, seq, CAST(word_id AS TEXT), level, word, plays, asked_at
+  FROM session_words;
+
+-- Children first, so nothing references 'words' when it goes.
+DROP TABLE audio;
+DROP TABLE session_words;
+DROP TABLE words;
+
+ALTER TABLE words_new RENAME TO words;
+ALTER TABLE audio_new RENAME TO audio;
+ALTER TABLE session_words_new RENAME TO session_words;
+
+-- Dropped with their table, so they are rebuilt by hand.
+CREATE INDEX words_pool ON words (level, scope) WHERE deleted_at IS NULL;
+CREATE INDEX words_version ON words (version);
+`,
+  },
 ]
 
 /**
