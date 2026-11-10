@@ -18,6 +18,7 @@ import pytest
 from argon2 import PasswordHasher
 from fastapi import FastAPI
 from httpx import AsyncClient
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
@@ -773,14 +774,30 @@ class TestAuthSettings:
         assert _settings(environment="staging").cookie_secure is True
         assert _settings(environment="production").cookie_secure is True
 
-    def test_the_smtp_adapter_fails_loudly_rather_than_dropping_mail(self) -> None:
-        """SH-024 builds it. Until then the honest answer is to refuse.
+    def test_the_smtp_adapter_refuses_to_start_without_credentials(self) -> None:
+        """SH-024 built it; the refusal moved rather than went away.
 
         Accepting the message and silently not sending it is the failure
         nobody notices until an examiner cannot sign in to a live session.
+        Now it fails at construction instead, which is earlier: a deploy
+        missing a secret breaks while somebody is watching it.
+
+        Every field is set explicitly because Settings reads .env, and a
+        developer with SMTP_HOST exported would otherwise see a different
+        failure from CI.
         """
-        with pytest.raises(NotImplementedError, match="SH-024"):
-            get_mailer(_settings(smtp_backend="smtp"))
+        with pytest.raises(RuntimeError, match="SMTP_BACKEND=smtp needs"):
+            get_mailer(_settings(smtp_backend="smtp", smtp_host="", smtp_user="", smtp_password=""))
+
+    def test_port_25_is_refused_at_startup(self) -> None:
+        """Cloud Run blocks outbound 25 entirely.
+
+        A mailer configured for it does not fail quickly -- it hangs until
+        the connection times out, on every send, and the symptom is mail
+        that is merely very late.
+        """
+        with pytest.raises(ValidationError, match="port 25"):
+            _settings(smtp_port=25)
 
     def test_the_sink_is_the_local_default(self, settings: Settings) -> None:
         assert isinstance(get_mailer(settings), SinkMailer)

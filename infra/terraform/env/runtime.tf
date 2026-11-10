@@ -101,6 +101,27 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "CLOUD_TASKS_LOCATION"
         value = var.region
       }
+
+      # SH-024. Without these the application falls back to the .eml sink and
+      # writes mail into a container filesystem nobody reads -- accepted,
+      # never sent, and nothing says so. SMTP_PASSWORD arrives separately as
+      # a Secret Manager reference.
+      env {
+        name  = "SMTP_BACKEND"
+        value = var.smtp_host == "" ? "sink" : "smtp"
+      }
+      env {
+        name  = "SMTP_HOST"
+        value = var.smtp_host
+      }
+      env {
+        name  = "SMTP_USER"
+        value = var.smtp_user
+      }
+      env {
+        name  = "SMTP_FROM"
+        value = var.smtp_from
+      }
       env {
         name  = "CLOUD_TASKS_SERVICE_ACCOUNT"
         value = var.enable_runtime ? google_service_account.tasks[0].email : ""

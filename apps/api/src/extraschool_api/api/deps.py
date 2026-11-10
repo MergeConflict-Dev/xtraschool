@@ -29,6 +29,7 @@ from extraschool_api.models.user import User
 from extraschool_api.security.tokens import tokens_equal
 from extraschool_api.services import auth as auth_service
 from extraschool_api.services.mail import Mailer, get_mailer
+from extraschool_api.services.tasks import TaskQueue, build_queue
 from extraschool_api.settings import Settings
 
 CSRF_HEADER = "X-CSRF-Token"
@@ -169,6 +170,16 @@ def mailer(settings: SettingsDep) -> Mailer:
     return get_mailer(settings)
 
 
+def task_queue(settings: SettingsDep, db: SessionDep) -> TaskQueue:
+    """The queue this request should enqueue onto.
+
+    Per request rather than per process, because InlineQueue runs the handler
+    on the caller's session and therefore has to be given the caller's.
+    """
+    return build_queue(settings, db)
+
+
 IdentityDep = Annotated[Identity, Depends(current_identity)]
 CurrentUserDep = Annotated[User, Depends(current_user)]
 MailerDep = Annotated[Mailer, Depends(mailer)]
+TaskQueueDep = Annotated[TaskQueue, Depends(task_queue)]

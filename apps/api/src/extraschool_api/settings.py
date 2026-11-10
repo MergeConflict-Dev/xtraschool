@@ -84,6 +84,21 @@ class Settings(BaseSettings):
     smtp_backend: Literal["sink", "smtp"] = "sink"
     smtp_from: str = "ExtraSchool <no-reply@extraschool.example>"
     mail_sink_dir: str = "mail-sink"
+    smtp_host: str = ""
+    #: 587 (STARTTLS) or 465 (implicit TLS). Never 25: Cloud Run blocks
+    #: outbound port 25 entirely, so a mailer configured for it does not fail
+    #: slowly -- it hangs until the connection times out, on every send.
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_user: str = ""
+    #: From Secret Manager in a deployed environment, and never in the repo.
+    smtp_password: str = ""
+    #: A send that cannot complete in this many seconds is abandoned and
+    #: retried by the queue. Short on purpose: a Cloud Run request holding a
+    #: socket open to a slow mail host is a request billed for waiting.
+    smtp_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    #: One message a minute to any one address, matching the OTP rule in
+    #: DEVELOPMENT.md 3.8. A backstop beneath each feature's own throttle.
+    email_rate_per_address_seconds: int = Field(default=60, ge=0)
 
     @field_validator("session_absolute_seconds")
     @classmethod
@@ -93,6 +108,16 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SESSION_ABSOLUTE_SECONDS must be at least SESSION_IDLE_SECONDS; "
                 "otherwise the absolute cap expires first and the idle window never applies."
+            )
+        return v
+
+    @field_validator("smtp_port")
+    @classmethod
+    def _refuse_port_25(cls, v: int) -> int:
+        if v == 25:
+            raise ValueError(
+                "SMTP_PORT=25 cannot work: Cloud Run blocks outbound port 25. "
+                "Use 587 (STARTTLS) or 465 (implicit TLS)."
             )
         return v
 

@@ -74,7 +74,7 @@ class TestRegistry:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
         assert tasks.handler_for(name) is _handler
         assert name in tasks.registered()
@@ -89,31 +89,35 @@ class TestRegistry:
         name = unique()
 
         @tasks.task(name)
-        async def _first(session, payload) -> None: ...
+        async def _first(session, payload, settings) -> None: ...
 
         with pytest.raises(RuntimeError, match="two handlers"):
 
             @tasks.task(name)
-            async def _second(session, payload) -> None: ...
+            async def _second(session, payload, settings) -> None: ...
 
 
 # ------------------------------------------------------------ InlineQueue
 
 
 class TestInlineQueue:
-    async def test_actually_runs_the_handler(self, db: AsyncSession, registry, unique) -> None:
+    async def test_actually_runs_the_handler(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
         name = unique()
         seen: list[dict] = []
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             seen.append(payload)
 
-        queue = InlineQueue(session=db)
+        queue = InlineQueue(session=db, settings=settings)
         await queue.enqueue(name, {"word": "atlas"})
         assert seen == [{"word": "atlas"}]
 
-    async def test_a_failing_job_fails_the_caller(self, db: AsyncSession, registry, unique) -> None:
+    async def test_a_failing_job_fails_the_caller(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
         """The entire reason InlineQueue runs the handler rather than
         recording the call.
 
@@ -124,37 +128,41 @@ class TestInlineQueue:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             raise ValueError("the job is broken")
 
         with pytest.raises(ValueError, match="the job is broken"):
-            await InlineQueue(session=db).enqueue(name)
+            await InlineQueue(session=db, settings=settings).enqueue(name)
 
-    async def test_records_what_passed_through(self, db: AsyncSession, registry, unique) -> None:
-        name = unique()
-
-        @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
-
-        queue = InlineQueue(session=db)
-        await queue.enqueue(name, {"a": 1}, key="k1")
-        assert queue.enqueued == [(name, {"a": 1}, "k1")]
-
-    async def test_unknown_task_raises_at_enqueue(self, db: AsyncSession, registry) -> None:
-        # Locally the mistake surfaces where it was made, not as a 404 in a
-        # queue log nobody is reading.
-        with pytest.raises(UnknownTask):
-            await InlineQueue(session=db).enqueue("never-registered")
-
-    async def test_generates_a_key_when_none_is_given(
-        self, db: AsyncSession, registry, unique
+    async def test_records_what_passed_through(
+        self, db: AsyncSession, settings: Settings, registry, unique
     ) -> None:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
-        queue = InlineQueue(session=db)
+        queue = InlineQueue(session=db, settings=settings)
+        await queue.enqueue(name, {"a": 1}, key="k1")
+        assert queue.enqueued == [(name, {"a": 1}, "k1")]
+
+    async def test_unknown_task_raises_at_enqueue(
+        self, db: AsyncSession, settings: Settings, registry
+    ) -> None:
+        # Locally the mistake surfaces where it was made, not as a 404 in a
+        # queue log nobody is reading.
+        with pytest.raises(UnknownTask):
+            await InlineQueue(session=db, settings=settings).enqueue("never-registered")
+
+    async def test_generates_a_key_when_none_is_given(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
+        name = unique()
+
+        @tasks.task(name)
+        async def _handler(session, payload, settings) -> None: ...
+
+        queue = InlineQueue(session=db, settings=settings)
         first = await queue.enqueue(name)
         second = await queue.enqueue(name)
         # Distinct, because it is the caller who knows whether two requests
@@ -162,15 +170,15 @@ class TestInlineQueue:
         assert first != second
 
     async def test_refuses_a_key_too_long_to_store(
-        self, db: AsyncSession, registry, unique
+        self, db: AsyncSession, settings: Settings, registry, unique
     ) -> None:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
         with pytest.raises(ValueError, match="longer than"):
-            await InlineQueue(session=db).enqueue(name, key="k" * 201)
+            await InlineQueue(session=db, settings=settings).enqueue(name, key="k" * 201)
 
 
 # -------------------------------------------------------------- CloudTasks
@@ -216,13 +224,15 @@ class TestCloudTasksQueue:
 
 
 class TestRunningAJob:
-    async def test_records_a_success(self, db: AsyncSession, registry, unique) -> None:
+    async def test_records_a_success(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
-        outcome = await tasks.run(db, name, {}, key="k-success")
+        outcome = await tasks.run(db, name, {}, key="k-success", settings=settings)
         assert outcome.ran is True
         assert outcome.status == TaskStatus.SUCCEEDED
 
@@ -232,53 +242,57 @@ class TestRunningAJob:
         assert row.error is None
 
     async def test_a_second_delivery_does_not_run_it_again(
-        self, db: AsyncSession, registry, unique
+        self, db: AsyncSession, settings: Settings, registry, unique
     ) -> None:
         """Cloud Tasks delivers at least once. This is the claim doing its job."""
         name = unique()
         runs: list[int] = []
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             runs.append(1)
 
-        first = await tasks.run(db, name, {}, key="k-once")
-        second = await tasks.run(db, name, {}, key="k-once")
+        first = await tasks.run(db, name, {}, key="k-once", settings=settings)
+        second = await tasks.run(db, name, {}, key="k-once", settings=settings)
 
         assert len(runs) == 1
         assert first.ran is True
         assert second.ran is False
         assert second.status == TaskStatus.SUCCEEDED
 
-    async def test_different_keys_run_separately(self, db: AsyncSession, registry, unique) -> None:
+    async def test_different_keys_run_separately(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
         name = unique()
         runs: list[str] = []
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             runs.append(payload["id"])
 
-        await tasks.run(db, name, {"id": "a"}, key="k-a")
-        await tasks.run(db, name, {"id": "b"}, key="k-b")
+        await tasks.run(db, name, {"id": "a"}, key="k-a", settings=settings)
+        await tasks.run(db, name, {"id": "b"}, key="k-b", settings=settings)
         assert runs == ["a", "b"]
 
     async def test_a_failure_is_recorded_and_re_raised(
-        self, db: AsyncSession, registry, unique
+        self, db: AsyncSession, settings: Settings, registry, unique
     ) -> None:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             raise ValueError("nope")
 
         with pytest.raises(ValueError):
-            await tasks.run(db, name, {}, key="k-fail")
+            await tasks.run(db, name, {}, key="k-fail", settings=settings)
 
         row = (await db.execute(select(TaskRun).where(TaskRun.key == "k-fail"))).scalar_one()
         assert row.status == TaskStatus.FAILED
         assert "nope" in (row.error or "")
 
-    async def test_a_failed_job_may_be_retried(self, db: AsyncSession, registry, unique) -> None:
+    async def test_a_failed_job_may_be_retried(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
         """Which is the whole point of letting Cloud Tasks retry it.
 
         A claim that stayed locked after a failure would mean the first
@@ -288,15 +302,15 @@ class TestRunningAJob:
         attempts: list[int] = []
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             attempts.append(1)
             if len(attempts) == 1:
                 raise ValueError("transient")
 
         with pytest.raises(ValueError):
-            await tasks.run(db, name, {}, key="k-retry")
+            await tasks.run(db, name, {}, key="k-retry", settings=settings)
 
-        outcome = await tasks.run(db, name, {}, key="k-retry", attempt=1)
+        outcome = await tasks.run(db, name, {}, key="k-retry", settings=settings, attempt=1)
         assert outcome.ran is True
         assert len(attempts) == 2
 
@@ -305,12 +319,12 @@ class TestRunningAJob:
         assert row.error is None
 
     async def test_a_delivery_that_arrives_mid_run_is_refused(
-        self, db: AsyncSession, registry, unique
+        self, db: AsyncSession, settings: Settings, registry, unique
     ) -> None:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
         # A row left in 'running' is what a still-executing delivery, or one
         # whose instance died, looks like to the next arrival.
@@ -321,27 +335,31 @@ class TestRunningAJob:
         await db.commit()
 
         with pytest.raises(tasks.AlreadyRunning):
-            await tasks.run(db, name, {}, key="k-busy")
+            await tasks.run(db, name, {}, key="k-busy", settings=settings)
 
-    async def test_an_unknown_task_never_claims_a_key(self, db: AsyncSession, registry) -> None:
+    async def test_an_unknown_task_never_claims_a_key(
+        self, db: AsyncSession, settings: Settings, registry
+    ) -> None:
         # Otherwise a typo would poison the key for the real task.
         with pytest.raises(UnknownTask):
-            await tasks.run(db, "not-registered", {}, key="k-unknown")
+            await tasks.run(db, "not-registered", {}, key="k-unknown", settings=settings)
 
         left = (
             await db.execute(select(TaskRun).where(TaskRun.key == "k-unknown"))
         ).scalar_one_or_none()
         assert left is None
 
-    async def test_the_error_is_truncated(self, db: AsyncSession, registry, unique) -> None:
+    async def test_the_error_is_truncated(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             raise ValueError("x" * 5000)
 
         with pytest.raises(ValueError):
-            await tasks.run(db, name, {}, key="k-long")
+            await tasks.run(db, name, {}, key="k-long", settings=settings)
 
         row = (await db.execute(select(TaskRun).where(TaskRun.key == "k-long"))).scalar_one()
         assert row.error is not None
@@ -357,7 +375,7 @@ class TestHandlerEndpoint:
         seen: list[dict] = []
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             seen.append(payload)
 
         response = await client.post(
@@ -385,7 +403,7 @@ class TestHandlerEndpoint:
         runs: list[int] = []
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             runs.append(1)
 
         headers = {"X-Task-Key": "k-dup"}
@@ -404,7 +422,7 @@ class TestHandlerEndpoint:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             raise ValueError("boom")
 
         response = await tolerant_client.post(f"{TASKS}/{name}", json={})
@@ -423,7 +441,7 @@ class TestHandlerEndpoint:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
         headers = {"X-CloudTasks-TaskName": "projects/p/locations/l/queues/q/tasks/123"}
         first = await client.post(f"{TASKS}/{name}", json={}, headers=headers)
@@ -439,7 +457,7 @@ class TestHandlerEndpoint:
         seen: list[dict] = []
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             seen.append(payload)
 
         response = await client.post(f"{TASKS}/{name}")
@@ -453,7 +471,7 @@ class TestHandlerEndpoint:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
         response = await client.post(
             f"{TASKS}/{name}", content=body, headers={"Content-Type": "application/json"}
@@ -499,7 +517,7 @@ class TestVerification:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             raise AssertionError("must not run")
 
         response = await deployed.post(f"{TASKS}/{name}", json={})
@@ -511,7 +529,7 @@ class TestVerification:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             raise AssertionError("must not run")
 
         response = await deployed.post(
@@ -525,7 +543,7 @@ class TestVerification:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
         response = await deployed.post(f"{TASKS}/{name}", json={})
         assert "service account" not in response.text
@@ -538,7 +556,7 @@ class TestVerification:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None:
+        async def _handler(session, payload, settings) -> None:
             raise AssertionError("must not run")
 
         staging = settings.model_copy(
@@ -557,6 +575,6 @@ class TestVerification:
         name = unique()
 
         @tasks.task(name)
-        async def _handler(session, payload) -> None: ...
+        async def _handler(session, payload, settings) -> None: ...
 
         assert (await client.post(f"{TASKS}/{name}", json={})).status_code == 200

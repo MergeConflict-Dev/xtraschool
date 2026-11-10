@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from extraschool_api.api.deps import (
     IdentityDep,
-    MailerDep,
+    TaskQueueDep,
     clear_session_cookies,
     client_ip,
     set_session_cookies,
@@ -182,7 +182,7 @@ async def request_reset(
     request: Request,
     db: SessionDep,
     settings: SettingsDep,
-    mailer: MailerDep,
+    queue: TaskQueueDep,
 ) -> Envelope[Acknowledged]:
     """202 whatever happens.
 
@@ -191,7 +191,7 @@ async def request_reset(
     this into a way to ask whether a given person has an account here. They
     are children's teachers and organisers; that is not a question to answer.
     """
-    await auth_service.request_password_reset(db, settings, mailer, email=payload.email)
+    await auth_service.request_password_reset(db, settings, queue, email=payload.email)
     return envelope(Acknowledged(), _rid(request))
 
 

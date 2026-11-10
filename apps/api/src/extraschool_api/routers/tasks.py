@@ -157,7 +157,9 @@ async def run_task(
     structlog.contextvars.bind_contextvars(task=name, task_key=key, attempt=attempt)
 
     try:
-        outcome = await task_service.run(session, name, payload, key=key, attempt=attempt)
+        outcome = await task_service.run(
+            session, name, payload, key=key, settings=settings, attempt=attempt
+        )
     except task_service.UnknownTask as exc:
         # 404 and not 500: Cloud Tasks gives up on a 404, and a name nothing
         # registers will not start existing on the fourth attempt.

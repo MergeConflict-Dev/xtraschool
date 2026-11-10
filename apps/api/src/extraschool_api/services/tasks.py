@@ -19,7 +19,7 @@ Two adapters behind one port:
 Handlers register by name:
 
     @task("generate_word_audio")
-    async def generate_word_audio(session: AsyncSession, payload: dict) -> None:
+    async def generate_word_audio(session, payload, settings) -> None:
         ...
 
 The name is in the URL and in the queue, so it is API surface: renaming one
@@ -45,7 +45,13 @@ from extraschool_api.settings import Settings
 
 log = structlog.get_logger()
 
-Handler = Callable[[AsyncSession, dict[str, Any]], Awaitable[None]]
+#: Every handler takes the same three things. Settings is in the
+#: signature rather than fetched inside, because `get_settings()` is an
+#: lru_cached read of the environment while the app was built from an
+#: explicit object -- a split that has already caused one bug here (see
+#: get_app_settings in db.py), and a job is exactly where it would go
+#: unnoticed.
+Handler = Callable[[AsyncSession, dict[str, Any], Settings], Awaitable[None]]
 
 #: name -> handler. Module level because registration happens at import time,
 #: which is the only moment every handler module is guaranteed to have been
@@ -129,6 +135,7 @@ class InlineQueue:
     """
 
     session: AsyncSession
+    settings: Settings
     #: Every (name, payload, key) that passed through, for assertions.
     enqueued: list[tuple[str, dict[str, Any], str]] = field(default_factory=list)
 
@@ -146,7 +153,7 @@ class InlineQueue:
 
         handler = handler_for(name)
         log.info("task_inline", task=name, key=chosen)
-        await handler(self.session, body)
+        await handler(self.session, body, self.settings)
         return chosen
 
 
@@ -250,7 +257,7 @@ CLOUD_TASKS_RETRY_HEADER = "X-CloudTasks-TaskRetryCount"
 def build_queue(settings: Settings, session: AsyncSession) -> TaskQueue:
     if settings.task_queue_backend == "cloudtasks":
         return CloudTasksQueue(settings)
-    return InlineQueue(session=session)
+    return InlineQueue(session=session, settings=settings)
 
 
 # ------------------------------------------------------------- running a job
@@ -279,6 +286,7 @@ async def run(
     payload: dict[str, Any],
     *,
     key: str,
+    settings: Settings,
     attempt: int = 0,
 ) -> Outcome:
     """Claims the key, runs the handler, records what happened.
@@ -298,7 +306,7 @@ async def run(
         return claimed
 
     try:
-        await handler(session, payload)
+        await handler(session, payload, settings)
     except Exception as exc:
         await session.rollback()
         await _finish(session, key, TaskStatus.FAILED, error=str(exc))

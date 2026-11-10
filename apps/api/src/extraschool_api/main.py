@@ -19,6 +19,11 @@ from extraschool_api.api.errors import register_error_handlers
 from extraschool_api.api.middleware import RequestContextMiddleware, configure_logging
 from extraschool_api.db import dispose_engine, init_engine
 from extraschool_api.routers import auth, health, tasks, words
+
+# Imported for the side effect of registering its @task handler. A handler
+# that nothing imports is a 404 from the queue, which Cloud Tasks reads as
+# permanent -- the mail would simply never be sent and nothing would say so.
+from extraschool_api.services import mail_queue as _mail_queue  # noqa: F401
 from extraschool_api.settings import Settings, get_settings
 
 # Tags carry into the generated TypeScript client as namespaces, so these are

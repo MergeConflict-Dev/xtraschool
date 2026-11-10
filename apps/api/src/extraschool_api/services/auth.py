@@ -37,7 +37,8 @@ from extraschool_api.repositories import auth as auth_repo
 from extraschool_api.repositories import users as users_repo
 from extraschool_api.security.passwords import hash_password, needs_rehash, verify_password
 from extraschool_api.security.tokens import hash_token, new_token
-from extraschool_api.services.mail import Email, Mailer
+from extraschool_api.services import mail_queue
+from extraschool_api.services.tasks import TaskQueue
 from extraschool_api.settings import Settings
 
 log = structlog.get_logger()
@@ -266,22 +267,22 @@ async def change_password(
     return LoginResult(user=user, session=session, token=token, csrf_token=csrf)
 
 
-def _reset_email(settings: Settings, user: User, token: str) -> Email:
-    minutes = settings.password_reset_ttl_seconds // 60
-    link = f"{settings.portal_base_url.rstrip('/')}/reset?token={token}"
-    text = (
-        f"Hello {user.name},\n\n"
-        f"Use this link to set a new ExtraSchool password. It works once and "
-        f"expires in {minutes} minutes.\n\n"
-        f"{link}\n\n"
-        "If you did not ask for this you can ignore it -- your password has not "
-        "changed. Nobody from ExtraSchool will ever ask you for it.\n"
-    )
-    return Email(to=user.email, subject="Set a new ExtraSchool password", text=text)
+def _reset_context(settings: Settings, user: User, token: str) -> dict[str, object]:
+    """What the `password_reset` template needs.
+
+    The wording moved to services/mail_templates.py in SH-024, so that the
+    HTML and text versions of a message cannot drift apart -- which is what
+    happens the moment they live in two files.
+    """
+    return {
+        "link": f"{settings.portal_base_url.rstrip('/')}/reset?token={token}",
+        "name": user.name,
+        "minutes": settings.password_reset_ttl_seconds // 60,
+    }
 
 
 async def request_password_reset(
-    db: AsyncSession, settings: Settings, mailer: Mailer, *, email: str
+    db: AsyncSession, settings: Settings, queue: TaskQueue, *, email: str
 ) -> None:
     """Always succeeds, whether or not the address has an account."""
     email = users_repo.normalise_email(email)
@@ -310,8 +311,17 @@ async def request_password_reset(
     # Commit before sending. The other order risks a live link sitting in
     # someone's inbox that the database never recorded.
     await db.commit()
-    await mailer.send(_reset_email(settings, user, token))
-    log.info("password_reset_sent", user_id=str(user.id))
+    # Queued, not sent. SMTP to a consumer mail host is slow and sometimes
+    # rate-limited, and nobody should be watching a spinner while the API
+    # waits on it. Retries and backoff are the queue's, not this function's.
+    await mail_queue.queue_email(
+        db,
+        queue,
+        to=user.email,
+        template="password_reset",
+        context=_reset_context(settings, user, token),
+    )
+    log.info("password_reset_queued", user_id=str(user.id))
 
 
 async def confirm_password_reset(

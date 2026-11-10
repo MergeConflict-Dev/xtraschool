@@ -120,3 +120,32 @@ variable "hosting_site_id" {
     back saying the name is taken.
   EOT
 }
+
+# ------------------------------------------------------------- email (SH-024)
+#
+# The password is a Secret Manager container (see local.secret_names); these
+# three are configuration rather than secrets and are set per environment.
+#
+# They have to be set for mail to be sent at all: with SMTP_HOST empty the
+# application refuses to build the SMTP adapter, and with SMTP_BACKEND left at
+# its default it writes .eml files into a container filesystem nobody reads --
+# which is the failure this product can least afford, because the symptom is
+# an examiner who cannot sign in and no error anywhere.
+
+variable "smtp_host" {
+  type        = string
+  description = "SMTP host. Port is 587 (STARTTLS); Cloud Run blocks outbound 25."
+  default     = ""
+}
+
+variable "smtp_user" {
+  type        = string
+  description = "SMTP username. The app password itself is in Secret Manager."
+  default     = ""
+}
+
+variable "smtp_from" {
+  type        = string
+  description = "The From header on every message."
+  default     = "ExtraSchool <no-reply@extraschool.example>"
+}
