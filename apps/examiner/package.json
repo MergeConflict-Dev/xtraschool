@@ -19,6 +19,7 @@
   "dependencies": {
     "@extraschool/api-client": "workspace:*",
     "@extraschool/ui": "workspace:*",
+    "@sentry/electron": "8.3.0",
     "better-sqlite3": "13.0.3",
     "electron-updater": "6.8.11"
   },

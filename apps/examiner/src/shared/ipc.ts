@@ -48,11 +48,42 @@ export interface StorageStatus {
   hasStoredToken: boolean
 }
 
+/** Where the logs are, and whether anything is being transmitted (EX-014).
+ *  Shown in the diagnostics card so an examiner on the phone can read the
+ *  folder back, and so "is this being sent anywhere?" has a visible answer
+ *  rather than a documented one. */
+export interface LogInfo {
+  /** The folder, for "Open logs folder". */
+  dir: string
+  /** The current file within it. */
+  path: string
+  /** True only when a Sentry DSN was configured for this build. */
+  reporting: boolean
+}
+
+/**
+ * The result of saving a log bundle.
+ *
+ * Cancelled is its own case and not an error. The examiner closed the dialog
+ * on purpose, and a toast reading "could not save logs" would be the app
+ * telling them something went wrong with a thing they just chose to do.
+ */
+export type LogExport =
+  | { saved: true; path: string }
+  | { saved: false; reason: 'cancelled' }
+  | { saved: false; reason: 'failed'; detail: string }
+
 /** Channel names. Values are namespaced so a typo shows up in the logs as a
  *  channel nobody handles rather than a silent no-op. */
 export const IpcChannel = {
   appInfo: 'app:info',
   storageStatus: 'storage:status',
+
+  // --- diagnostics (EX-014)
+  logsInfo: 'logs:info',
+  logsExport: 'logs:export',
+  logsOpenFolder: 'logs:open-folder',
+  logsRendererError: 'logs:renderer-error',
   authState: 'auth:state',
   authRequestCode: 'auth:request-code',
   authVerifyCode: 'auth:verify-code',
@@ -77,6 +108,21 @@ export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel]
 export interface ExaminerApi {
   getAppInfo: () => Promise<AppInfo>
   getStorageStatus: () => Promise<StorageStatus>
+
+  // --- diagnostics (EX-014). There is no upload endpoint to send logs to --
+  // nothing in the portal plan owns one -- so "send" means the examiner gets
+  // a file they can attach to an email, which is what they were going to be
+  // asked for anyway.
+  getLogInfo: () => Promise<LogInfo>
+  exportLogs: () => Promise<LogExport>
+  openLogsFolder: () => Promise<void>
+  /**
+   * A renderer error, reported through a named function like every other
+   * capability here. Sentry's own renderer SDK would do this by injecting a
+   * second preload into our sandboxed renderer; one more named channel is a
+   * smaller thing to own than a second bridge nobody wrote.
+   */
+  reportRendererError: (message: string, stack: string | null) => Promise<void>
 
   // --- auth (EX-003). No token crosses this boundary; see shared/auth.ts.
   getAuthState: () => Promise<AuthState>

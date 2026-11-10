@@ -5,6 +5,7 @@ import { Button, Card, ConfirmModal, Pill, Toaster, toast, useTheme } from '@ext
 import type { AuthState } from '../shared/auth'
 import type { SessionSummary, SessionView } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
+import { Diagnostics } from './components/Diagnostics'
 import { StartSession } from './components/StartSession'
 import { SessionDone } from './screens/SessionDone'
 import { SignIn } from './screens/SignIn'
@@ -254,6 +255,8 @@ export function App() {
               </div>
             </Card>
           )}
+
+          <Diagnostics />
         </main>
       )}
 

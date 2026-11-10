@@ -8,6 +8,7 @@ import { createAuthService } from './auth'
 import { closeDatabase, openDatabase, SchemaTooNewError, type Database } from './db'
 import { ExamService } from './exam'
 import { registerIpc } from './ipc'
+import { installLogging } from './log'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
 import { hardenSession, installNavigationGuards } from './security'
 import { primeSecretStorage } from './secrets'
@@ -41,6 +42,13 @@ app.setAppUserModelId('in.mergeconflict.extraschool.examiner')
 // Must be called before anything reads userData, hence here and not in
 // whenReady.
 app.setName(app.isPackaged ? 'ExtraSchool Spell Bee Examiner' : 'ExtraSchool Examiner (dev)')
+
+// Immediately after setName, which decides where this writes, and before
+// anything that could warn: a logger installed on line 90 cannot record what
+// went wrong on line 80, and startup is where the interesting failures are.
+// Deliberately outside the single-instance branch, so a build that cannot
+// get the lock still leaves a line saying why it exited.
+const logging = installLogging({ dir: join(app.getPath('userData'), 'logs') })
 
 // One examiner, one app. A second copy would fight the first over the local
 // database and the audio device, and the examiner would have no idea why.
@@ -92,7 +100,7 @@ if (!app.requestSingleInstanceLock()) {
       const auth = createAuthService(broadcastAuthState)
       const exam = new ExamService(db)
 
-      registerIpc({ db, databasePath, auth, exam })
+      registerIpc({ db, databasePath, auth, exam, logging })
       createStageWindow()
       startUpdater()
 

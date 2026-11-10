@@ -288,6 +288,90 @@ Two pieces of scaffolding go away when their real screens arrive: the "Run a
 session" card (`EX-007` owns setup) and the summary (`EX-012` owns it,
 including Copy results, Next student, and the upload).
 
+## Logs and crashes (EX-014)
+
+```
+%APPDATA%\ExtraSchool Examiner (dev)\logs\
+  examiner.log      the current run
+  examiner.1.log    .. examiner.5.log, oldest dropped
+```
+
+**There is no logger API, on purpose.** `console.warn` and `console.error`
+are teed in `main/log`: they still print to the terminal exactly as before,
+and they also land in a file. Introducing `log.warn()` would have meant
+editing two dozen correct call sites and then remembering to use it forever
+— and the call somebody forgets is the one in the error path nobody
+exercises, which is precisely the line that would have explained the crash.
+Anything written from today onwards is captured without its author knowing
+this file exists, which is the only way that stays true.
+
+What the terminal is in development, this file is in production. An
+examiner's laptop has no terminal attached, and until now a warning from a
+school hall at 9am went nowhere at all.
+
+**Rotation is by size, not by day.** A daily log keeps seven files from a
+week nobody used the app and loses the start of the one session that went
+wrong. Six files of 1 MiB is small enough to attach to an email.
+
+**Writes are synchronous.** The whole point of this file is to still be
+there after the process stopped existing, and an append that was queued when
+the renderer took main down with it is an append that never happened. The
+volume makes that affordable: warnings and errors only, so a good session
+writes nothing.
+
+**An uncaught exception does not end the app.** Installing the handler
+suppresses Electron's default, which is to die. That is deliberate: the
+examiner is in front of a room of children, the session is written through to
+SQLite as it happens, and a main process that limps is worth more than one
+that vanishes mid-word. It is recorded and reported either way, and they can
+restart between students rather than in front of them.
+
+**Everything is scrubbed once, in `log/redact.ts`** — on the way to the file,
+into an export, and into a crash report. One function rather than three,
+because three would eventually disagree and the one that forgot would be the
+one that left the building. Addresses keep their first letter and domain
+(`a***@dps.edu.in` — which school, not which teacher), Windows profile names
+become `<user>`, and anything naming itself a token is removed. Session and
+word ids are deliberately **kept**: a support conversation opens with "which
+session?", and a log that scrubbed the only handle on the answer is a log
+nobody can act on.
+
+This was written before it was needed. Today nothing in this app logs a
+person's name — `sessions` has no student column. `EX-007` adds one, and on
+that day the log starts carrying children's names on examiners' laptops.
+Redaction added afterwards protects the logs written after it; the ones
+already on disk, and already emailed to support, are the ones that mattered.
+
+**"Save logs…" writes a file; it does not upload one.** No endpoint exists to
+upload to and nothing in the portal plan owns one. A silent upload would be
+worse than none: the examiner presses a button, sees a tick, and has no idea
+what left the building. The bundle opens with the version, the Windows build,
+the schema version and how many sessions are waiting to upload — the
+questions support would otherwise ask by email, of somebody standing in a
+corridor between students.
+
+**Crash reporting is off unless `EXAMINER_SENTRY_DSN` is set.** Opt-in, with
+no DSN in the source. The users are examiners in Indian schools, the subjects
+are children, and every other byte of this product is in `asia-south1` on
+purpose; opening a pipe that ships stack traces to a third-party processor
+abroad is a decision for whoever owns that data, not a default a developer
+slipped in. `EX-013` decides whether the shipped installer carries one.
+
+Worth knowing if you ever upgrade the SDK: **Sentry 11 replaced
+`sendDefaultPii: false` with `dataCollection`, and inverted the defaults.**
+`userInfo`, `stackFrameVariables`, `databaseQueryData`, headers, cookies and
+query params are all **true** unless you say otherwise — meaning the SDK
+would, by default, transmit the local variables held in every stack frame at
+the moment of a crash. In this app that is where the word, and after
+`EX-007` a child's name, is sitting. `log/sentry.ts` turns every category off
+by name rather than trimming it to the dangerous ones, so that an upgrade
+adding a new category cannot quietly enable it.
+
+**The renderer reports through one named IPC function.** Sentry's renderer
+SDK would inject its own preload into our sandboxed renderer to collect
+errors there; one more named channel is a smaller thing to own than a second
+bridge nobody wrote. `getSessions: () => []` is what stops it attaching.
+
 ## What is not built yet
 
 No sync (`EX-004`), no cached audio (`EX-011`), no word list (`EX-006`), no
@@ -298,16 +382,21 @@ session setup screen (`EX-007`), no examiner card (`EX-010`), no upload
 Verified by running, not only by building: main, preload and renderer bundle;
 the app starts; `better-sqlite3` loads in the real main process; the database
 migrates to v1 on a cold start with WAL and `STRICT` tables on disk;
-`device.json` is written on first launch; no CSP violations and no deprecation
-warnings in the log. 112 tests cover the migration runner, every constraint the
-schema relies on, the refresh and sign-out rules, the six boxes, the exam
-engine against both a faked recorder and a real SQLite file, the stage's
-countdown and keys, and the auth client against the stub portal over real
-HTTP.
+`device.json` is written on first launch; `logs/examiner.log` is written with
+a header, the Sentry status line and a closing `quit`; no CSP violations and
+no deprecation warnings. 140 tests cover the migration runner, every
+constraint the schema relies on, the refresh and sign-out rules, the six
+boxes, the exam engine against both a faked recorder and a real SQLite file,
+the stage's countdown and keys, log rotation, and the auth client against the
+stub portal over real HTTP.
 
-**No screen here has been clicked through by a person.** The boxes, the
-countdown and the keys are tested, the engine is tested, and the window
-renders without errors -- but rendering without errors is not the same as
-looking right, and nobody has yet heard a word come out of the stage. `safeStorage` is not
-unit-tested either: it needs a real Electron process, so it is exercised by
-running the app rather than by vitest.
+Sign-in, the session and the stage **have** now been clicked through by a
+person, including the sign-out-everywhere warning with the portal down and a
+reload mid-session. `safeStorage` is still not unit-tested — it needs a real
+Electron process, so it is exercised by running the app rather than by
+vitest.
+
+Not yet exercised by a person: the **Save logs…** dialog, **Open logs
+folder**, and the crash paths (`uncaughtException`, `render-process-gone`).
+The file writer and the scrubber are tested; the handlers that call them are
+four lines each and have only been read.

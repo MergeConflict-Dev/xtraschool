@@ -8,7 +8,14 @@ import type {
   SessionSummary,
   SessionView,
 } from '../shared/exam'
-import { IpcChannel, type AppInfo, type ExaminerApi, type StorageStatus } from '../shared/ipc'
+import {
+  IpcChannel,
+  type AppInfo,
+  type ExaminerApi,
+  type LogExport,
+  type LogInfo,
+  type StorageStatus,
+} from '../shared/ipc'
 
 /**
  * The only bridge between the renderer and the operating system.
@@ -28,6 +35,12 @@ import { IpcChannel, type AppInfo, type ExaminerApi, type StorageStatus } from '
 const api: ExaminerApi = {
   getAppInfo: () => ipcRenderer.invoke(IpcChannel.appInfo) as Promise<AppInfo>,
   getStorageStatus: () => ipcRenderer.invoke(IpcChannel.storageStatus) as Promise<StorageStatus>,
+
+  getLogInfo: () => ipcRenderer.invoke(IpcChannel.logsInfo) as Promise<LogInfo>,
+  exportLogs: () => ipcRenderer.invoke(IpcChannel.logsExport) as Promise<LogExport>,
+  openLogsFolder: () => ipcRenderer.invoke(IpcChannel.logsOpenFolder) as Promise<void>,
+  reportRendererError: (message, stack) =>
+    ipcRenderer.invoke(IpcChannel.logsRendererError, message, stack) as Promise<void>,
 
   getAuthState: () => ipcRenderer.invoke(IpcChannel.authState) as Promise<AuthState>,
   requestCode: (email) =>

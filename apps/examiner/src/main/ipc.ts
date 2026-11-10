@@ -1,11 +1,16 @@
-import { ipcMain } from 'electron'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { app, dialog, ipcMain, shell } from 'electron'
 
 import type { Level, Scope, SessionSetup } from '../shared/exam'
-import { IpcChannel, type StorageStatus } from '../shared/ipc'
+import { IpcChannel, type LogExport, type LogInfo, type StorageStatus } from '../shared/ipc'
 import type { AuthService } from './auth'
 import { type Database } from './db'
 import type { ExamService } from './exam'
 import { SCHEMA_VERSION } from './db/migrations'
+import type { Logging } from './log'
+import { report } from './log'
 import { appInfo } from './platform'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
 
@@ -22,6 +27,7 @@ export interface IpcContext {
   readonly databasePath: string
   readonly auth: AuthService
   readonly exam: ExamService
+  readonly logging: Logging
 }
 
 const SCOPES: readonly Scope[] = ['national', 'state', 'both']
@@ -43,8 +49,82 @@ function count(db: Database, sql: string): number {
   return row?.n ?? 0
 }
 
-export function registerIpc({ db, databasePath, auth, exam }: IpcContext): void {
+/** `extraschool-logs-2026-11-10-1432.txt` — sortable, and obvious in a
+ *  Downloads folder a week later. */
+function bundleName(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return (
+    `extraschool-logs-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` +
+    `-${pad(now.getHours())}${pad(now.getMinutes())}.txt`
+  )
+}
+
+export function registerIpc({ db, databasePath, auth, exam, logging }: IpcContext): void {
   ipcMain.handle(IpcChannel.appInfo, () => appInfo())
+
+  // --- diagnostics (EX-014)
+
+  ipcMain.handle(IpcChannel.logsInfo, (): LogInfo => ({
+    dir: logging.dir,
+    path: logging.path,
+    reporting: logging.reporting,
+  }))
+
+  ipcMain.handle(IpcChannel.logsExport, async (): Promise<LogExport> => {
+    // The storage facts go in the header because they answer the questions
+    // support would otherwise ask by email, of somebody standing in a school
+    // corridor between students.
+    const info = appInfo()
+    const bundle = logging.bundle({
+      'windows build': info.build,
+      'content protect': info.supportsContentProtection,
+      'schema version': SCHEMA_VERSION,
+      words: count(db, 'SELECT count(*) n FROM words WHERE deleted_at IS NULL'),
+      sessions: count(db, 'SELECT count(*) n FROM sessions'),
+      'pending uploads': count(
+        db,
+        'SELECT count(*) n FROM sessions WHERE ended_at IS NOT NULL AND uploaded_at IS NULL',
+      ),
+      'secure storage': isSecretStorageAvailable(),
+      'signed in': hasStoredToken(),
+    })
+
+    const { canceled, filePath } = await dialog.showSaveDialog({
+      title: 'Save diagnostic logs',
+      defaultPath: join(app.getPath('downloads'), bundleName()),
+      filters: [{ name: 'Text', extensions: ['txt'] }],
+    })
+
+    if (canceled || !filePath) return { saved: false, reason: 'cancelled' }
+
+    try {
+      writeFileSync(filePath, bundle, 'utf8')
+      return { saved: true, path: filePath }
+    } catch (err) {
+      console.warn(`[logs] could not write the bundle: ${String(err)}`)
+      return { saved: false, reason: 'failed', detail: String(err) }
+    }
+  })
+
+  ipcMain.handle(IpcChannel.logsOpenFolder, async (): Promise<void> => {
+    // openPath, not openExternal: a folder path is not a URL, and
+    // openExternal on one is how a shell command ends up being executed.
+    const failure = await shell.openPath(logging.dir)
+    if (failure) console.warn(`[logs] could not open ${logging.dir}: ${failure}`)
+  })
+
+  ipcMain.handle(IpcChannel.logsRendererError, (_event, message: unknown, stack: unknown): void => {
+    const text = typeof message === 'string' ? message : 'renderer error'
+    const trace = typeof stack === 'string' ? stack : ''
+    logging.write('ERROR', `[renderer] ${text}${trace ? `\n${trace}` : ''}`)
+
+    // Rebuilt as an Error so Sentry groups it by its stack rather than
+    // treating every message as a new issue.
+    const err = new Error(text)
+    if (trace) err.stack = trace
+    report('renderer', err)
+  })
 
   ipcMain.handle(IpcChannel.storageStatus, (): StorageStatus => {
     return {
