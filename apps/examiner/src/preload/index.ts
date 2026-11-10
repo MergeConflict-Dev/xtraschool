@@ -9,6 +9,7 @@ import type {
   SessionView,
 } from '../shared/exam'
 import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState } from '../shared/sync'
+import type { WordPage, WordQuery } from '../shared/words'
 import {
   IpcChannel,
   type AppInfo,
@@ -36,6 +37,9 @@ import {
 const api: ExaminerApi = {
   getAppInfo: () => ipcRenderer.invoke(IpcChannel.appInfo) as Promise<AppInfo>,
   getStorageStatus: () => ipcRenderer.invoke(IpcChannel.storageStatus) as Promise<StorageStatus>,
+
+  listWords: (query: WordQuery) =>
+    ipcRenderer.invoke(IpcChannel.wordsList, query) as Promise<WordPage>,
 
   getSyncState: () => ipcRenderer.invoke(IpcChannel.syncState) as Promise<SyncState>,
   syncNow: () => ipcRenderer.invoke(IpcChannel.syncNow) as Promise<SyncOutcome>,

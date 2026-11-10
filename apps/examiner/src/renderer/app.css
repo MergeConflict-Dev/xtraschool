@@ -802,3 +802,103 @@
   text-align: center;
   color: #fbbf24;
 }
+
+/* ------------------------------------------------------------- word list
+ * DESIGN.md 4.3. Sync card, four counts, the table with its filters.
+ */
+
+.words__counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.words__counts div {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+
+.words__counts b {
+  display: block;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.words__counts span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.words__filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 14px;
+}
+
+/* A plain input rather than the shared one: this is a search box, not a
+ * labelled form field, and the label would be a second copy of the
+ * placeholder taking a line of a screen that wants the table. */
+.words__search {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.words__search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+  background: var(--panel);
+}
+
+.words__word {
+  font-weight: 600;
+}
+
+.words__meaning {
+  color: var(--text2);
+}
+
+/* Not red. A missing meaning on a Level 1 word is normal, and a column of
+ * red on a correct word list teaches people to ignore the colour. */
+.words__missing {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.words__scope {
+  text-transform: capitalize;
+  color: var(--text2);
+}
+
+.words__progress {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.words__next {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+@media (width <= 820px) {
+  .words__counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .words__filters {
+    grid-template-columns: 1fr;
+  }
+}

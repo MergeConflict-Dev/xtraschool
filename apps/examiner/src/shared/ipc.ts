@@ -12,6 +12,7 @@
 import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
 import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
 import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState } from './sync'
+import type { WordPage, WordQuery } from './words'
 
 /** What the app knows about itself. Rendered in the About panel, and sent
  *  with crash reports so a bug can be tied to a build and a Windows version. */
@@ -80,6 +81,9 @@ export const IpcChannel = {
   appInfo: 'app:info',
   storageStatus: 'storage:status',
 
+  // --- the word list (EX-006)
+  wordsList: 'words:list',
+
   // --- sync (EX-004, EX-005)
   syncState: 'sync:state',
   syncNow: 'sync:now',
@@ -121,6 +125,10 @@ export interface ExaminerApi {
   // nothing in the portal plan owns one -- so "send" means the examiner gets
   // a file they can attach to an email, which is what they were going to be
   // asked for anyway.
+  /** One page of the local word list. Filtering happens in SQL, so the
+   *  renderer never holds more than the fifteen rows it draws. */
+  listWords: (query: WordQuery) => Promise<WordPage>
+
   // --- sync (EX-004). The engine lives in main, beside the database it
   // writes to; the renderer starts it and watches.
   getSyncState: () => Promise<SyncState>

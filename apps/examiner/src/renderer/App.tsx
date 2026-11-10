@@ -3,10 +3,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, ConfirmModal, Pill, Toaster, toast, useTheme } from '@extraschool/ui'
 
 import type { AuthState } from '../shared/auth'
-import type { SessionSummary, SessionView } from '../shared/exam'
+import type { PoolCounts, SessionSummary, SessionView } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
 import { Diagnostics } from './components/Diagnostics'
 import { StartSession } from './components/StartSession'
+import { WordList } from './screens/WordList'
 import { SessionDone } from './screens/SessionDone'
 import { SignIn } from './screens/SignIn'
 import { Stage } from './screens/Stage'
@@ -34,6 +35,9 @@ export function App() {
   const [signingOut, setSigningOut] = useState(false)
   const [session, setSession] = useState<SessionView | null>(null)
   const [summary, setSummary] = useState<SessionSummary | null>(null)
+  const [counts, setCounts] = useState<PoolCounts | null>(null)
+  // 'words' is the screen an examiner lands on; 'setup' is EX-007's.
+  const [view, setView] = useState<'words' | 'setup' | 'diagnostics'>('words')
   const { theme, setTheme } = useTheme()
 
   const fail = useCallback((err: unknown) => {
@@ -63,6 +67,14 @@ export function App() {
     if (auth?.status !== 'signed-in') return
     window.examiner.getSession().then(setSession, fail)
   }, [auth, fail])
+
+  // Held here rather than in the word list, because EX-007's setup screen
+  // reads the same numbers and two readers would eventually disagree about
+  // how many words a scope has.
+  useEffect(() => {
+    if (auth?.status !== 'signed-in' || session) return
+    window.examiner.getPoolCounts().then(setCounts, fail)
+  }, [auth, session, fail])
 
   const signOut = async (everywhere: boolean) => {
     setSigningOut(true)
@@ -150,6 +162,13 @@ export function App() {
           <Button
             variant="ghost"
             size="sm"
+            onClick={() => setView(view === 'diagnostics' ? 'words' : 'diagnostics')}
+          >
+            {view === 'diagnostics' ? 'Words' : 'Diagnostics'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             loading={signingOut}
             onClick={() => void signOut(false)}
           >
@@ -166,98 +185,118 @@ export function App() {
           }}
         />
       ) : (
-        <main className="shell__main">
-          <StartSession onStarted={setSession} />
+        <>
+          {view === 'words' && <WordList counts={counts} onSetUpSession={() => setView('setup')} />}
 
-          <Card title="Scaffold" subtitle="EX-001 — main, preload, renderer">
-            {error && <p className="shell__error">IPC failed: {error}</p>}
-
-            {!info && !error && <p className="shell__muted">Asking the main process…</p>}
-
-            {info && (
-              <>
-                <dl className="shell__facts">
-                  <dt>Version</dt>
-                  <dd>{info.version}</dd>
-                  <dt>Electron</dt>
-                  <dd>{info.electron}</dd>
-                  <dt>Chromium</dt>
-                  <dd>{info.chrome}</dd>
-                  <dt>Windows</dt>
-                  <dd>
-                    {info.release} (build {info.build})
-                  </dd>
-                </dl>
-
-                <div className="shell__row">
-                  <Pill tone={info.supportsContentProtection ? 'success' : 'danger'}>
-                    {info.supportsContentProtection
-                      ? 'Content protection supported'
-                      : 'Windows too old for content protection'}
-                  </Pill>
-                  <Button
-                    size="sm"
-                    onClick={() => toast('The design system is shared with the portal')}
-                  >
-                    Test a toast
-                  </Button>
-                </div>
-              </>
-            )}
-          </Card>
-
-          <Card title="This computer" subtitle="EX-003 — sign-in and device registration">
-            <dl className="shell__facts">
-              <dt>Signed in</dt>
-              <dd>{new Date(auth.since).toLocaleString()}</dd>
-              <dt>Device</dt>
-              <dd>{auth.device.name}</dd>
-              <dt>Platform</dt>
-              <dd>{auth.device.platform}</dd>
-            </dl>
-
-            <p className="shell__muted">
-              Your organiser sees this computer in the portal and can sign it out from there.
-            </p>
-
-            <div className="shell__row">
-              <Button variant="danger" size="sm" onClick={() => setConfirmingSignOut(true)}>
-                Sign out everywhere
-              </Button>
-            </div>
-          </Card>
-
-          {storage && (
-            <Card title="Local store" subtitle="EX-002 — SQLite and secure storage">
-              <dl className="shell__facts">
-                <dt>Schema</dt>
-                <dd>v{storage.schemaVersion}</dd>
-                <dt>Words</dt>
-                <dd>{storage.words}</dd>
-                <dt>Sessions</dt>
-                <dd>
-                  {storage.sessions}
-                  {storage.pendingUploads > 0 && ` (${storage.pendingUploads} awaiting upload)`}
-                </dd>
-                <dt>Database</dt>
-                <dd className="shell__path">{storage.databasePath}</dd>
-              </dl>
-
-              <div className="shell__row">
-                <Pill tone={storage.secureStorageAvailable ? 'success' : 'danger'}>
-                  {storage.secureStorageAvailable
-                    ? 'Secure storage available'
-                    : 'No secure storage — cannot keep a token'}
-                </Pill>
-                <Pill tone={storage.hasStoredToken ? 'accent' : 'neutral'}>
-                  {storage.hasStoredToken ? 'Token stored' : 'Not signed in'}
-                </Pill>
+          {view === 'setup' && (
+            <main className="shell__main">
+              <StartSession onStarted={setSession} />
+              <div className="words__next">
+                <Button variant="secondary" onClick={() => setView('words')}>
+                  ← Back to the word list
+                </Button>
               </div>
-            </Card>
+            </main>
           )}
 
-          <Diagnostics />
-        </main>
+          {view === 'diagnostics' && (
+            <main className="shell__main">
+              <Card title="Scaffold" subtitle="EX-001 — main, preload, renderer">
+                {error && <p className="shell__error">IPC failed: {error}</p>}
+
+                {!info && !error && <p className="shell__muted">Asking the main process…</p>}
+
+                {info && (
+                  <>
+                    <dl className="shell__facts">
+                      <dt>Version</dt>
+                      <dd>{info.version}</dd>
+                      <dt>Electron</dt>
+                      <dd>{info.electron}</dd>
+                      <dt>Chromium</dt>
+                      <dd>{info.chrome}</dd>
+                      <dt>Windows</dt>
+                      <dd>
+                        {info.release} (build {info.build})
+                      </dd>
+                    </dl>
+
+                    <div className="shell__row">
+                      <Pill tone={info.supportsContentProtection ? 'success' : 'danger'}>
+                        {info.supportsContentProtection
+                          ? 'Content protection supported'
+                          : 'Windows too old for content protection'}
+                      </Pill>
+                      <Button
+                        size="sm"
+                        onClick={() => toast('The design system is shared with the portal')}
+                      >
+                        Test a toast
+                      </Button>
+                    </div>
+                  </>
+                )}
+              </Card>
+
+              <Card title="This computer" subtitle="EX-003 — sign-in and device registration">
+                <dl className="shell__facts">
+                  <dt>Signed in</dt>
+                  <dd>{new Date(auth.since).toLocaleString()}</dd>
+                  <dt>Device</dt>
+                  <dd>{auth.device.name}</dd>
+                  <dt>Platform</dt>
+                  <dd>{auth.device.platform}</dd>
+                </dl>
+
+                <p className="shell__muted">
+                  Your organiser sees this computer in the portal and can sign it out from there.
+                </p>
+
+                <div className="shell__row">
+                  <Button variant="danger" size="sm" onClick={() => setConfirmingSignOut(true)}>
+                    Sign out everywhere
+                  </Button>
+                </div>
+              </Card>
+
+              {storage && (
+                <Card title="Local store" subtitle="EX-002 — SQLite and secure storage">
+                  <dl className="shell__facts">
+                    <dt>Schema</dt>
+                    <dd>v{storage.schemaVersion}</dd>
+                    <dt>Words</dt>
+                    <dd>{storage.words}</dd>
+                    <dt>Sessions</dt>
+                    <dd>
+                      {storage.sessions}
+                      {storage.pendingUploads > 0 && ` (${storage.pendingUploads} awaiting upload)`}
+                    </dd>
+                    <dt>Database</dt>
+                    <dd className="shell__path">{storage.databasePath}</dd>
+                  </dl>
+
+                  <div className="shell__row">
+                    <Pill tone={storage.secureStorageAvailable ? 'success' : 'danger'}>
+                      {storage.secureStorageAvailable
+                        ? 'Secure storage available'
+                        : 'No secure storage — cannot keep a token'}
+                    </Pill>
+                    <Pill tone={storage.hasStoredToken ? 'accent' : 'neutral'}>
+                      {storage.hasStoredToken ? 'Token stored' : 'Not signed in'}
+                    </Pill>
+                  </div>
+                </Card>
+              )}
+
+              <Diagnostics />
+              <div className="words__next">
+                <Button variant="secondary" onClick={() => setView('words')}>
+                  ← Back to the word list
+                </Button>
+              </div>
+            </main>
+          )}
+        </>
       )}
 
       <ConfirmModal

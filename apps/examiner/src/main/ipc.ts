@@ -5,6 +5,7 @@ import { app, dialog, ipcMain, shell } from 'electron'
 
 import type { Level, Scope, SessionSetup } from '../shared/exam'
 import { IpcChannel, type LogExport, type LogInfo, type StorageStatus } from '../shared/ipc'
+import type { WordQuery } from '../shared/words'
 import type { AuthService } from './auth'
 import { type Database } from './db'
 import type { ExamService } from './exam'
@@ -13,6 +14,7 @@ import { SCHEMA_VERSION } from './db/migrations'
 import type { Logging } from './log'
 import { report } from './log'
 import { appInfo } from './platform'
+import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
 
 /**
@@ -46,6 +48,20 @@ function readSetup(value: unknown): SessionSetup {
   return { scope, startLevel }
 }
 
+const WORD_SCOPES: readonly (Scope | 'all')[] = ['national', 'state', 'both', 'all']
+
+/** The word-list query, sanitised. */
+function readWordQuery(value: unknown): WordQuery {
+  const raw = (value ?? {}) as Partial<Record<keyof WordQuery, unknown>>
+  const scope = WORD_SCOPES.find((s) => s === raw.scope) ?? 'all'
+  const level: Level | 'all' = raw.level === 1 || raw.level === 2 ? raw.level : 'all'
+  const page = typeof raw.page === 'number' && Number.isFinite(raw.page) ? raw.page : 1
+  // Bounded: a search term is a LIKE pattern, and there is no reason for
+  // one longer than the longest word plus a mistake.
+  const q = typeof raw.q === 'string' ? raw.q.slice(0, 120) : ''
+  return { q, level, scope, page }
+}
+
 function count(db: Database, sql: string): number {
   const row = db.prepare(sql).get() as { n: number } | undefined
   return row?.n ?? 0
@@ -64,6 +80,14 @@ function bundleName(): string {
 
 export function registerIpc({ db, databasePath, auth, exam, logging, sync }: IpcContext): void {
   ipcMain.handle(IpcChannel.appInfo, () => appInfo())
+
+  // --- the word list (EX-006). Coerced rather than trusted: these
+  // channels are reachable by anything running in the renderer, and a
+  // scope that is not one of four strings would reach the SQL as a
+  // parameter nobody checked.
+  ipcMain.handle(IpcChannel.wordsList, (_event, query: unknown) =>
+    listWords(db, readWordQuery(query)),
+  )
 
   // --- sync (EX-004, EX-005)
 
