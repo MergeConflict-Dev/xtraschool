@@ -186,7 +186,13 @@ export function App() {
         />
       ) : (
         <>
-          {view === 'words' && <WordList counts={counts} onSetUpSession={() => setView('setup')} />}
+          {view === 'words' && (
+            <WordList
+              counts={counts}
+              onSetUpSession={() => setView('setup')}
+              sessionRunning={session !== null}
+            />
+          )}
 
           {view === 'setup' && (
             <main className="shell__main">

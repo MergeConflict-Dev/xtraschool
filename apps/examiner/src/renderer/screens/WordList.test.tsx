@@ -52,6 +52,7 @@ const examiner = {
   syncNow: vi.fn(),
   onSyncProgress: vi.fn(),
   getPoolCounts: vi.fn(),
+  checkForUpdates: vi.fn(),
 } as unknown as ExaminerApi
 
 beforeEach(() => {
@@ -71,6 +72,7 @@ beforeEach(() => {
     at: '2026-11-11T09:00:00.000Z',
   })
   vi.mocked(examiner.onSyncProgress).mockReturnValue(() => {})
+  vi.mocked(examiner.checkForUpdates).mockResolvedValue({ hasUpdates: false, pending: 0 })
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
 
@@ -286,6 +288,49 @@ describe('WordList', () => {
       await waitFor(() => expect(examiner.onSyncProgress).toHaveBeenCalled())
       unmount()
       expect(off).toHaveBeenCalled()
+    })
+  })
+
+  describe('the new-words badge (EX-005)', () => {
+    it('says how many are waiting', async () => {
+      vi.mocked(examiner.checkForUpdates).mockResolvedValue({ hasUpdates: true, pending: 4 })
+      mount()
+      expect(await screen.findByRole('button', { name: /4 new words — sync/ })).toBeInTheDocument()
+    })
+
+    it('counts one word in the singular', async () => {
+      vi.mocked(examiner.checkForUpdates).mockResolvedValue({ hasUpdates: true, pending: 1 })
+      mount()
+      expect(await screen.findByRole('button', { name: /1 new word — sync/ })).toBeInTheDocument()
+    })
+
+    it('reads plainly when there is nothing waiting', async () => {
+      mount()
+      expect(await screen.findByRole('button', { name: 'Sync words' })).toBeInTheDocument()
+    })
+
+    it('does not poll while a session is running', async () => {
+      render(
+        <>
+          <WordList counts={counts} onSetUpSession={vi.fn()} sessionRunning />
+          <Toaster />
+        </>,
+      )
+      await waitFor(() => expect(examiner.listWords).toHaveBeenCalled())
+      expect(examiner.checkForUpdates).not.toHaveBeenCalled()
+    })
+
+    it('asks again after a sync rather than assuming zero', async () => {
+      // A word can be added between the sync finishing and this running, and
+      // a badge that cleared itself would hide it until the next minute.
+      vi.mocked(examiner.checkForUpdates).mockResolvedValue({ hasUpdates: true, pending: 2 })
+      const user = userEvent.setup()
+      mount()
+      await waitFor(() => expect(examiner.checkForUpdates).toHaveBeenCalled())
+      vi.mocked(examiner.checkForUpdates).mockClear()
+
+      await user.click(screen.getByRole('button', { name: /2 new words — sync/ }))
+      await waitFor(() => expect(examiner.checkForUpdates).toHaveBeenCalled())
     })
   })
 

@@ -902,3 +902,38 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The blinking dot on the Sync button (EX-005, DESIGN.md 4.2).
+ *
+ * Orange rather than red: new words are good news that wants noticing, not
+ * a fault. The blink is confined to prefers-reduced-motion like every other
+ * animation here, and the button still reads "n new words — sync" without
+ * it -- the dot is what is seen from across a desk, the words are for once
+ * it has been. */
+.words__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  box-shadow: 0 0 0 3px rgb(245 158 11 / 25%);
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .words__dot {
+    animation: words-blink 1.4s var(--ease-in-out) infinite;
+  }
+}
+
+@keyframes words-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
+}

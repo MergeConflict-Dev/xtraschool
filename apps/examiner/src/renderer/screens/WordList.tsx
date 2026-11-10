@@ -5,6 +5,7 @@ import { Button, Card, Pager, Pill, Select, Table, toast, type Column } from '@e
 import type { Level, PoolCounts, Scope } from '../../shared/exam'
 import type { SyncOutcome, SyncProgress, SyncState } from '../../shared/sync'
 import type { WordPage, WordRow } from '../../shared/words'
+import { useNewWords } from '../hooks/useNewWords'
 
 /**
  * The word list (EX-006), DESIGN.md 4.3.
@@ -38,6 +39,9 @@ const DEBOUNCE_MS = 300
 interface Props {
   counts: PoolCounts | null
   onSetUpSession: () => void
+  /** True while a session runs. The poll stops rather than being told
+   *  no every sixty seconds for the length of a contest. */
+  sessionRunning?: boolean
 }
 
 function describe(outcome: SyncOutcome | null): string | null {
@@ -78,7 +82,7 @@ function whenSynced(iso: string | null): string {
   return then.toLocaleString()
 }
 
-export function WordList({ counts, onSetUpSession }: Props) {
+export function WordList({ counts, onSetUpSession, sessionRunning = false }: Props) {
   const [page, setPage] = useState<WordPage | null>(null)
   const [q, setQ] = useState('')
   const [level, setLevel] = useState<Level | 'all'>('all')
@@ -88,6 +92,7 @@ export function WordList({ counts, onSetUpSession }: Props) {
   const [sync, setSync] = useState<SyncState | null>(null)
   const [progress, setProgress] = useState<SyncProgress | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const newWords = useNewWords({ paused: sessionRunning || syncing })
 
   // The query that is in flight, so a slow page cannot overwrite a newer
   // one. Without this, typing quickly leaves the table showing results for
@@ -146,6 +151,11 @@ export function WordList({ counts, onSetUpSession }: Props) {
 
     const message = describe(outcome)
     if (message) toast(message, { tone: outcome.ok ? 'success' : 'warning' })
+
+    // Asked again rather than assumed to be zero: a word can be added
+    // between the sync finishing and this running, and a badge that cleared
+    // itself would hide it until the next minute.
+    newWords.refresh()
   }
 
   const columns: Column<WordRow>[] = [
@@ -200,7 +210,15 @@ export function WordList({ counts, onSetUpSession }: Props) {
       <Card title="Sync" subtitle={`Last synced ${whenSynced(sync?.lastSyncedAt ?? null)}`}>
         <div className="shell__row">
           <Button loading={syncing} onClick={() => void runSync()}>
-            Sync words
+            {newWords.pending > 0 && !syncing && (
+              // The dot is the thing seen from across a desk; the words are
+              // for when it has been noticed. Marked aria-hidden because the
+              // label already says the number.
+              <span className="words__dot" aria-hidden="true" />
+            )}
+            {newWords.pending > 0 && !syncing
+              ? `${newWords.pending} new ${newWords.pending === 1 ? 'word' : 'words'} — sync`
+              : 'Sync words'}
           </Button>
           {progress && (
             <span className="words__progress">
