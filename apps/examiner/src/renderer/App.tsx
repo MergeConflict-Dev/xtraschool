@@ -6,7 +6,7 @@ import type { AuthState } from '../shared/auth'
 import type { PoolCounts, SessionSummary, SessionView } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
 import { Diagnostics } from './components/Diagnostics'
-import { StartSession } from './components/StartSession'
+import { SessionSetup } from './screens/SessionSetup'
 import { WordList } from './screens/WordList'
 import { SessionDone } from './screens/SessionDone'
 import { SignIn } from './screens/SignIn'
@@ -195,14 +195,7 @@ export function App() {
           )}
 
           {view === 'setup' && (
-            <main className="shell__main">
-              <StartSession onStarted={setSession} />
-              <div className="words__next">
-                <Button variant="secondary" onClick={() => setView('words')}>
-                  ← Back to the word list
-                </Button>
-              </div>
-            </main>
+            <SessionSetup counts={counts} onStarted={setSession} onBack={() => setView('words')} />
           )}
 
           {view === 'diagnostics' && (
