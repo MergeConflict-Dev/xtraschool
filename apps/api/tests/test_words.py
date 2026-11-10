@@ -1,0 +1,544 @@
+"""The Spell Bee word list (PT-038).
+
+The tests that earn their place are about `version` and about soft delete.
+Everything else here is CRUD, and CRUD fails loudly; the sync contract fails
+quietly, a week later, on an examiner's laptop in a school hall, as a word
+that never arrived.
+
+`version` is set by a database trigger (models/word.py), so these assert on
+*relative* order rather than on absolute numbers: the sequence is shared
+across the suite and TRUNCATE does not reset it, which is exactly how it will
+behave in production too.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session as SyncSession
+
+from extraschool_api.models.user import User
+from extraschool_api.models.word import Word
+
+WORDS = "/api/words"
+
+
+async def add(client: AsyncClient, word: str, **kwargs: object) -> dict:
+    """Create a word and return its row, failing loudly if it did not."""
+    body = {"word": word, "level": 1, "scope": "both", **kwargs}
+    response = await client.post(WORDS, json=body)
+    assert response.status_code == 201, response.text
+    return response.json()["data"]
+
+
+@pytest.fixture
+def make_word(sync_engine: Engine) -> Callable[..., Word]:
+    """Insert directly, for the cases a request cannot reach.
+
+    Soft-deleted rows mainly: there is no endpoint that creates one already
+    withdrawn, and the behaviour of the list and the unique index around them
+    is the thing under test.
+    """
+
+    def _make(
+        word: str,
+        *,
+        level: int = 1,
+        scope: str = "both",
+        meaning: str | None = None,
+        deleted: bool = False,
+        audio_key: str | None = None,
+        audio_hash: str | None = None,
+    ) -> Word:
+        with SyncSession(sync_engine) as session:
+            row = Word(
+                word=word,
+                meaning=meaning,
+                level=level,
+                scope=scope,
+                audio_key=audio_key,
+                audio_hash=audio_hash,
+                deleted_at=datetime.now(UTC) if deleted else None,
+            )
+            session.add(row)
+            session.commit()
+            session.refresh(row)
+            session.expunge(row)
+            return row
+
+    return _make
+
+
+# ------------------------------------------------------------------ the gate
+
+
+class TestAuthentication:
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("get", WORDS),
+            ("post", WORDS),
+            ("get", f"{WORDS}/00000000-0000-0000-0000-000000000000"),
+            ("patch", f"{WORDS}/00000000-0000-0000-0000-000000000000"),
+            ("delete", f"{WORDS}/00000000-0000-0000-0000-000000000000"),
+        ],
+    )
+    async def test_every_endpoint_needs_a_session(
+        self, client: AsyncClient, method: str, path: str
+    ) -> None:
+        # No body on GET or DELETE: httpx refuses `json=` on those, and the
+        # 401 comes from the dependency either way.
+        body = {"json": {}} if method in {"post", "patch"} else {}
+        response = await client.request(method, path, **body)
+        assert response.status_code == 401
+
+    async def test_a_write_needs_the_csrf_token(self, client: AsyncClient, signed_in: User) -> None:
+        # The cookie session makes this necessary; see api/deps.py.
+        del client.headers["X-CSRF-Token"]
+        response = await client.post(WORDS, json={"word": "atlas", "level": 1})
+        assert response.status_code == 403
+        assert response.json()["code"] == "csrf_failed"
+
+
+# ------------------------------------------------------------------- writing
+
+
+class TestCreate:
+    async def test_adds_a_word(self, client: AsyncClient, signed_in: User) -> None:
+        row = await add(client, "magnificent", level=2, meaning="Impressively elaborate.")
+        assert row["word"] == "magnificent"
+        assert row["level"] == 2
+        assert row["scope"] == "both"
+        assert row["meaning"] == "Impressively elaborate."
+        assert row["version"] > 0
+        assert row["has_audio"] is False
+        assert row["audio_url"] is None
+
+    async def test_trims_and_collapses_whitespace(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        # The CHECK constraint refuses an untrimmed value, so without
+        # normalising, a trailing space from an Excel cell would be a 500
+        # instead of a saved word.
+        row = await add(client, "  sea   horse  ")
+        assert row["word"] == "sea horse"
+
+    async def test_refuses_a_duplicate_spelling(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "atlas")
+        response = await client.post(WORDS, json={"word": "atlas", "level": 1, "scope": "both"})
+        assert response.status_code == 409
+        assert response.json()["code"] == "conflict"
+        assert "atlas" in response.json()["detail"]
+
+    async def test_duplicate_check_ignores_case(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "Atlas")
+        response = await client.post(WORDS, json={"word": "ATLAS", "level": 1, "scope": "both"})
+        assert response.status_code == 409
+
+    async def test_refuses_the_same_word_at_another_level(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """Across levels on purpose.
+
+        An examiner who moves from Level 1 to Level 2 mid-session would
+        otherwise draw it twice and ask the child to spell it again.
+        """
+        await add(client, "atlas", level=1)
+        response = await client.post(
+            WORDS, json={"word": "atlas", "level": 2, "meaning": "A book of maps."}
+        )
+        assert response.status_code == 409
+
+    async def test_a_withdrawn_word_releases_its_spelling(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        make_word("atlas", deleted=True)
+        row = await add(client, "atlas")
+        assert row["word"] == "atlas"
+
+    async def test_level_two_needs_a_meaning(self, client: AsyncClient, signed_in: User) -> None:
+        """Level 2 shows the meaning after the first play (DESIGN.md 4.5).
+
+        A Level 2 word without one is a word the examiner cannot run, and a
+        school hall is the wrong place to find that out.
+        """
+        response = await client.post(WORDS, json={"word": "atlas", "level": 2, "scope": "both"})
+        assert response.status_code == 422
+        assert "meaning" in response.json()["detail"]
+
+    async def test_level_one_does_not(self, client: AsyncClient, signed_in: User) -> None:
+        row = await add(client, "atlas", level=1)
+        assert row["meaning"] is None
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"word": "", "level": 1},
+            {"word": "x" * 101, "level": 1},
+            {"word": "atlas", "level": 3},
+            {"word": "atlas", "level": 0},
+            {"word": "atlas", "level": 1, "scope": "galactic"},
+            {"word": "atlas", "level": 1, "nonsense": True},
+            {"level": 1},
+        ],
+    )
+    async def test_refuses_bad_input(
+        self, client: AsyncClient, signed_in: User, body: dict
+    ) -> None:
+        assert (await client.post(WORDS, json=body)).status_code == 422
+
+
+class TestUpdate:
+    async def test_edits_a_field(self, client: AsyncClient, signed_in: User) -> None:
+        row = await add(client, "atlas")
+        response = await client.patch(f"{WORDS}/{row['id']}", json={"scope": "state"})
+        assert response.status_code == 200
+        assert response.json()["data"]["scope"] == "state"
+
+    async def test_clears_a_meaning_with_null(self, client: AsyncClient, signed_in: User) -> None:
+        # `{"meaning": null}` clears it; `{}` changes nothing. The two have
+        # to stay distinguishable, which is why the router uses
+        # exclude_unset rather than exclude_none.
+        row = await add(client, "atlas", meaning="A book of maps.")
+        response = await client.patch(f"{WORDS}/{row['id']}", json={"meaning": None})
+        assert response.json()["data"]["meaning"] is None
+
+    async def test_refuses_to_leave_a_level_two_word_without_a_meaning(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas", level=2, meaning="A book of maps.")
+        response = await client.patch(f"{WORDS}/{row['id']}", json={"meaning": None})
+        assert response.status_code == 422
+
+    async def test_refuses_to_promote_a_word_with_no_meaning_to_level_two(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas", level=1)
+        response = await client.patch(f"{WORDS}/{row['id']}", json={"level": 2})
+        assert response.status_code == 422
+
+    async def test_refuses_a_rename_onto_another_word(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        await add(client, "atlas")
+        other = await add(client, "beacon")
+        response = await client.patch(f"{WORDS}/{other['id']}", json={"word": "atlas"})
+        assert response.status_code == 409
+
+    async def test_renaming_a_word_to_itself_is_not_a_conflict(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas")
+        response = await client.patch(f"{WORDS}/{row['id']}", json={"word": "Atlas"})
+        assert response.status_code == 200
+
+    async def test_404_for_a_word_that_is_not_there(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        missing = "00000000-0000-0000-0000-000000000000"
+        response = await client.patch(f"{WORDS}/{missing}", json={"scope": "state"})
+        assert response.status_code == 404
+
+    async def test_404_for_a_withdrawn_word(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        row = make_word("atlas", deleted=True)
+        response = await client.patch(f"{WORDS}/{row.id}", json={"scope": "state"})
+        assert response.status_code == 404
+
+
+class TestDelete:
+    async def test_withdraws_rather_than_removing(
+        self, client: AsyncClient, signed_in: User, sync_engine: Engine
+    ) -> None:
+        """Soft, because a session that already asked it still refers to it."""
+        row = await add(client, "atlas")
+        assert (await client.delete(f"{WORDS}/{row['id']}")).status_code == 200
+
+        with sync_engine.connect() as conn:
+            still_there = conn.execute(
+                text("SELECT deleted_at FROM words WHERE id = :id"), {"id": row["id"]}
+            ).scalar_one()
+        assert still_there is not None
+
+    async def test_a_withdrawn_word_is_gone_from_the_list(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas")
+        await client.delete(f"{WORDS}/{row['id']}")
+        listed = (await client.get(WORDS)).json()["data"]
+        assert listed == []
+
+    async def test_404_for_one_already_withdrawn(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas")
+        await client.delete(f"{WORDS}/{row['id']}")
+        assert (await client.delete(f"{WORDS}/{row['id']}")).status_code == 404
+
+
+# ------------------------------------------------------------- the version
+
+
+class TestVersion:
+    """The sync contract.
+
+    `GET /examiner/sync?since=<version>` promises every change since that
+    version. These are the assertions that promise rests on.
+    """
+
+    async def test_rises_with_every_new_word(self, client: AsyncClient, signed_in: User) -> None:
+        first = await add(client, "alpha")
+        second = await add(client, "bravo")
+        assert second["version"] > first["version"]
+
+    async def test_rises_on_an_edit(self, client: AsyncClient, signed_in: User) -> None:
+        row = await add(client, "atlas")
+        edited = (await client.patch(f"{WORDS}/{row['id']}", json={"scope": "state"})).json()[
+            "data"
+        ]
+        assert edited["version"] > row["version"]
+
+    async def test_rises_on_a_withdrawal(self, client: AsyncClient, signed_in: User) -> None:
+        """The reason the delete is soft and the trigger covers UPDATE.
+
+        A hard delete would leave the row simply absent from the next delta,
+        which is indistinguishable from "unchanged" -- the withdrawn word
+        would stay in every examiner's local database until they reinstalled.
+        """
+        row = await add(client, "atlas")
+        withdrawn = (await client.delete(f"{WORDS}/{row['id']}")).json()["data"]
+        assert withdrawn["version"] > row["version"]
+
+    async def test_does_not_move_when_nothing_changed(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """A no-op save must not tell the whole country to re-download a word.
+
+        The trigger bumps on every UPDATE, so the service has to not issue
+        one. This is the test that holds that line.
+        """
+        row = await add(client, "atlas", meaning="A book of maps.")
+        same = (
+            await client.patch(
+                f"{WORDS}/{row['id']}", json={"scope": "both", "meaning": "A book of maps."}
+            )
+        ).json()["data"]
+        assert same["version"] == row["version"]
+
+    async def test_an_empty_patch_changes_nothing(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas")
+        same = (await client.patch(f"{WORDS}/{row['id']}", json={})).json()["data"]
+        assert same["version"] == row["version"]
+
+    async def test_is_set_by_the_database_not_the_application(
+        self, sync_engine: Engine, make_word: Callable[..., Word]
+    ) -> None:
+        """A row written without going through the API still gets a version.
+
+        This is the whole reason it is a trigger. PT-048's bulk import, a
+        backfill in a later migration and a typo fixed in psql all write rows
+        the service never sees, and each one has to be visible to sync.
+        """
+        row = make_word("atlas")
+        assert row.version > 0
+
+        with sync_engine.begin() as conn:
+            before = conn.execute(
+                text("SELECT version FROM words WHERE id = :id"), {"id": row.id}
+            ).scalar_one()
+            conn.execute(text("UPDATE words SET scope = 'state' WHERE id = :id"), {"id": row.id})
+            after = conn.execute(
+                text("SELECT version FROM words WHERE id = :id"), {"id": row.id}
+            ).scalar_one()
+
+        assert after > before
+
+    async def test_is_unique_across_rows(self, client: AsyncClient, signed_in: User) -> None:
+        # From a sequence, so two rows cannot share one -- which would make
+        # `since=<version>` skip whichever came second.
+        versions = {(await add(client, f"word{n}"))["version"] for n in range(5)}
+        assert len(versions) == 5
+
+
+# ---------------------------------------------------------------- the list
+
+
+class TestList:
+    async def test_empty_to_begin_with(self, client: AsyncClient, signed_in: User) -> None:
+        body = (await client.get(WORDS)).json()
+        assert body["data"] == []
+        assert body["meta"]["has_more"] is False
+        assert body["meta"]["next_cursor"] is None
+
+    async def test_sorted_by_word_by_default(self, client: AsyncClient, signed_in: User) -> None:
+        for word in ("charlie", "alpha", "bravo"):
+            await add(client, word)
+        listed = (await client.get(WORDS)).json()["data"]
+        assert [row["word"] for row in listed] == ["alpha", "bravo", "charlie"]
+
+    async def test_pages_with_a_cursor(self, client: AsyncClient, signed_in: User) -> None:
+        for n in range(7):
+            await add(client, f"word{n:02d}")
+
+        seen: list[str] = []
+        cursor: str | None = None
+        while True:
+            url = f"{WORDS}?limit=3" + (f"&cursor={cursor}" if cursor else "")
+            body = (await client.get(url)).json()
+            seen.extend(row["word"] for row in body["data"])
+            if not body["meta"]["has_more"]:
+                break
+            cursor = body["meta"]["next_cursor"]
+
+        assert len(seen) == len(set(seen)) == 7
+
+    async def test_counts_only_when_asked(self, client: AsyncClient, signed_in: User) -> None:
+        for n in range(4):
+            await add(client, f"word{n}")
+        assert (await client.get(f"{WORDS}?limit=2")).json()["meta"]["total"] is None
+        counted = (await client.get(f"{WORDS}?limit=2&include_total=true")).json()
+        assert counted["meta"]["total"] == 4
+
+    async def test_refuses_an_unknown_sort_field(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        response = await client.get(f"{WORDS}?sort=audio_key")
+        assert response.status_code == 422
+        assert "word" in response.json()["detail"]
+
+    async def test_refuses_a_limit_over_the_maximum(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        assert (await client.get(f"{WORDS}?limit=500")).status_code == 422
+
+    async def test_sorts_by_version(self, client: AsyncClient, signed_in: User) -> None:
+        # How a human checks what sync will deliver next.
+        for word in ("charlie", "alpha", "bravo"):
+            await add(client, word)
+        listed = (await client.get(f"{WORDS}?sort=version")).json()["data"]
+        assert [row["word"] for row in listed] == ["charlie", "alpha", "bravo"]
+
+
+class TestFilters:
+    async def test_searches_the_word(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "magnificent")
+        await add(client, "bicycle")
+        listed = (await client.get(f"{WORDS}?q=magnif")).json()["data"]
+        assert [row["word"] for row in listed] == ["magnificent"]
+
+    async def test_searches_the_meaning_too(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "bicycle", meaning="A vehicle with two wheels.")
+        await add(client, "atlas", meaning="A book of maps.")
+        listed = (await client.get(f"{WORDS}?q=wheels")).json()["data"]
+        assert [row["word"] for row in listed] == ["bicycle"]
+
+    async def test_search_is_case_insensitive(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "Magnificent")
+        assert len((await client.get(f"{WORDS}?q=MAGNIF")).json()["data"]) == 1
+
+    async def test_a_percent_sign_is_not_a_wildcard(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        # Without escaping, this matches every row and the search box lies.
+        await add(client, "atlas")
+        assert (await client.get(f"{WORDS}?q=%25")).json()["data"] == []
+
+    async def test_filters_by_level(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "atlas", level=1)
+        await add(client, "magnificent", level=2, meaning="Impressively elaborate.")
+        listed = (await client.get(f"{WORDS}?level=2")).json()["data"]
+        assert [row["word"] for row in listed] == ["magnificent"]
+
+    async def test_scope_includes_words_marked_both(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """What an examiner running the national contest would actually draw.
+
+        String equality here would hide every shared word from the one screen
+        used to check the national list is complete.
+        """
+        await add(client, "shared", scope="both")
+        await add(client, "national", scope="national")
+        await add(client, "statewide", scope="state")
+
+        listed = (await client.get(f"{WORDS}?scope=national")).json()["data"]
+        assert sorted(row["word"] for row in listed) == ["national", "shared"]
+
+    async def test_scope_both_means_everything(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "shared", scope="both")
+        await add(client, "national", scope="national")
+        await add(client, "statewide", scope="state")
+        listed = (await client.get(f"{WORDS}?scope=both")).json()["data"]
+        assert len(listed) == 3
+
+    async def test_filters_by_updated_since(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "older")
+        cutoff = datetime.now(UTC) + timedelta(milliseconds=1)
+        await add(client, "newer")
+
+        # params=, not an f-string: isoformat() ends in '+00:00' and a raw
+        # '+' in a query string decodes as a space, which makes the timestamp
+        # unparseable and the request a 422.
+        listed = (await client.get(WORDS, params={"updated_since": cutoff.isoformat()})).json()[
+            "data"
+        ]
+        assert [row["word"] for row in listed] == ["newer"]
+
+    async def test_filters_combine(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "bicycle", level=1, scope="state")
+        await add(client, "bicycles", level=1, scope="national")
+        listed = (await client.get(f"{WORDS}?q=bicycle&scope=state")).json()["data"]
+        assert [row["word"] for row in listed] == ["bicycle"]
+
+
+# ---------------------------------------------------------------- the audio
+
+
+class TestAudio:
+    async def test_reports_no_audio_before_pt_039(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas")
+        assert row["has_audio"] is False
+        assert row["audio_url"] is None
+        assert row["audio_hash"] is None
+
+    async def test_knows_when_a_row_has_audio(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        make_word("atlas", audio_key="words/x/abc.mp3", audio_hash="a" * 64)
+        row = (await client.get(WORDS)).json()["data"][0]
+        assert row["has_audio"] is True
+        assert row["audio_hash"] == "a" * 64
+
+    async def test_url_stays_null_until_there_is_a_signer(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        """SH-017 builds the presigned-URL service; there is nothing to sign
+        with yet, and a guessed URL would 404 on the desktop app."""
+        make_word("atlas", audio_key="words/x/abc.mp3", audio_hash="a" * 64)
+        row = (await client.get(WORDS)).json()["data"][0]
+        assert row["audio_url"] is None
+
+    def test_the_signer_seam_is_what_sh_017_fills(self) -> None:
+        from extraschool_api.services.words import audio_url_for
+
+        row = Word(word="atlas", level=1, scope="both", audio_key="words/x/abc.mp3")
+        assert audio_url_for(row) is None
+        assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") == (
+            "https://signed/words/x/abc.mp3"
+        )
+
+    def test_a_row_with_no_audio_is_never_signed(self) -> None:
+        from extraschool_api.services.words import audio_url_for
+
+        row = Word(word="atlas", level=1, scope="both")
+        assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") is None

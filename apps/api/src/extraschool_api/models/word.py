@@ -1,0 +1,225 @@
+"""The Spell Bee word list (PT-038).
+
+One row per word, soft-deleted, carrying a monotonic `version` that the
+examiner app's delta sync reads. DEVELOPMENT.md section 4: "`words` (soft
+delete, `version` bigint from a sequence for sync)".
+
+**The version is set by a database trigger, not by this application.** That is
+the single most important thing here. `GET /examiner/sync?since=<version>`
+promises that every change since a version is in the response, and that
+promise is only as good as the least careful writer. PT-048's Excel import
+writes rows in bulk, a future backfill will write them from a migration, and
+somebody will eventually fix a typo in psql at eight in the morning before a
+contest. A Python-side `word.version = next(...)` would have to be remembered
+in all four places, and the one that forgot would not fail -- it would
+silently leave a word on every examiner's laptop that the portal believes it
+has already delivered.
+
+A soft delete is an UPDATE, so withdrawing a word bumps its version too. That
+is what lets sync tell an examiner to stop drawing it; a hard delete would
+leave the row simply absent from the delta, which is indistinguishable from
+"unchanged".
+
+`word_audio` is deliberately not a separate table, unlike in the examiner's
+local database. There the two are split because the file and the row have
+different lifetimes -- a download can fail, be resumed, be re-verified. Here
+the audio is one immutable object in GCS named by its own hash, and the row
+holds the key and the hash. A second table would hold one row per word with
+a foreign key to it and nothing else of its own.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import (
+    DDL,
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    FetchedValue,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    event,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
+
+#: The sequence the trigger draws from. Named here so the migration, the
+#: trigger and any future backfill all spell it the same way.
+VERSION_SEQUENCE = "words_version_seq"
+
+
+class Scope(StrEnum):
+    """Which contest a word belongs to.
+
+    `BOTH` is a value rather than the absence of one: a word used in both
+    contests is a deliberate editorial choice, and a NULL meaning "both"
+    would make `scope = 'national'` quietly miss every shared word.
+    """
+
+    NATIONAL = "national"
+    STATE = "state"
+    BOTH = "both"
+
+
+#: What an examiner may draw for a given scope. 'both' words appear in every
+#: pool; a 'national' word never appears in a state contest.
+POOL_FOR = {
+    Scope.NATIONAL: (Scope.NATIONAL, Scope.BOTH),
+    Scope.STATE: (Scope.STATE, Scope.BOTH),
+    Scope.BOTH: (Scope.NATIONAL, Scope.STATE, Scope.BOTH),
+}
+
+LEVELS = (1, 2)
+MAX_WORD_LENGTH = 100
+MAX_MEANING_LENGTH = 1000
+
+
+class Word(Base, UUIDPrimaryKey, Timestamped):
+    __tablename__ = "words"
+    __table_args__ = (
+        CheckConstraint("level IN (1, 2)", name="level_is_1_or_2"),
+        CheckConstraint("scope IN ('national', 'state', 'both')", name="scope_is_known"),
+        # Stored trimmed and never empty. A word that is three spaces passes
+        # every length check and is unspellable.
+        CheckConstraint("word = btrim(word) AND word <> ''", name="word_is_trimmed"),
+        # One spelling of a word in the list at a time, across levels.
+        #
+        # Across levels rather than per level on purpose: the same word at
+        # Level 1 and Level 2 would be drawn twice in one session by an
+        # examiner who moved from one to the other, and the child would be
+        # asked to spell it again. Partial, so a withdrawn word releases its
+        # spelling and can be re-added.
+        #
+        # This is also what makes PT-048's "rejected rows, each with a
+        # reason" implementable: without a constraint there is nothing to
+        # reject against.
+        Index(
+            "uq_words_word_active",
+            text("lower(word)"),
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        # Sync reads `WHERE version > ? ORDER BY version`, on every examiner
+        # launch and every 60-second status poll. The busiest query here.
+        Index("ix_words_version", "version"),
+        # The list screen filters on these before it sorts.
+        Index(
+            "ix_words_level_scope",
+            "level",
+            "scope",
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        # Trigram, per DEVELOPMENT.md section 4. `q` searches with ILIKE
+        # '%term%', and a leading wildcard defeats a btree index entirely --
+        # these are the indexes that make the search box usable at 10k words.
+        Index(
+            "ix_words_word_trgm",
+            "word",
+            postgresql_using="gin",
+            postgresql_ops={"word": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_words_meaning_trgm",
+            "meaning",
+            postgresql_using="gin",
+            postgresql_ops={"meaning": "gin_trgm_ops"},
+        ),
+    )
+
+    word: Mapped[str] = mapped_column(String(MAX_WORD_LENGTH), nullable=False)
+    # Nullable: a word can be added before anyone has written its meaning,
+    # and Level 1 never shows one. Level 2 does, which the service checks.
+    meaning: Mapped[str | None] = mapped_column(Text, nullable=True)
+    level: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+
+    # Set by the trigger on insert and on every update. FetchedValue tells
+    # SQLAlchemy to read it back rather than assume it knows -- without it,
+    # `word.version` is None after a create and stale after an edit, and the
+    # response would carry a version the examiner then syncs against.
+    version: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=FetchedValue(),
+        server_onupdate=FetchedValue(),
+        nullable=False,
+    )
+
+    # PT-039 fills these. The object is named by its own hash, so a
+    # regenerated clip is a new key and no cache anywhere serves the old one.
+    audio_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    #: SHA-256 of the MP3. The examiner verifies its download against this:
+    #: a half-written file plays as silence in front of a room of children.
+    audio_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    audio_generated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def has_audio(self) -> bool:
+        return self.audio_key is not None
+
+    def __repr__(self) -> str:  # pragma: no cover - debugging aid
+        return f"<Word {self.word} L{self.level} {self.scope}>"
+
+
+#: The trigger body, kept beside the model it enforces.
+#:
+#: Written as CREATE OR REPLACE so a later migration can change it without
+#: dropping the trigger that calls it.
+VERSION_TRIGGER_SQL = f"""
+CREATE OR REPLACE FUNCTION words_set_version() RETURNS trigger AS $$
+BEGIN
+    NEW.version := nextval('{VERSION_SEQUENCE}');
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+"""
+
+VERSION_TRIGGER_ATTACH_SQL = """
+CREATE TRIGGER words_version
+    BEFORE INSERT OR UPDATE ON words
+    FOR EACH ROW EXECUTE FUNCTION words_set_version();
+"""
+
+# Attached to the table's DDL so that `Base.metadata.create_all` produces the
+# same schema the migration does.
+#
+# Without this the test suite -- which builds its schema with create_all, see
+# tests/conftest.py -- would have the table but neither the sequence nor the
+# trigger, and `version` would be NULL on every insert. The suite would fail
+# loudly, which is the good case; the bad one is a future fixture that works
+# around it and leaves the tests passing against a schema production does not
+# have.
+event.listen(
+    Word.__table__,
+    "after_create",
+    DDL(f"CREATE SEQUENCE IF NOT EXISTS {VERSION_SEQUENCE} AS bigint START WITH 1"),
+)
+event.listen(Word.__table__, "after_create", DDL(VERSION_TRIGGER_SQL))
+event.listen(Word.__table__, "after_create", DDL(VERSION_TRIGGER_ATTACH_SQL))
+
+# The trigger goes with the table; these two do not.
+event.listen(Word.__table__, "after_drop", DDL("DROP FUNCTION IF EXISTS words_set_version()"))
+event.listen(Word.__table__, "after_drop", DDL(f"DROP SEQUENCE IF EXISTS {VERSION_SEQUENCE}"))
+
+
+__all__ = [
+    "LEVELS",
+    "MAX_MEANING_LENGTH",
+    "MAX_WORD_LENGTH",
+    "POOL_FOR",
+    "VERSION_SEQUENCE",
+    "VERSION_TRIGGER_ATTACH_SQL",
+    "VERSION_TRIGGER_SQL",
+    "Scope",
+    "Word",
+]

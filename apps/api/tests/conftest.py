@@ -56,7 +56,7 @@ PASSWORD = "correct horse battery staple"
 # Everything SH-013 writes. TRUNCATE ... CASCADE between tests is faster than
 # a transactional rollback here and survives the service committing, which it
 # does -- a failed login has to commit its attempt row before raising.
-_TABLES = "users, sessions, password_reset_tokens, login_attempts"
+_TABLES = "users, sessions, password_reset_tokens, login_attempts, words"
 
 
 @pytest.fixture(scope="session")
