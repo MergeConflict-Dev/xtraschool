@@ -41,6 +41,12 @@ const api: ExaminerApi = {
   listWords: (query: WordQuery) =>
     ipcRenderer.invoke(IpcChannel.wordsList, query) as Promise<WordPage>,
 
+  getWordAudio: (wordId) =>
+    ipcRenderer.invoke(IpcChannel.audioGet, wordId) as Promise<{
+      bytes: Uint8Array
+      hash: string
+    } | null>,
+
   getSyncState: () => ipcRenderer.invoke(IpcChannel.syncState) as Promise<SyncState>,
   syncNow: () => ipcRenderer.invoke(IpcChannel.syncNow) as Promise<SyncOutcome>,
   checkForUpdates: () =>

@@ -84,6 +84,9 @@ export const IpcChannel = {
   // --- the word list (EX-006)
   wordsList: 'words:list',
 
+  // --- cached audio (EX-011)
+  audioGet: 'audio:get',
+
   // --- sync (EX-004, EX-005)
   syncState: 'sync:state',
   syncNow: 'sync:now',
@@ -128,6 +131,16 @@ export interface ExaminerApi {
   /** One page of the local word list. Filtering happens in SQL, so the
    *  renderer never holds more than the fifteen rows it draws. */
   listWords: (query: WordQuery) => Promise<WordPage>
+
+  /**
+   * The cached MP3 for a word, or null when there is not a usable one.
+   *
+   * Bytes rather than a path: the renderer has no filesystem, which is
+   * the point of the sandbox. Null means fall back to the synthesised
+   * voice -- the portal has no recording yet, or the cached file failed
+   * its hash and has been dropped so the next sync fetches it again.
+   */
+  getWordAudio: (wordId: string) => Promise<{ bytes: Uint8Array; hash: string } | null>
 
   // --- sync (EX-004). The engine lives in main, beside the database it
   // writes to; the renderer starts it and watches.

@@ -14,6 +14,7 @@ import { SCHEMA_VERSION } from './db/migrations'
 import type { Logging } from './log'
 import { report } from './log'
 import { appInfo } from './platform'
+import { readAudio } from './audio'
 import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
 
@@ -87,6 +88,11 @@ export function registerIpc({ db, databasePath, auth, exam, logging, sync }: Ipc
   // parameter nobody checked.
   ipcMain.handle(IpcChannel.wordsList, (_event, query: unknown) =>
     listWords(db, readWordQuery(query)),
+  )
+
+  // --- cached audio (EX-011)
+  ipcMain.handle(IpcChannel.audioGet, (_event, wordId: unknown) =>
+    typeof wordId === 'string' ? readAudio(db, sync.audioDir, wordId) : null,
   )
 
   // --- sync (EX-004, EX-005)

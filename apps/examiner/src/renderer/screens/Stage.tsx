@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { Button, toast } from '@extraschool/ui'
 
 import type { AskedWord, Level, SessionSummary, SessionView } from '../../shared/exam'
-import { useSpeech } from '../hooks/useSpeech'
+import { useWordAudio } from '../hooks/useWordAudio'
 
 /**
  * What the student sees (DESIGN.md 4.5).
@@ -39,7 +39,8 @@ export interface StageProps {
 }
 
 export function Stage({ session, onChange, onEnded }: StageProps) {
-  const speech = useSpeech()
+  const audio = useWordAudio()
+  const speech = audio.speech
   const [busy, setBusy] = useState(false)
   const current = session.current
 
@@ -53,29 +54,37 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
     }
   }, [])
 
-  /** Speaks the word, and tells the engine only once it is actually audible. */
+  /** Plays the word, and tells the engine only once it is actually audible. */
   const play = useCallback(() => {
     if (!current) return
-    speech.speak(current.word, {
+    audio.play(current.wordId, current.word, {
       onStart: () => {
         void window.examiner.playWord().then((result) => {
           if (result.ok) onChange(result.value)
         })
       },
     })
-  }, [current, speech, onChange])
+  }, [current, audio, onChange])
+
+  // The next word is fetched while this one is being spelled, so the orb
+  // never waits on the disk with a room watching.
+  useEffect(() => {
+    const upcoming = session.asked[session.level]
+    const last = upcoming[upcoming.length - 1]
+    if (last) audio.preload(last.wordId)
+  }, [session.asked, session.level, audio])
 
   const next = useCallback(() => {
-    speech.cancel()
+    audio.cancel()
     void run(async () => {
       const result = await window.examiner.nextWord()
       if (result.ok) onChange(result.value)
       return result
     })
-  }, [run, speech, onChange])
+  }, [run, audio, onChange])
 
   const switchLevel = useCallback(() => {
-    speech.cancel()
+    audio.cancel()
     void run(async () => {
       const result = await window.examiner.switchLevel()
       if (result.ok) {
@@ -86,16 +95,16 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
       }
       return result
     })
-  }, [run, speech, onChange])
+  }, [run, audio, onChange])
 
   const end = useCallback(() => {
-    speech.cancel()
+    audio.cancel()
     void run(async () => {
       const result = await window.examiner.endSession()
       if (result.ok) onEnded(result.value)
       return result
     })
-  }, [run, speech, onEnded])
+  }, [run, audio, onEnded])
 
   const other: Level = session.level === 1 ? 2 : 1
   const askedHere = session.asked[session.level]
@@ -123,7 +132,7 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
           // with more moving parts.
           key={current.seq}
           word={current}
-          speaking={speech.speaking}
+          speaking={audio.speaking}
           onPlay={play}
           onNext={next}
         />
@@ -156,32 +165,39 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
           {askedHere.length === 1 ? 'word' : 'words'} so far
         </span>
 
-        <label className="stage__voice">
-          <span>Voice</span>
-          <select
-            value={speech.voiceName ?? ''}
-            disabled={speech.voices.length === 0}
-            onChange={(event) => {
-              speech.setVoiceName(event.target.value)
-            }}
-          >
-            {speech.voices.length === 0 ? (
-              <option value="">No voices installed</option>
-            ) : (
-              speech.voices.map((voice) => (
-                <option key={voice.name} value={voice.name}>
-                  {voice.name}
-                </option>
-              ))
-            )}
-          </select>
-        </label>
+        {audio.usingRecording ? (
+          // No voice picker: there is nothing to pick. Said out loud anyway,
+          // because "which voice is this child hearing" is the question the
+          // picker existed to answer, and it still deserves an answer.
+          <span className="stage__voice">Playing the recorded voice</span>
+        ) : (
+          <label className="stage__voice">
+            <span>Voice</span>
+            <select
+              value={speech.voiceName ?? ''}
+              disabled={speech.voices.length === 0}
+              onChange={(event) => {
+                speech.setVoiceName(event.target.value)
+              }}
+            >
+              {speech.voices.length === 0 ? (
+                <option value="">No voices installed</option>
+              ) : (
+                speech.voices.map((voice) => (
+                  <option key={voice.name} value={voice.name}>
+                    {voice.name}
+                  </option>
+                ))
+              )}
+            </select>
+          </label>
+        )}
       </footer>
 
-      {speech.voices.length > 0 && !speech.britishAvailable && (
+      {!audio.usingRecording && speech.voices.length > 0 && !speech.britishAvailable && (
         <p className="stage__notice">
-          This computer has no British voice installed, so the word is read in an American accent.
-          EX-011 replaces this with the same recording for every student.
+          No recording for this word, and this computer has no British voice installed, so it is
+          read in an American accent. Sync to fetch the recording.
         </p>
       )}
     </div>
