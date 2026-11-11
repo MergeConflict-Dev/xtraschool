@@ -84,11 +84,21 @@ app cannot be built or tested until it exists.
 - **Local development is hybrid**: Postgres in docker-compose, real GCP project for Cloud Storage, Vertex AI and Cloud TTS. Background jobs run inline; there is no broker.
 - **Examiner sign-in is email + OTP over SMTP.** No SMS provider, no DLT registration. Accounts are created by an organiser; there is no self-signup.
 - **The examiner app never hosts or joins a call.** Examiners run their own Teams or Zoom call and share their screen. The content-protected overlay is therefore the feature the product rests on.
-- **The desktop app is Windows only, and the installer is unsigned.** 30–50 examiners a year, and Microsoft documents that no certificate removes the SmartScreen prompt at that volume, so examiners click *More info → Run anyway*. `SH-022`'s training covers the dialog. Needs **Windows 10 build 19041+**: below that `setContentProtection` degrades to a black rectangle in the shared screen, so the app refuses to start a session. It needs **Windows 10 version 2004 (build 19041)** or later: below that `setContentProtection` degrades to a black rectangle in the shared screen rather than hiding, so the app refuses to start a session.
-
+- **The desktop app is Windows only, and the installer is unsigned.** 30–50 examiners a year, and Microsoft documents that no certificate removes the SmartScreen prompt at that volume, so examiners click *More info → Run anyway*. `SH-022`'s training covers the dialog. It needs **Windows 10 version 2004 (build 19041)** or later: below that `setContentProtection` degrades to a black rectangle in the shared screen rather than hiding, so the app refuses to start a session.
 - **TypeScript is held at 6.x.** TypeScript 7 is out, but `typescript-eslint` still caps at `<6.1.0`; upgrading would silently disable type-aware linting, including `no-floating-promises`. Move when typescript-eslint supports it.
 
 ## Progress
+
+**25 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
+19, the portal has its Words API, and the Evaluation module has not started.
+
+| Sheet | Done | Open |
+| --- | --- | --- |
+| Shared | 10 of 26 | Storage, roles, client generation, CD, packaging |
+| Portal | 2 of 49 | Everything except words — the shell itself is not built |
+| Examiner | 13 of 19 | The overlay, packaging, testing, pilot |
+
+### Shared foundation
 
 | Task | State |
 | --- | --- |
@@ -96,23 +106,70 @@ app cannot be built or tested until it exists.
 | `SH-002` Local dev stack | Done — docker-compose, extensions, `.env.example`, `dev-check`, make targets |
 | `SH-003` GitHub repo and CI | Done — `.github/workflows/ci.yml`. Branch protection still to set on GitHub. |
 | `SH-004` GCP and Terraform | Done — three roots. bootstrap + platform applied; `env` pending. |
+| `SH-009` Design system | Done — tokens and 11 primitives in `packages/ui`. Still not seen in a browser; `SH-010` adds screenshots. |
 | `SH-011` FastAPI skeleton | Done — layering, envelope, RFC 7807, request id, Alembic |
+| `SH-012` Pagination and filtering | Done — keyset helper, sort whitelist with an id tiebreaker, fingerprinted cursor, 71 tests |
 | `SH-013` Auth: email/password sessions | Done — Argon2id, Postgres sessions, CSRF, rate limits, reset links, `make seed` |
-| `SH-009` Design system | Done — tokens and 11 primitives in `packages/ui`. Not yet seen in a browser; `SH-010` adds screenshots. |
-| `SH-010` Storybook and visual regression | Next |
+| `SH-016` Background jobs | Done — `TaskQueue` port, inline locally, Cloud Tasks deployed, OIDC-verified handlers |
+| `SH-024` Transactional email | Done — SMTP over 587/465, templated OTP and reset mail, suppression list |
 
-Two things CI cannot do yet, by design: the OpenAPI drift check waits for the
-FastAPI app (`SH-011`/`SH-018`) and the Docker build waits for a Dockerfile
-(`SH-023`). Both jobs detect their own prerequisites and report a notice rather
-than passing silently.
+### Portal
 
-Still to do by hand on GitHub: branch protection on `main` (PR + 1 review + green
-checks), real team slugs in `.github/CODEOWNERS`, and secret scanning with push
-protection.
+| Task | State |
+| --- | --- |
+| `PT-038` Words API | Done — CRUD, soft delete, trigram search, version sequence driven by a Postgres trigger |
+| `PT-048` Words Excel import/export | Done — lenient headers, per-row reasons, dry run, round-tripping export |
+| `PT-047` App shell and Modules page | **Next** — the portal has no UI at all yet |
+| `PT-041` Examiner users and devices | Backlog — **the examiner app has never talked to a real portal** |
+| `PT-042` Examiner sync and session endpoints | Backlog — same; `scripts/fake-portal.mjs` stands in |
+
+### Spell Bee Examiner
+
+Thirteen done: app shell, secure storage and SQLite, email + OTP sign-in, word
+sync, new-words indicator, word list, session setup, exam engine, student
+stage, audio with offline cache, screen-share pre-flight, summary and upload,
+crash reporting and logs.
+
+| Task | State |
+| --- | --- |
+| `EX-019` Content-protection spike | **Partly done** — row 1 passes on build 26200: true `WDA_EXCLUDEFROMCAPTURE`, no black rectangle. Rows 2–10 (Teams, Zoom, previews, recordings, second display) are blank and need a person. |
+| `EX-010` Examiner overlay window | Backlog, 4d — **the feature the product rests on, and it does not exist yet.** Blocked on `EX-019` answering for Zoom. |
+| `EX-013` Installers and auto-update | Backlog, 3d — blocked on `SH-023` |
+| `EX-015` Playwright-Electron smoke | Backlog, 3d |
+| `EX-018` Teams and Zoom verification | Backlog, 2d — blocked on `EX-010`, `EX-013`, `EX-019` |
+| `EX-016` Live pilot sessions | Backlog, 3d — blocked on `EX-015`, `EX-018` |
+
+Sixteen days remain on the desktop app. Known gaps inside the done work, all
+recorded in `TASKS.xlsx`: the sync engine has never run in a real Electron
+process, `EX-011`'s "flag for regeneration" is local only because no portal
+endpoint owns it, `EX-014`'s *Send logs* saves a file that nothing uploads, and
+`EX-017` shipped without an output-device picker.
+
+### What CI can and cannot do
+
+The Docker build still waits for a Dockerfile (`SH-023`) and reports a notice
+rather than passing silently.
+
+**The OpenAPI drift check is now armed and will fail.** Its probe only asks
+whether `apps/api/src/extraschool_api/main.py` exists, and since `SH-011` it
+does — but the job then runs `pnpm run generate:api-client`, which is not
+defined until `SH-018`. Either land `SH-018` or widen the probe to look for the
+generator as well.
+
+Still to do by hand on GitHub: branch protection on `main` (PR + 1 review +
+green checks), real team slugs in `.github/CODEOWNERS`, and secret scanning with
+push protection.
 
 ## Suggested next prompt for Claude Code
 
-> Read README.md, docs/DEVELOPMENT.md and docs/DESIGN.md. Implement SH-009 from TASKS.xlsx: the packages/ui tokens and primitives from DESIGN.md §2, light and dark, with Storybook. Ask before changing any settled decision.
+The examiner app is the critical path, and one unanswered question gates four
+days of it:
+
+> Run the `EX-019` spike in `spikes/ex-019-content-protection` and fill in rows
+> 2–10 of its README — Teams and Zoom, live share, share preview, recording and
+> a second display. Test Zoom first: it is native and the most likely to differ.
+> Then implement `EX-010` from TASKS.xlsx. Ask before changing any settled
+> decision.
 
 ### Cost
 
