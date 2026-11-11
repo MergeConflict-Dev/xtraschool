@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.routing import APIRoute
 
 from extraschool_api.api.errors import register_error_handlers
 from extraschool_api.api.middleware import RequestContextMiddleware, configure_logging
@@ -35,6 +36,22 @@ OPENAPI_TAGS = [
     {"name": "spellbee", "description": "Words, audio, examiner devices, sessions."},
     {"name": "evaluation", "description": "Evaluations, entries, scoring, results."},
 ]
+
+
+def operation_id(route: APIRoute) -> str:
+    """Name an operation after its handler, so the client reads like one.
+
+    FastAPI's default folds the path and the verb into the id, which the
+    TypeScript generator then turns into method names like
+    `AuthService.loginApiAuthLoginPost()`. The handler name alone gives
+    `AuthService.login()` and `SpellbeeService.listWords()`.
+
+    This makes every handler name API surface, the way the tags above already
+    are: renaming `list_words` renames a client method. The ids have to stay
+    unique across the whole app for that, which `dump_openapi.py` checks on
+    every generation rather than leaving to FastAPI's warning.
+    """
+    return route.name
 
 
 def _refuse_an_incompatible_event_loop() -> None:
@@ -85,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         summary="Talent Portal and Spell Bee Examiner backend.",
         openapi_tags=OPENAPI_TAGS,
+        generate_unique_id_function=operation_id,
         lifespan=lifespan,
         # No interactive docs in production. The schema is published to the
         # client generator in CI; it does not need to be on the internet.

@@ -89,12 +89,12 @@ app cannot be built or tested until it exists.
 
 ## Progress
 
-**25 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
+**26 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
 19, the portal has its Words API, and the Evaluation module has not started.
 
 | Sheet | Done | Open |
 | --- | --- | --- |
-| Shared | 10 of 26 | Storage, roles, client generation, CD, packaging |
+| Shared | 11 of 26 | Storage, roles, observability, CD, packaging |
 | Portal | 2 of 49 | Everything except words — the shell itself is not built |
 | Examiner | 13 of 19 | The overlay, packaging, testing, pilot |
 
@@ -112,6 +112,7 @@ app cannot be built or tested until it exists.
 | `SH-013` Auth: email/password sessions | Done — Argon2id, Postgres sessions, CSRF, rate limits, reset links, `make seed` |
 | `SH-016` Background jobs | Done — `TaskQueue` port, inline locally, Cloud Tasks deployed, OIDC-verified handlers |
 | `SH-024` Transactional email | Done — SMTP over 587/465, templated OTP and reset mail, suppression list |
+| `SH-018` TypeScript client generation | Done — `make api-client`, committed `openapi.json`, drift check in CI |
 
 ### Portal
 
@@ -119,7 +120,7 @@ app cannot be built or tested until it exists.
 | --- | --- |
 | `PT-038` Words API | Done — CRUD, soft delete, trigram search, version sequence driven by a Postgres trigger |
 | `PT-048` Words Excel import/export | Done — lenient headers, per-row reasons, dry run, round-tripping export |
-| `PT-047` App shell and Modules page | **Next** — the portal has no UI at all yet |
+| `PT-047` App shell and Modules page | **Next** — unblocked by `SH-018`; the portal has no UI at all yet |
 | `PT-041` Examiner users and devices | Backlog — **the examiner app has never talked to a real portal** |
 | `PT-042` Examiner sync and session endpoints | Backlog — same; `scripts/fake-portal.mjs` stands in |
 
@@ -150,11 +151,10 @@ endpoint owns it, `EX-014`'s *Send logs* saves a file that nothing uploads, and
 The Docker build still waits for a Dockerfile (`SH-023`) and reports a notice
 rather than passing silently.
 
-**The OpenAPI drift check is now armed and will fail.** Its probe only asks
-whether `apps/api/src/extraschool_api/main.py` exists, and since `SH-011` it
-does — but the job then runs `pnpm run generate:api-client`, which is not
-defined until `SH-018`. Either land `SH-018` or widen the probe to look for the
-generator as well.
+The OpenAPI drift check is live as of `SH-018`. It regenerates
+`packages/api-client` and fails if the result differs from what is committed,
+so a changed endpoint and its client land in the same pull request. Run
+`make api-client` after touching the API.
 
 Still to do by hand on GitHub: branch protection on `main` (PR + 1 review +
 green checks), real team slugs in `.github/CODEOWNERS`, and secret scanning with

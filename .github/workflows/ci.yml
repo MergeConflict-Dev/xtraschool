@@ -181,6 +181,10 @@ jobs:
           uv sync --locked
           pnpm install --frozen-lockfile
           pnpm run generate:api-client
+          # --intent-to-add, or a brand new endpoint passes this check: its
+          # model and service files are untracked, and `git diff` does not
+          # look at untracked files. The stale client would then ship.
+          git add --intent-to-add packages/api-client
           if ! git diff --exit-code -- packages/api-client; then
             echo "::error::packages/api-client is stale. Run 'pnpm run generate:api-client' and commit."
             exit 1

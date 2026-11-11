@@ -2,7 +2,11 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src"
+    "rootDir": "./src",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"]
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  "comments": {
+    "lib": "DOM is not decoration here. The generated client is the fetch flavour, so its core reaches for fetch, Headers, FormData, Blob and AbortController. Node 22 has all of them at runtime; it is only the types that come from DOM, and @types/node does not supply them."
+  }
 }

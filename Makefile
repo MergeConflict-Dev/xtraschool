@@ -2,7 +2,7 @@
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
 .PHONY: help setup install env up down restart reset logs ps \
-        db-shell seed dev-check \
+        db-shell seed dev-check api api-client \
         lint format typecheck test check clean
 
 help: ## Show this help
@@ -54,6 +54,9 @@ api: ## Run the API with reload on http://127.0.0.1:8000
 	# ProactorEventLoop unless it is in a subprocess mode, and psycopg cannot
 	# run async on one -- every query would fail. --reload is a subprocess mode.
 	uv run uvicorn extraschool_api.main:create_app --factory --reload --port 8000
+
+api-client: ## Regenerate the TypeScript client from the API's OpenAPI schema
+	pnpm run generate:api-client
 
 # ----------------------------------------------------------------- quality
 lint: ## Lint Python and TypeScript

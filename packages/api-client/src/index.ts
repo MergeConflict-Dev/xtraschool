@@ -1,9 +1,44 @@
-/**
- * Generated TypeScript client for the FastAPI OpenAPI schema.
- *
- * GENERATED CODE — do not edit by hand. SH-018 wires up
- * openapi-typescript-codegen and a CI check that fails when this
- * directory is out of date with the API's OpenAPI document.
- */
+/* generated using openapi-typescript-codegen -- do not edit */
+/* istanbul ignore file */
+/* tslint:disable */
+/* eslint-disable */
+export { ApiClient } from './ApiClient';
 
-export const PACKAGE_NAME = '@extraschool/api-client'
+export { ApiError } from './core/ApiError';
+export { BaseHttpRequest } from './core/BaseHttpRequest';
+export { CancelablePromise, CancelError } from './core/CancelablePromise';
+export { OpenAPI } from './core/OpenAPI';
+export type { OpenAPIConfig } from './core/OpenAPI';
+
+export type { Acknowledged } from './models/Acknowledged';
+export type { Body_import_words } from './models/Body_import_words';
+export type { Envelope_Acknowledged_ } from './models/Envelope_Acknowledged_';
+export type { Envelope_Health_ } from './models/Envelope_Health_';
+export type { Envelope_ImportReportOut_ } from './models/Envelope_ImportReportOut_';
+export type { Envelope_Readiness_ } from './models/Envelope_Readiness_';
+export type { Envelope_SignedIn_ } from './models/Envelope_SignedIn_';
+export type { Envelope_UserOut_ } from './models/Envelope_UserOut_';
+export type { Envelope_WordOut_ } from './models/Envelope_WordOut_';
+export type { Health } from './models/Health';
+export type { HTTPValidationError } from './models/HTTPValidationError';
+export type { ImportReportOut } from './models/ImportReportOut';
+export type { LoginIn } from './models/LoginIn';
+export type { Meta } from './models/Meta';
+export type { Page_WordOut_ } from './models/Page_WordOut_';
+export type { PageMeta } from './models/PageMeta';
+export type { PasswordChangeIn } from './models/PasswordChangeIn';
+export type { Readiness } from './models/Readiness';
+export type { ResetConfirmIn } from './models/ResetConfirmIn';
+export type { ResetRequestIn } from './models/ResetRequestIn';
+export type { RowOutcomeOut } from './models/RowOutcomeOut';
+export type { Scope } from './models/Scope';
+export type { SignedIn } from './models/SignedIn';
+export type { UserOut } from './models/UserOut';
+export type { ValidationError } from './models/ValidationError';
+export type { WordIn } from './models/WordIn';
+export type { WordOut } from './models/WordOut';
+export type { WordPatch } from './models/WordPatch';
+
+export { AuthService } from './services/AuthService';
+export { HealthService } from './services/HealthService';
+export { SpellbeeService } from './services/SpellbeeService';

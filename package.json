@@ -2,7 +2,7 @@
   "name": "extraschool",
   "private": true,
   "version": "0.0.0",
-  "description": "ExtraSchool Talent Platform — portal and Spell Bee examiner app",
+  "description": "ExtraSchool Talent Platform \u2014 portal and Spell Bee examiner app",
   "packageManager": "pnpm@10.33.0",
   "engines": {
     "node": ">=22.18.0"
@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --build --verbose",
+    "generate:api-client": "node infra/scripts/generate-api-client.mjs",
     "test": "pnpm -r --if-present test",
     "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck"
   },
@@ -23,11 +24,12 @@
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
+    "openapi-typescript-codegen": "0.31.0",
     "prettier": "3.9.10",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1"
   },
   "comments": {
-    "typescript": "Held at 6.x deliberately. TypeScript 7 (the native port) is released, but typescript-eslint 8.x declares `typescript: >=4.8.4 <6.1.0`, so moving to 7 silently drops type-aware linting — including no-floating-promises and no-misused-promises, which are the rules that catch real bugs in async code. Move to 7 when typescript-eslint supports it."
+    "typescript": "Held at 6.x deliberately. TypeScript 7 (the native port) is released, but typescript-eslint 8.x declares `typescript: >=4.8.4 <6.1.0`, so moving to 7 silently drops type-aware linting \u2014 including no-floating-promises and no-misused-promises, which are the rules that catch real bugs in async code. Move to 7 when typescript-eslint supports it."
   }
 }

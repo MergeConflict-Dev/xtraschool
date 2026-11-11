@@ -189,3 +189,53 @@ class TestProductionHardening:
         )
         assert prod.docs_url is None
         assert prod.openapi_url is None
+
+
+class TestOperationIds:
+    """The names SH-018's generated TypeScript client is built from.
+
+    `main.operation_id` names each operation after its handler, so a route
+    called `list_words` becomes `SpellbeeService.listWords()`. That makes
+    handler names API surface: renaming one renames a client method, and two
+    handlers sharing a name silently collapse into a single client method
+    that reaches whichever endpoint the generator wrote last.
+    """
+
+    def test_ids_are_the_handler_names(self, app: FastAPI) -> None:
+        """Not FastAPI's default, which folds in the path and the verb.
+
+        The default would give `loginApiAuthLoginPost()`. This is the
+        assertion that keeps the client readable.
+        """
+        schema = app.openapi()
+        ids = {
+            operation["operationId"]
+            for operations in schema["paths"].values()
+            for method, operation in operations.items()
+            if method in {"get", "post", "put", "patch", "delete"}
+        }
+        assert {"login", "list_words", "health"} <= ids
+        assert not any("_api_" in name for name in ids)
+
+    def test_ids_are_unique(self, app: FastAPI) -> None:
+        schema = app.openapi()
+        ids = [
+            operation["operationId"]
+            for operations in schema["paths"].values()
+            for method, operation in operations.items()
+            if method in {"get", "post", "put", "patch", "delete"}
+        ]
+        duplicates = {name for name in ids if ids.count(name) > 1}
+        assert not duplicates, (
+            f"These handlers share a name, so the generated client would lose one: {duplicates}. "
+            "Rename one of them."
+        )
+
+    def test_task_handlers_stay_out_of_the_schema(self, app: FastAPI) -> None:
+        """Cloud Tasks calls those; no browser ever does, so no client method.
+
+        They are also the one router whose handler names are not guaranteed
+        unique against the public API, which is a second reason to keep them
+        out of the document the client is generated from.
+        """
+        assert not [path for path in app.openapi()["paths"] if "_tasks" in path]

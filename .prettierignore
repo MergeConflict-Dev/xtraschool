@@ -6,5 +6,8 @@ out
 prototype
 spikes
 packages/api-client/src
+# Dumped from the FastAPI app by `make api-client`, formatted by json.dumps.
+# Letting prettier reformat it would make every regeneration a drift failure.
+packages/api-client/openapi.json
 pnpm-lock.yaml
 *.md

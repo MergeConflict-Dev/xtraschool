@@ -81,9 +81,15 @@ export default tseslint.config(
 
   // Config files and build scripts sit outside every tsconfig, so type-aware
   // rules cannot run on them. apps/*/scripts holds launchers that have to be
-  // plain Node — they run before the app is built.
+  // plain Node — they run before the app is built — and infra/scripts holds
+  // repo tooling, which runs before anything is installed at all.
   {
-    files: ['**/*.config.{js,mjs,cjs,ts,mts}', '*.{js,mjs,cjs}', 'apps/*/scripts/*.mjs'],
+    files: [
+      '**/*.config.{js,mjs,cjs,ts,mts}',
+      '*.{js,mjs,cjs}',
+      'apps/*/scripts/*.mjs',
+      'infra/scripts/*.mjs',
+    ],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: { ...globals.node },
