@@ -943,6 +943,7 @@
     },
     "/api/words": {
       "get": {
+        "description": "Cursor-paged by default; numbered when `page` is given.\n\nThe examiner syncs with cursors, which is the right algorithm for walking\na whole list that is being written to. The portal's table needs to jump\nto page 7, which a cursor cannot express, so it asks for numbers instead.\n`page` wins over `cursor` rather than erroring, because the two cannot\nboth be honoured and a client that sent both has already decided.",
         "operationId": "list_words",
         "parameters": [
           {
@@ -1017,6 +1018,37 @@
               ],
               "description": "Only words edited at or after this time.",
               "title": "Updated Since"
+            }
+          },
+          {
+            "description": "Numbered pages instead of a cursor, for the portal's word table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Numbered pages instead of a cursor, for the portal's word table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
             }
           },
           {

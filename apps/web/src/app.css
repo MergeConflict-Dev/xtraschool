@@ -601,3 +601,300 @@ a.es-module:hover .es-card {
   color: var(--text2);
   word-break: break-word;
 }
+
+/* --------------------------------------------------------- Spell Bee (PT-040) */
+
+.es-page__head--split {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.es-page__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* An anchor that has to look and sit like a button: both download
+   endpoints answer with a file, and a link is what downloads one. */
+a.es-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.es-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.es-linkBtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--acc);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.es-dash {
+  color: var(--faint);
+}
+
+.es-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ------------------------------------------------------------- add a word */
+
+.es-addword__grid {
+  display: grid;
+  grid-template-columns: minmax(160px, 1.1fr) minmax(200px, 1.6fr) 130px 130px auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.es-addword__action {
+  /* Aligns the button with the inputs, not with their labels. */
+  padding-top: 22px;
+}
+
+.es-addword__failure {
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1000px) {
+  .es-addword__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .es-addword__action {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+}
+
+/* --------------------------------------------------------------- filters */
+
+.es-filters {
+  margin: 16px 0;
+}
+
+.es-filters__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.es-filters__row--audio {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  align-items: center;
+}
+
+.es-filters__search {
+  flex: 1 1 260px;
+}
+
+.es-filters__voice {
+  flex: 0 1 320px;
+}
+
+.es-filters__clear {
+  margin-top: 22px;
+}
+
+.es-filters__note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text2);
+  cursor: pointer;
+}
+
+/* ----------------------------------------------------------------- table */
+
+.es-play {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--acc);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.es-play:hover:not(:disabled) {
+  background: var(--accs);
+  border-color: var(--acc);
+}
+
+.es-play:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.es-play[aria-pressed='true'] {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: #fff;
+}
+
+.es-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px; /* DESIGN.md 3.11 */
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-word__flag {
+  font-weight: 600;
+}
+
+.es-rowActions {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.es-rowActions__remove {
+  color: var(--red);
+}
+
+/* ------------------------------------------------------- edit slide-over */
+
+.es-editword {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.es-meta {
+  margin: 8px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  gap: 10px;
+}
+
+.es-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12.5px;
+}
+
+.es-meta dt {
+  color: var(--muted);
+}
+
+.es-meta dd {
+  margin: 0;
+  color: var(--text2);
+}
+
+/* ---------------------------------------------------------------- import */
+
+.es-import {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.es-import__pick input[type='file'] {
+  font: inherit;
+  font-size: 13px;
+}
+
+.es-import__hint,
+.es-import__note,
+.es-import__busy {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-import__counts {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+
+.es-import__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.es-import__heading {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-import__rows {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 340px;
+  overflow: auto;
+}
+
+.es-import__rows li {
+  display: grid;
+  grid-template-columns: 76px minmax(90px, 1fr) 86px minmax(0, 2fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+
+.es-import__rowno {
+  color: var(--muted);
+}
+
+.es-import__rowword {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-import__reason {
+  color: var(--muted);
+  font-size: 12.5px;
+}

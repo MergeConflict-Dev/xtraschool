@@ -150,7 +150,7 @@ in July.
 
 ### 3.2 Pagination, filtering, sorting (mandatory on every list)
 - Cursor pagination by default: `?limit=25&cursor=<opaque>`; response `meta: { next_cursor, has_more, total? }`. Keyset on `(sort_key, id)`; `total` returned only when `include_total=true` (counted with a separate cheap query, cached 30 s).
-- Offset pagination (`?page=&page_size=`) only for admin tables under 10k rows.
+- Offset pagination (`?page=&page_size=`) only for admin tables under 10k rows. Built in `paginate_by_offset` (PT-040, for the portal's word table): a separate helper rather than a flag on the keyset one, it refuses above 10k rows with a 422 instead of getting quietly slower, and it counts fresh rather than from the 30 s total cache — for a numbered pager the total is not a figure on the page, it is which pages exist.
 - Filters are explicit query params validated by Pydantic (`state`, `class`, `school`, `status`, `flag`, `q`). Free text `q` uses Postgres trigram `ILIKE` on indexed columns; never `%q%` on unindexed text.
 - Sorting via `?sort=-total,name` whitelist per endpoint. Unknown field → 422.
 - Max `limit` 200; default 25; lists above 10k rows are export jobs, not pages.

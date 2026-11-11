@@ -542,3 +542,116 @@ class TestAudio:
 
         row = Word(word="atlas", level=1, scope="both")
         assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") is None
+
+
+class TestNumberedPages:
+    """`?page=` for the portal's word table (PT-040).
+
+    Section 3.2 permits offset paging for admin tables under 10k rows, and a
+    `< 1 2 ... n >` control cannot be driven by a cursor: it has to ask for
+    page 7 without having walked pages 1 to 6.
+    """
+
+    async def test_returns_the_requested_page(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        for n in range(1, 8):
+            make_word(f"word{n:02d}")
+
+        body = (await client.get("/api/words?page=2&page_size=3&sort=word")).json()
+
+        assert [row["word"] for row in body["data"]] == ["word04", "word05", "word06"]
+
+    async def test_counts_without_being_asked(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        """A numbered pager with no total has one button.
+
+        Unlike the cursor path, where `include_total` is opt-in because it
+        costs a second query, the page count *is* the control.
+        """
+        for n in range(1, 6):
+            make_word(f"word{n:02d}")
+
+        body = (await client.get("/api/words?page=1&page_size=2")).json()
+
+        assert body["meta"]["total"] == 5
+        assert body["meta"]["has_more"] is True
+
+    async def test_the_last_page_says_there_is_no_more(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        for n in range(1, 6):
+            make_word(f"word{n:02d}")
+
+        body = (await client.get("/api/words?page=3&page_size=2")).json()
+
+        assert len(body["data"]) == 1
+        assert body["meta"]["has_more"] is False
+
+    async def test_a_page_past_the_end_is_empty_rather_than_an_error(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        """Stale links and a filter applied from page 9 both land here.
+
+        404 would be wrong: the list exists, the page is just beyond it, and
+        the total in the same response is what the client needs to recover.
+        """
+        make_word("atlas")
+
+        body = (await client.get("/api/words?page=50&page_size=20")).json()
+
+        assert body["data"] == []
+        assert body["meta"]["total"] == 1
+
+    async def test_carries_no_cursor(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        """Mixing the two schemes gives a page that belongs to neither."""
+        for n in range(1, 4):
+            make_word(f"word{n:02d}")
+
+        body = (await client.get("/api/words?page=1&page_size=1")).json()
+
+        assert body["meta"]["next_cursor"] is None
+
+    async def test_page_wins_over_cursor(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        for n in range(1, 6):
+            make_word(f"word{n:02d}")
+
+        first = (await client.get("/api/words?limit=2&sort=word")).json()
+        cursor = first["meta"]["next_cursor"]
+        assert cursor
+
+        body = (await client.get(f"/api/words?page=1&page_size=2&sort=word&cursor={cursor}")).json()
+
+        assert [row["word"] for row in body["data"]] == ["word01", "word02"]
+
+    async def test_honours_the_filters(
+        self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
+    ) -> None:
+        make_word("atlas", level=1)
+        make_word("borrow", level=2, meaning="to take")
+        make_word("candle", level=2, meaning="wax")
+
+        body = (await client.get("/api/words?page=1&page_size=10&level=2&sort=word")).json()
+
+        assert [row["word"] for row in body["data"]] == ["borrow", "candle"]
+        assert body["meta"]["total"] == 2
+
+    async def test_rejects_an_unknown_sort_field(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        response = await client.get("/api/words?page=1&sort=nonsense")
+        assert response.status_code == 422
+
+    async def test_refuses_a_page_size_above_the_cap(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        assert (await client.get("/api/words?page=1&page_size=500")).status_code == 422
+
+    async def test_refuses_page_zero(self, client: AsyncClient, signed_in: User) -> None:
+        """1-based, because the pager it drives is."""
+        assert (await client.get("/api/words?page=0")).status_code == 422

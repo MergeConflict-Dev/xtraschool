@@ -469,16 +469,108 @@ async def paginate[T](
     )
 
 
+# ------------------------------------------- offset paging, for admin tables
+
+#: Section 3.2 permits offset paging "only for admin tables under 10k rows".
+#: Enforced rather than trusted: the cost of OFFSET grows with the offset, so
+#: the page that hurts is the last one of a list somebody is paging to the
+#: end of -- which is the only reason they are paging at all.
+OFFSET_ROW_CEILING = 10_000
+
+DEFAULT_PAGE_SIZE = 20
+
+
+@dataclass(frozen=True)
+class OffsetParams:
+    page: int
+    page_size: int
+    sort: str | None
+
+
+@dataclass(frozen=True)
+class OffsetResult[T]:
+    rows: list[T]
+    meta: PageMeta
+    page: int
+    page_size: int
+
+
+async def paginate_by_offset[T](
+    session: AsyncSession,
+    stmt: Select[tuple[T]],
+    *,
+    params: OffsetParams,
+    sorting: Sorting,
+    cache: TotalCache | None = None,
+) -> OffsetResult[T]:
+    """Run `stmt` as one numbered page.
+
+    A separate function rather than a flag on `paginate`, because the two
+    answer different questions and share only their sort whitelist. Keyset
+    paging says "what comes after this row"; this says "rows 41 to 60 of
+    860", which is the only thing a `< 1 2 ... n >` control can ask.
+
+    It is for admin tables, and it is the worse algorithm. Both facts are
+    why it refuses above OFFSET_ROW_CEILING instead of quietly getting
+    slower, and why `total` is always counted: a numbered pager without a
+    page count is a pager with one button.
+
+    The sort is still made total by `Sorting` (the id tiebreaker). Offset
+    paging over a non-total order does not merely vary between runs -- it
+    shows the same row on two pages and omits another, which on a word list
+    reads as data loss.
+    """
+    resolved = sorting.resolve(params.sort)
+
+    total = await count_matching(session, stmt, cache=cache, fresh=True)
+    if total > OFFSET_ROW_CEILING:
+        raise ProblemError(
+            422,
+            ErrorCode.VALIDATION_FAILED,
+            f"This list has {total:,} rows, and numbered pages are only for "
+            f"lists under {OFFSET_ROW_CEILING:,}. Use ?cursor= instead.",
+        )
+
+    offset = (params.page - 1) * params.page_size
+    result = await session.execute(
+        stmt.order_by(*resolved.order_by).offset(offset).limit(params.page_size)
+    )
+    rows: list[T] = list(result.scalars().all())
+
+    return OffsetResult(
+        rows=rows,
+        # next_cursor is null: there is no cursor to carry, and inventing one
+        # would let a client mix the two schemes and get a page that belongs
+        # to neither.
+        meta=PageMeta(next_cursor=None, has_more=offset + len(rows) < total, total=total),
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+
 async def count_matching(
-    session: AsyncSession, stmt: Select[Any], *, cache: TotalCache | None = None
+    session: AsyncSession,
+    stmt: Select[Any],
+    *,
+    cache: TotalCache | None = None,
+    fresh: bool = False,
 ) -> int:
     """How many rows match, ignoring the page window.
 
     `order_by(None)` before wrapping: Postgres rejects ORDER BY on a column
     that is not selected in some subquery shapes, and sorting rows nobody
     will see is wasted work regardless.
+
+    `fresh=True` skips the cache in both directions. For `include_total` on a
+    cursor list the count is a figure on a page and 30 seconds of staleness
+    costs nothing. For a numbered pager it is the control itself: a stale
+    total after an import leaves page 9 listed and empty, or hides the page
+    the words just landed on.
     """
     counted = select(func.count()).select_from(stmt.order_by(None).limit(None).subquery())
+    if fresh:
+        return int((await session.execute(counted)).scalar_one())
+
     store = totals if cache is None else cache
     key = _cache_key(counted)
 
@@ -504,8 +596,12 @@ def page(result: PageResult[Any], items: Sequence[Any], request_id: str | None =
 
 __all__ = [
     "DEFAULT_LIMIT",
+    "DEFAULT_PAGE_SIZE",
     "MAX_LIMIT",
     "MAX_SORT_FIELDS",
+    "OFFSET_ROW_CEILING",
+    "OffsetParams",
+    "OffsetResult",
     "PageParams",
     "PageParamsDep",
     "PageResult",
@@ -519,5 +615,6 @@ __all__ = [
     "page",
     "page_params",
     "paginate",
+    "paginate_by_offset",
     "totals",
 ]

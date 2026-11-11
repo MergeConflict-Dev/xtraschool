@@ -31,7 +31,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from extraschool_api.api.deps import CurrentUserDep
 from extraschool_api.api.envelope import Envelope, Page, envelope
 from extraschool_api.api.errors import ErrorCode, ProblemError
-from extraschool_api.api.pagination import PageParamsDep
+from extraschool_api.api.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_LIMIT,
+    OffsetParams,
+    PageParamsDep,
+)
 from extraschool_api.db import SessionDep
 from extraschool_api.models.word import (
     MAX_MEANING_LENGTH,
@@ -128,7 +133,39 @@ async def list_words(
         datetime | None,
         Query(description="Only words edited at or after this time."),
     ] = None,
+    page: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            description=(
+                "Numbered pages instead of a cursor, for the portal's word "
+                "table. Section 3.2 allows this for admin tables under 10k "
+                "rows; above that it is a 422. Ignores ?cursor=."
+            ),
+        ),
+    ] = None,
+    page_size: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_PAGE_SIZE,
 ) -> Page[WordOut]:
+    """Cursor-paged by default; numbered when `page` is given.
+
+    The examiner syncs with cursors, which is the right algorithm for walking
+    a whole list that is being written to. The portal's table needs to jump
+    to page 7, which a cursor cannot express, so it asks for numbers instead.
+    `page` wins over `cursor` rather than erroring, because the two cannot
+    both be honoured and a client that sent both has already decided.
+    """
+    if page is not None:
+        numbered = await service.list_words_by_page(
+            session,
+            params=OffsetParams(page=page, page_size=page_size, sort=params.sort),
+            q=q,
+            level=level,
+            scope=scope,
+            updated_since=updated_since,
+        )
+        meta = numbered.meta.model_copy(update={"request_id": _rid(request)})
+        return Page[WordOut](data=[WordOut.of(row) for row in numbered.rows], meta=meta)
+
     result = await service.list_words(
         session, params=params, q=q, level=level, scope=scope, updated_since=updated_since
     )

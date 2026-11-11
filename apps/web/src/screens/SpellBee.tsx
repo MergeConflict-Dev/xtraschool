@@ -1,28 +1,167 @@
-import { Card } from '@extraschool/ui'
+import type { WordOut } from '@extraschool/api-client'
+import { Button, ConfirmModal, Pager, toast } from '@extraschool/ui'
+import { useState } from 'react'
 
-/**
- * The Spell Bee module's own screen is `PT-040`.
- *
- * This exists so the route in `PT-047`'s acceptance is real — the Modules
- * card has somewhere to go, the breadcrumb has a second level, and the
- * shell can be navigated end to end — without pretending the word table is
- * here. `PT-040` replaces the whole file.
- */
+import { errorMessage } from '../api/client'
+import { AddWord } from '../spellbee/AddWord'
+import { EditWord } from '../spellbee/EditWord'
+import { ImportWords } from '../spellbee/ImportWords'
+import { PAGE_SIZE, useWordFilters } from '../spellbee/filters'
+import { useSpeaker } from '../spellbee/useSpeak'
+import { useRemoveWord, useWords } from '../spellbee/useWords'
+import { WordFilterBar } from '../spellbee/WordFilters'
+import { WordTable } from '../spellbee/WordTable'
+
+/** DESIGN.md 3.11. The word list the examiner app syncs from. */
 export function SpellBee() {
+  const { filters, setFilter, reset, isFiltered } = useWordFilters()
+  const words = useWords(filters)
+  const speaker = useSpeaker()
+  const remove = useRemoveWord()
+
+  const [withMeaning, setWithMeaning] = useState(false)
+  const [editing, setEditing] = useState<WordOut | null>(null)
+  const [removing, setRemoving] = useState<WordOut | null>(null)
+  const [importing, setImporting] = useState(false)
+
+  const rows = words.data?.data ?? []
+  const total = words.data?.meta?.total ?? 0
+
+  async function confirmRemove() {
+    if (!removing) return
+    try {
+      await remove.mutateAsync(removing)
+      toast.success(`Removed ${removing.word}.`)
+      setRemoving(null)
+    } catch (error) {
+      toast.error(errorMessage(error, 'Could not remove that word.'))
+    }
+  }
+
   return (
     <div className="es-page">
-      <header className="es-page__head">
-        <h1>Spell Bee</h1>
-        <p className="es-page__lede">Words, audio and the examiner app.</p>
+      <header className="es-page__head es-page__head--split">
+        <div>
+          <h1>Spell Bee</h1>
+          <p className="es-page__lede">
+            {words.isPending
+              ? 'Loading the word list…'
+              : `${total.toLocaleString('en-IN')} ${total === 1 ? 'word' : 'words'}${
+                  isFiltered ? ' match these filters' : ' on the list'
+                }.`}
+          </p>
+        </div>
+
+        <div className="es-page__actions">
+          <Button variant="primary" onClick={() => setImporting(true)}>
+            Upload Excel
+          </Button>
+          {/*
+            Plain links, not fetch-and-blob. Both endpoints answer with a
+            file and the request is same-origin, so the cookie goes with it
+            and the browser's own download handles the rest -- including a
+            name from Content-Disposition, which a blob URL loses.
+          */}
+          <a className="es-btn" href="/api/words/template" download>
+            Template
+          </a>
+          <a className="es-btn" href={exportHref(filters)} download>
+            Export Excel
+          </a>
+        </div>
       </header>
 
-      <Card title="Not built yet">
-        <p>
-          The word list, Excel import and audio live here when <code>PT-040</code> lands. The API
-          behind them is already running: words, import and export are <code>PT-038</code> and{' '}
-          <code>PT-048</code>.
+      <AddWord />
+
+      <WordFilterBar
+        filters={filters}
+        setFilter={setFilter}
+        reset={reset}
+        isFiltered={isFiltered}
+        speaker={speaker}
+        withMeaning={withMeaning}
+        setWithMeaning={setWithMeaning}
+      />
+
+      {words.isError ? (
+        <p className="es-notice" role="alert">
+          {errorMessage(words.error, 'The word list could not be loaded.')}{' '}
+          <button type="button" className="es-linkBtn" onClick={() => void words.refetch()}>
+            Try again
+          </button>
         </p>
-      </Card>
+      ) : (
+        <>
+          <WordTable
+            words={rows}
+            speaker={speaker}
+            withMeaning={withMeaning}
+            onEdit={setEditing}
+            onRemove={setRemoving}
+            empty={
+              words.isPending ? (
+                'Loading…'
+              ) : isFiltered ? (
+                <span>
+                  No words match these filters.{' '}
+                  <button type="button" className="es-linkBtn" onClick={reset}>
+                    Clear them
+                  </button>
+                  .
+                </span>
+              ) : (
+                'No words yet. Add one above, or upload a spreadsheet.'
+              )
+            }
+          />
+
+          {total > PAGE_SIZE && (
+            <Pager
+              page={filters.page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              itemLabel="words"
+              onPageChange={(page) => setFilter({ page })}
+            />
+          )}
+        </>
+      )}
+
+      <EditWord word={editing} onClose={() => setEditing(null)} />
+      <ImportWords open={importing} onClose={() => setImporting(false)} />
+
+      <ConfirmModal
+        open={removing !== null}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => void confirmRemove()}
+        destructive
+        loading={remove.isPending}
+        title="Remove this word?"
+        message={
+          removing ? (
+            <>
+              “{removing.word}” stops being drawn in new sessions, and disappears from the examiner
+              app at its next sync. Results that already used it are not affected.
+            </>
+          ) : null
+        }
+        confirmLabel={removing ? `Remove ${removing.word}` : 'Remove'}
+      />
     </div>
   )
+}
+
+/**
+ * The export carries the filters, so what downloads is what is on screen.
+ *
+ * Built by hand rather than through the client because this is an href, not
+ * a fetch — see the comment at the buttons.
+ */
+export function exportHref(filters: ReturnType<typeof useWordFilters>['filters']): string {
+  const params = new URLSearchParams()
+  if (filters.q) params.set('q', filters.q)
+  if (filters.level !== null) params.set('level', String(filters.level))
+  if (filters.scope !== null) params.set('scope', filters.scope)
+  const query = params.toString()
+  return query ? `/api/words/export?${query}` : '/api/words/export'
 }

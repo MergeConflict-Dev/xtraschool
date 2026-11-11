@@ -33,7 +33,15 @@ from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
-from extraschool_api.api.pagination import PageParams, PageResult, Sorting, paginate
+from extraschool_api.api.pagination import (
+    OffsetParams,
+    OffsetResult,
+    PageParams,
+    PageResult,
+    Sorting,
+    paginate,
+    paginate_by_offset,
+)
 from extraschool_api.models.word import Scope, Word
 from extraschool_api.repositories import words as repo
 from extraschool_api.services import word_sheets as sheets
@@ -113,6 +121,29 @@ async def list_words(
 ) -> PageResult[Word]:
     stmt = repo.listing(q=q, level=level, scope=scope, updated_since=updated_since)
     return await paginate(session, stmt, params=params, sorting=SORTING)
+
+
+async def list_words_by_page(
+    session: AsyncSession,
+    *,
+    params: OffsetParams,
+    q: str | None = None,
+    level: int | None = None,
+    scope: Any = None,
+    updated_since: datetime | None = None,
+) -> OffsetResult[Word]:
+    """The same list, numbered.
+
+    The portal's word table is an admin table with a `< 1 2 ... n >` pager
+    (DESIGN.md 2.4), and that control cannot be driven by a cursor: it has to
+    be able to ask for page 7 without having walked pages 1 to 6. Section 3.2
+    permits offset paging for exactly this case, and `paginate_by_offset`
+    refuses above 10k rows rather than letting it rot.
+
+    The examiner syncs with cursors and is unaffected.
+    """
+    stmt = repo.listing(q=q, level=level, scope=scope, updated_since=updated_since)
+    return await paginate_by_offset(session, stmt, params=params, sorting=SORTING)
 
 
 async def get_word(session: AsyncSession, word_id: uuid.UUID) -> Word:

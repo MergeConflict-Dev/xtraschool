@@ -15,6 +15,13 @@ export class SpellbeeService {
   constructor(public readonly httpRequest: BaseHttpRequest) {}
   /**
    * List words
+   * Cursor-paged by default; numbered when `page` is given.
+   *
+   * The examiner syncs with cursors, which is the right algorithm for walking
+   * a whole list that is being written to. The portal's table needs to jump
+   * to page 7, which a cursor cannot express, so it asks for numbers instead.
+   * `page` wins over `cursor` rather than erroring, because the two cannot
+   * both be honoured and a client that sent both has already decided.
    * @returns Page_WordOut_ Successful Response
    * @throws ApiError
    */
@@ -23,6 +30,8 @@ export class SpellbeeService {
     level,
     scope,
     updatedSince,
+    page,
+    pageSize = 20,
     limit = 25,
     cursor,
     sort,
@@ -41,6 +50,11 @@ export class SpellbeeService {
      * Only words edited at or after this time.
      */
     updatedSince?: (string | null),
+    /**
+     * Numbered pages instead of a cursor, for the portal's word table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.
+     */
+    page?: (number | null),
+    pageSize?: number,
     /**
      * How many rows to return. At most 200.
      */
@@ -66,6 +80,8 @@ export class SpellbeeService {
         'level': level,
         'scope': scope,
         'updated_since': updatedSince,
+        'page': page,
+        'page_size': pageSize,
         'limit': limit,
         'cursor': cursor,
         'sort': sort,

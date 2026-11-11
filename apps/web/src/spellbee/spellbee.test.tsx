@@ -1,0 +1,326 @@
+import type { WordOut } from '@extraschool/api-client'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { api } from '../api/client'
+import { RequireAuth } from '../auth/guards'
+import { SpellBee, exportHref } from '../screens/SpellBee'
+import { anApiError, renderApp, signedInAs } from '../test-utils'
+import { spokenText } from './useSpeak'
+
+function aWord(overrides: Partial<WordOut> = {}): WordOut {
+  return {
+    id: 'w-1',
+    word: 'atlas',
+    meaning: 'a book of maps',
+    level: 1,
+    scope: 'both',
+    has_audio: false,
+    audio_url: null,
+    audio_hash: null,
+    created_at: '2026-10-01T10:00:00Z',
+    updated_at: '2026-10-01T10:00:00Z',
+    version: 7,
+    ...overrides,
+  }
+}
+
+function listReturns(words: WordOut[], total = words.length) {
+  return vi
+    .spyOn(api.spellbee, 'listWords')
+    .mockResolvedValue({ data: words, meta: { total, has_more: false, next_cursor: null } })
+}
+
+function renderSpellBee(route = '/spell-bee') {
+  signedInAs()
+  return renderApp(
+    <Routes>
+      <Route element={<RequireAuth />}>
+        <Route path="/spell-bee" element={<SpellBee />} />
+      </Route>
+      <Route path="/sign-in" element={<p>sign-in screen</p>} />
+    </Routes>,
+    { route },
+  )
+}
+
+beforeEach(() => {
+  // jsdom has no speech synthesis. The screen has to render without it --
+  // and say so -- rather than throwing, which is also what an older browser
+  // or a locked-down machine looks like.
+  vi.stubGlobal('speechSynthesis', undefined)
+})
+
+describe('the word list', () => {
+  it('shows the words and the count', async () => {
+    listReturns([aWord(), aWord({ id: 'w-2', word: 'borrow', meaning: 'to take' })], 2)
+    renderSpellBee()
+
+    expect(await screen.findByText('atlas')).toBeInTheDocument()
+    expect(screen.getByText('borrow')).toBeInTheDocument()
+    expect(screen.getByText(/2 words on the list/)).toBeInTheDocument()
+  })
+
+  it('asks for 20 a page, which is what the acceptance says', async () => {
+    const list = listReturns([aWord()])
+    renderSpellBee()
+
+    await screen.findByText('atlas')
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, pageSize: 20 }))
+  })
+
+  it('flags a level 2 word with no meaning, because it cannot be run', async () => {
+    listReturns([aWord({ level: 2, meaning: null })])
+    renderSpellBee()
+
+    expect(await screen.findByText(/needs a meaning/i)).toBeInTheDocument()
+  })
+
+  it('says the list is empty differently when a filter is hiding it', async () => {
+    listReturns([], 0)
+    renderSpellBee('/spell-bee?q=zzz')
+
+    expect(await screen.findByText(/no words match these filters/i)).toBeInTheDocument()
+  })
+
+  it('offers to add one when the list is genuinely empty', async () => {
+    listReturns([], 0)
+    renderSpellBee()
+
+    expect(await screen.findByText(/no words yet/i)).toBeInTheDocument()
+  })
+
+  it('offers a retry rather than an empty table when the call fails', async () => {
+    vi.spyOn(api.spellbee, 'listWords').mockRejectedValue(anApiError('internal_error', 500))
+    renderSpellBee()
+
+    // The server's own `detail` wins over anything invented here: it is
+    // written for a person and may say something specific about why.
+    expect(await screen.findByRole('alert')).toHaveTextContent(/stub: internal_error/)
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+})
+
+describe('filters in the URL', () => {
+  it('reads the filters out of the query string', async () => {
+    const list = listReturns([aWord()])
+    renderSpellBee('/spell-bee?q=atl&level=2&scope=state&sort=-created_at')
+
+    await screen.findByText('atlas')
+    expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'atl', level: 2, scope: 'state', sort: '-created_at' }),
+    )
+  })
+
+  it('ignores a scope that is not one of the three', async () => {
+    const list = listReturns([aWord()])
+    renderSpellBee('/spell-bee?scope=nonsense')
+
+    await screen.findByText('atlas')
+    expect(list).toHaveBeenCalledWith(expect.not.objectContaining({ scope: 'nonsense' }))
+  })
+
+  it('reads a page straight from the URL, which a cursor could not do', async () => {
+    const list = listReturns([aWord()], 100)
+    renderSpellBee('/spell-bee?page=4')
+
+    await screen.findByText('atlas')
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 4 }))
+  })
+
+  it('goes back to page 1 when a filter changes', async () => {
+    const list = listReturns([aWord()], 100)
+    renderSpellBee('/spell-bee?page=4')
+    const user = userEvent.setup()
+
+    await screen.findByText('atlas')
+    // "Level" labels two different selects: the add form's and the filter
+    // bar's. Scoped, or this picks whichever renders first.
+    const filters = screen.getByLabelText(/search/i).closest('.es-card') as HTMLElement
+    await user.selectOptions(within(filters).getByLabelText(/^level$/i), '2')
+
+    await waitFor(() =>
+      expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, level: 2 })),
+    )
+  })
+
+  it('debounces the search rather than calling on every keystroke', async () => {
+    const list = listReturns([aWord()], 1)
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    await screen.findByText('atlas')
+    list.mockClear()
+
+    await user.type(screen.getByLabelText(/search/i), 'atl')
+
+    // Three keystrokes, and the query has not moved yet.
+    expect(list).not.toHaveBeenCalled()
+    await waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ q: 'atl' })))
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the pager', () => {
+  it('appears only when there is more than one page', async () => {
+    listReturns([aWord()], 12)
+    renderSpellBee()
+
+    await screen.findByText('atlas')
+    expect(screen.queryByRole('navigation', { name: /pagination/i })).not.toBeInTheDocument()
+  })
+
+  it('shows when the list is longer than a page', async () => {
+    listReturns([aWord()], 64)
+    renderSpellBee()
+
+    await screen.findByText('atlas')
+    expect(await screen.findByText(/showing/i)).toBeInTheDocument()
+  })
+})
+
+describe('adding a word', () => {
+  it('refuses a level 2 word with no meaning before calling the API', async () => {
+    listReturns([])
+    const create = vi.spyOn(api.spellbee, 'createWord')
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    const form = (await screen.findByText('Add a word')).closest('.es-card') as HTMLElement
+    await user.type(within(form).getByLabelText(/^word$/i), 'cadence')
+    await user.selectOptions(within(form).getByLabelText(/^level$/i), '2')
+    await user.click(within(form).getByRole('button', { name: /add word/i }))
+
+    expect(await screen.findByText(/read out with its meaning/i)).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('explains a duplicate instead of showing the raw conflict', async () => {
+    listReturns([])
+    vi.spyOn(api.spellbee, 'createWord').mockRejectedValue(anApiError('conflict', 409))
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    const form = (await screen.findByText('Add a word')).closest('.es-card') as HTMLElement
+    await user.type(within(form).getByLabelText(/^word$/i), 'atlas')
+    await user.click(within(form).getByRole('button', { name: /add word/i }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already on the list/i)
+  })
+
+  it('sends a blank meaning as null rather than an empty string', async () => {
+    listReturns([])
+    const create = vi
+      .spyOn(api.spellbee, 'createWord')
+      .mockResolvedValue({ data: aWord(), meta: {} })
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    const form = (await screen.findByText('Add a word')).closest('.es-card') as HTMLElement
+    await user.type(within(form).getByLabelText(/^word$/i), 'cadence')
+    await user.click(within(form).getByRole('button', { name: /add word/i }))
+
+    // Read the call rather than matching it: `expect.objectContaining`
+    // returns `any`, and nesting one inside an object literal is the one
+    // shape the type-aware lint rules object to.
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    expect(create.mock.calls[0]?.[0].requestBody.meaning).toBeNull()
+  })
+})
+
+describe('removing a word', () => {
+  it('asks first, and says what will happen', async () => {
+    listReturns([aWord()])
+    const remove = vi.spyOn(api.spellbee, 'deleteWord')
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    await screen.findByText('atlas')
+    await user.click(screen.getByRole('button', { name: /remove/i }))
+
+    expect(await screen.findByText(/next sync/i)).toBeInTheDocument()
+    expect(remove).not.toHaveBeenCalled()
+  })
+
+  it('removes once confirmed', async () => {
+    listReturns([aWord()])
+    const remove = vi
+      .spyOn(api.spellbee, 'deleteWord')
+      .mockResolvedValue({ data: aWord(), meta: {} })
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    await screen.findByText('atlas')
+    await user.click(screen.getByRole('button', { name: /^remove$/i }))
+    await user.click(await screen.findByRole('button', { name: /remove atlas/i }))
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith({ wordId: 'w-1' }))
+  })
+})
+
+describe('editing a word', () => {
+  it('sends only what changed', async () => {
+    listReturns([aWord()])
+    const update = vi
+      .spyOn(api.spellbee, 'updateWord')
+      .mockResolvedValue({ data: aWord(), meta: {} })
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /edit/i }))
+
+    const drawer = await screen.findByRole('dialog')
+    const meaning = within(drawer).getByLabelText(/meaning/i)
+    await user.clear(meaning)
+    await user.type(meaning, 'a collection of maps')
+    await user.click(within(drawer).getByRole('button', { name: /save changes/i }))
+
+    // Not the word, the level or the scope: the patch forbids unknown fields
+    // and the version trigger bumps on any update, which would tell every
+    // examiner to re-download a word nobody touched.
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        wordId: 'w-1',
+        requestBody: { meaning: 'a collection of maps' },
+      }),
+    )
+  })
+})
+
+describe('export', () => {
+  it('carries the filters, so what downloads is what is on screen', () => {
+    expect(exportHref({ q: 'atl', level: 2, scope: 'state', sort: 'word', page: 3 })).toBe(
+      '/api/words/export?q=atl&level=2&scope=state',
+    )
+  })
+
+  it('has no query string when nothing is filtered', () => {
+    expect(exportHref({ q: '', level: null, scope: null, sort: 'word', page: 1 })).toBe(
+      '/api/words/export',
+    )
+  })
+
+  it('leaves the page out: an export is the whole filtered list', () => {
+    expect(exportHref({ q: '', level: null, scope: null, sort: 'word', page: 9 })).not.toContain(
+      'page',
+    )
+  })
+})
+
+describe('what gets spoken', () => {
+  it('is just the word by default', () => {
+    expect(spokenText('atlas', 'a book of maps', false)).toBe('atlas')
+  })
+
+  it('adds the meaning after a pause when asked', () => {
+    // Without the full stop a synthesiser runs the two together and the
+    // listener cannot tell where the word ends.
+    expect(spokenText('atlas', 'a book of maps', true)).toBe('atlas. a book of maps')
+  })
+
+  it('does not trail off when the word has no meaning', () => {
+    expect(spokenText('cat', null, true)).toBe('cat')
+  })
+})
