@@ -241,7 +241,8 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 
 ## 5. Portal frontend (React)
 
-- React 18, TypeScript strict, Vite, React Router, TanStack Query (server state, cache keys per endpoint + params), Zustand for UI state, React Hook Form + Zod, Tailwind with the design tokens from `DESIGN.md`, shadcn-style primitives in `packages/ui`.
+- React 19, TypeScript strict, Vite, React Router, TanStack Query (server state, cache keys per endpoint + params), React Hook Form + Zod, and the primitives in `packages/ui`.
+- Three corrections to the original plan, made when `PT-047` built the shell. **React 19, not 18**: `packages/ui` declares `react@^19` as a peer and the examiner already runs it, so 18 would mean two Reacts in one monorepo. **No Tailwind**: `SH-009` shipped the design system as plain CSS with custom properties and `es-` classes, and adding Tailwind now would be a second styling system over the same tokens. **No Zustand yet**: the shell has no UI state that outlives a component — the session is a TanStack query and the theme is `packages/ui`'s. Add it when something actually needs it rather than carrying an unused dependency.
 - Routes mirror the step flow: `/modules`, `/evaluations`, `/evaluations/:id/{overview|setup|students|barcodes|entries|reconcile|evaluate|human-check|results|report|audit}`, `/spell-bee`, `/admin/users`. Folder selection lives in the URL (`?folder=`).
 - Lists: server-driven pagination, filters and sort in the URL (shareable, back-button safe); debounced search (300 ms); virtualised rows for tables above 200 rows; skeleton loading; empty and error states on every list.
 - Uploads: presigned PUT directly to GCS with per-file progress, concurrency 4, retry; barcode decode happens server-side (client only previews thumbnails).

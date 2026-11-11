@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ExtraSchool Talent Portal</title>
+    <meta name="description" content="Handwriting and drawing evaluation, at state scale." />
+    <!--
+      The theme, before the first paint. React cannot do this: the bundle has
+      to download and run first, and until it does the page renders light, so
+      someone who chose dark gets a white flash on every single load.
+
+      This is `themeBootstrapScript` from @extraschool/ui, inlined verbatim.
+      It cannot be imported — index.html is served before any module runs —
+      so src/index.test.ts asserts the two are identical rather than trusting
+      that nobody edits one of them.
+
+      prettier-ignore keeps that assertion possible: prettier reformats the
+      contents of an inline script, and a reformatted copy is no longer the
+      string the package exports.
+    -->
+    <!-- prettier-ignore -->
+    <script>(function(){try{var t=localStorage.getItem('extraschool:theme');if(t==='light'||t==='dark'||t==='system'){document.documentElement.setAttribute('data-theme',t);return}}catch(e){}document.documentElement.setAttribute('data-theme','light')})()</script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>The portal needs JavaScript switched on.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

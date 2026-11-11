@@ -46,7 +46,7 @@ login` once; until then `make dev-check` reports credentials as unconfigured.
 | Path | What it is |
 | --- | --- |
 | `apps/api/` | FastAPI application (SH-011 onwards) |
-| `apps/web/` | Talent Portal, React 18 + Vite (PT-047 onwards) |
+| `apps/web/` | Talent Portal, React 19 + Vite. Shell and Modules built (PT-047); see its README. |
 | `apps/examiner/` | Spell Bee Examiner, Electron 33 (EX-001 onwards) |
 | `packages/core/` | Pure Python domain logic — rubric resolution, scoring maths, ranking, slicing. 90% coverage gate. |
 | `packages/ui/` | Shared design system, used by the portal and the Electron renderer |
@@ -89,13 +89,13 @@ app cannot be built or tested until it exists.
 
 ## Progress
 
-**26 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
+**27 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
 19, the portal has its Words API, and the Evaluation module has not started.
 
 | Sheet | Done | Open |
 | --- | --- | --- |
 | Shared | 11 of 26 | Storage, roles, observability, CD, packaging |
-| Portal | 2 of 49 | Everything except words — the shell itself is not built |
+| Portal | 3 of 49 | Users, the word table, evaluations — the shell is up |
 | Examiner | 13 of 19 | The overlay, packaging, testing, pilot |
 
 ### Shared foundation
@@ -120,7 +120,8 @@ app cannot be built or tested until it exists.
 | --- | --- |
 | `PT-038` Words API | Done — CRUD, soft delete, trigram search, version sequence driven by a Postgres trigger |
 | `PT-048` Words Excel import/export | Done — lenient headers, per-row reasons, dry run, round-tripping export |
-| `PT-047` App shell and Modules page | **Next** — unblocked by `SH-018`; the portal has no UI at all yet |
+| `PT-047` App shell and Modules page | Done — sign-in, header, Modules with live counts, role guards, toasts, error boundary |
+| `PT-040` Spell Bee screen | **Next** — the word table, behind the shell that now exists |
 | `PT-041` Examiner users and devices | Backlog — **the examiner app has never talked to a real portal** |
 | `PT-042` Examiner sync and session endpoints | Backlog — same; `scripts/fake-portal.mjs` stands in |
 

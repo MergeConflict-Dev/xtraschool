@@ -1,0 +1,89 @@
+import { Toaster } from '@extraschool/ui'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+
+import { isUnauthenticated } from './api/client'
+import { RedirectIfSignedIn, RequireAuth, RequireRole } from './auth/guards'
+import { SessionProvider } from './auth/session'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { Shell } from './components/Shell'
+import { ChangePassword } from './screens/ChangePassword'
+import { Modules } from './screens/Modules'
+import { NotFound } from './screens/NotFound'
+import { SignIn } from './screens/SignIn'
+import { SpellBee } from './screens/SpellBee'
+
+/**
+ * Retrying a 401 is pointless and harmful: it is a definite answer, and
+ * three more of them delay the redirect to sign-in by as many round trips
+ * while the screen sits empty.
+ */
+export function makeQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: (failureCount, error) => !isUnauthenticated(error) && failureCount < 2,
+        refetchOnWindowFocus: false,
+        staleTime: 30_000,
+      },
+    },
+  })
+}
+
+export function App({ client = makeQueryClient() }: { client?: QueryClient }) {
+  return (
+    <ErrorBoundary>
+      <QueryClientProvider client={client}>
+        <BrowserRouter>
+          <SessionProvider>
+            <AppRoutes />
+            {/* DESIGN.md 2.4: one line, bottom centre. */}
+            <Toaster />
+          </SessionProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
+  )
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route
+        path="/sign-in"
+        element={
+          <RedirectIfSignedIn>
+            <SignIn />
+          </RedirectIfSignedIn>
+        }
+      />
+
+      {/*
+        Outside RequireAuth on purpose: RequireAuth redirects anyone who owes
+        a password change to this very route, so putting it inside would be a
+        redirect loop. It guards itself — the screen reads the session and the
+        API refuses it without one.
+      */}
+      <Route path="/change-password" element={<ChangePassword />} />
+
+      <Route element={<RequireAuth />}>
+        <Route element={<Shell />}>
+          <Route path="/" element={<Navigate to="/modules" replace />} />
+          <Route path="/modules" element={<Modules />} />
+          <Route path="/spell-bee" element={<SpellBee />} />
+
+          {/*
+            The first role-guarded route. Everything resolves to admin until
+            SH-014, so this currently admits everyone — see auth/roles.ts.
+            PT-002 builds the screen behind it.
+          */}
+          <Route element={<RequireRole allow={['admin']} />}>
+            <Route path="/admin/users" element={<NotFound />} />
+          </Route>
+
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Route>
+    </Routes>
+  )
+}
