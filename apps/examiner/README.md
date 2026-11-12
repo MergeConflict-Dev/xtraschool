@@ -392,6 +392,87 @@ SDK would inject its own preload into our sandboxed renderer to collect
 errors there; one more named channel is a smaller thing to own than a second
 bridge nobody wrote. `getSessions: () => []` is what stops it attaching.
 
+## Releasing (EX-013)
+
+An installer is cut from a tag, never from a merge:
+
+```bash
+git tag -a examiner-v1.4.0 -m "What changed, in words an organiser could read."
+git push origin examiner-v1.4.0
+```
+
+`.github/workflows/release.yml` then builds on a `windows-latest` runner and
+publishes a **draft** GitHub release with the NSIS installer attached. The
+draft is the approval step: nothing updates until a person publishes it,
+because publishing makes that build the update feed for every installed copy.
+
+The tag is the only source of the version — the workflow stamps
+`package.json` from it. `apps/examiner/package.json` stays at `0.0.0` in the
+repository on purpose; a version kept in step by hand is a step somebody
+forgets, and the failure is a release that calls itself 0.0.0 and never
+updates anything.
+
+**The tag prefix is not decoration.** `v1.2.3` will belong to the API and the
+portal once `SH-023` lands, and a shared tag would deploy a backend because
+somebody shipped a desktop fix.
+
+### Channels
+
+Derived from the version, not configured per environment:
+
+| Tag | Channel | GitHub |
+| --- | --- | --- |
+| `examiner-v1.4.0` | `latest` | release |
+| `examiner-v1.4.0-beta.2` | `beta` | prerelease |
+| `examiner-v2.0.0-alpha.1` | `alpha` | prerelease |
+
+A build flag could be set wrong once, and then every later update of that
+install is wrong too — a beta would quietly follow the stable feed and update
+itself out of the beta, which looks like the update system working. The
+version ships inside the installer, so it cannot disagree with itself.
+Anything unrecognised (`-rc.1`, `-pilot`) is treated as a beta: the safe
+direction, since the alternative pushes a test build to every examiner.
+
+### What examiners will see
+
+**SmartScreen warns on first run.** "Windows protected your PC" — *More info*
+→ *Run anyway*. The installer is unsigned by decision: a certificate costs
+more per year than this project's entire cloud bill, and Microsoft documents
+that it would not remove the prompt at this download volume. `SH-022`'s
+training covers the dialog, and the release notes say it too.
+
+**Windows 10 version 2004 (build 19041) is a hard floor.** Below it the app
+refuses to start a session, because the examiner's card would render as a
+black rectangle on the shared screen rather than disappearing.
+
+### Building one locally
+
+```bash
+pnpm --filter @extraschool/examiner package   # release/, --publish never
+```
+
+**This needs Visual Studio Build Tools with the C++ workload.** `better-sqlite3`
+is a native module and has to be rebuilt against Electron's own ABI; no
+prebuilt binary matches Electron 45, so `@electron/rebuild` falls through to
+node-gyp, which fails with *"Could not find any Visual Studio installation to
+use"* on a machine that has only Node. The `windows-latest` runner has the
+toolchain, which is why releases are cut there.
+
+### Not proven yet
+
+**No installer has been produced yet.** The workflow is written and its
+configuration is valid, but the first real proof is the first tag push: the
+local build could not get past the native rebuild (see above), so nothing has
+confirmed that electron-builder reaches an `.exe` on this project.
+
+The update path has never run end to end either. That needs a published
+release and a machine with an older build on it, and it belongs with
+`EX-018`'s verification pass. Until then, `electron-updater` is wired and
+untested against a real feed.
+
+The installer also has **no icon** — see `build/README.md`. It carries
+Electron's default one, which is the wrong thing to hand an examiner.
+
 ## What is not built yet
 
 No sync (`EX-004`), no cached audio (`EX-011`), no word list (`EX-006`), no

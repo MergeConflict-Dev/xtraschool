@@ -17,6 +17,11 @@ htmlcov/
 # Builds
 dist/
 build/
+# ...except electron-builder's, which is a SOURCE directory despite the name:
+# it holds the app icon and the installer's images, and those have to be in
+# the repository for a release to be able to build. (electron-builder calls
+# it `buildResources`; the default name collides with the rule above.)
+!apps/examiner/build/
 out/
 .vite/
 *.tsbuildinfo

@@ -6,6 +6,8 @@ import { app } from 'electron'
 // machine. Default import then destructure is the form that cannot break.
 import electronUpdater from 'electron-updater'
 
+import { channelFor } from '../shared/release'
+
 const { autoUpdater } = electronUpdater
 
 /**
@@ -28,6 +30,17 @@ export function startUpdater(): void {
     return
   }
 
+  // The channel comes from this build's own version, not from a build flag
+  // (EX-013). A flag can be set wrong once, and then every later update of
+  // that install is wrong too: a beta would quietly follow the stable feed
+  // and update itself out of the beta, which looks like the update system
+  // working.
+  const channel = channelFor(app.getVersion())
+  autoUpdater.channel = channel
+  // Without this, electron-updater refuses to move from 1.4.0-beta.2 to
+  // 1.4.0-beta.3 at all -- it treats any prerelease as not an update.
+  autoUpdater.allowPrerelease = channel !== 'latest'
+
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
 
@@ -36,6 +49,8 @@ export function startUpdater(): void {
     // launch. Offline venues are the normal case, not the exception.
     console.warn(`[updater] ${err.message}`)
   })
+
+  console.warn(`[updater] ${app.getVersion()} on the ${channel} channel`)
 
   autoUpdater.on('update-downloaded', (info) => {
     console.warn(`[updater] ${info.version} staged; installs on quit`)

@@ -1,7 +1,9 @@
-# Packaging. EX-013 owns this properly — installers, the update feed proven
-# end to end against a real release. What is here is the minimum
-# electron-updater needs to know where to look, so the wiring in
-# src/main/updater.ts is not pointing at nothing.
+# Packaging (EX-013). Built by .github/workflows/release.yml on a
+# windows-latest runner, triggered by an `examiner-v*` tag.
+#
+# The update feed has NOT yet been proven end to end against a real release —
+# that needs a published release and a machine with an older build on it, and
+# it belongs with EX-018's verification pass.
 
 appId: in.mergeconflict.extraschool.examiner
 productName: ExtraSchool Spell Bee Examiner
@@ -10,6 +12,12 @@ copyright: Copyright © ExtraSchool
 directories:
   output: release
   buildResources: build
+
+# NOTE: build/ has no icon in it. The installer and the app therefore carry
+# Electron's default one, which is the wrong thing to hand an examiner.
+# assets/logo.png cannot be used as it stands: it is a WebP file with a .png
+# extension, and electron-builder reads the extension. It needs a real
+# 256x256 .ico at build/icon.ico.
 
 files:
   - out/**
@@ -44,3 +52,12 @@ publish:
   provider: github
   owner: MergeConflict-Dev
   repo: xtraschool
+  # Draft, so that building a release and *becoming* the update feed for
+  # every installed copy are two separate decisions. The workflow overrides
+  # `channel` per tag; a prerelease version publishes to beta or alpha so a
+  # test build cannot update a working examiner mid-season.
+  releaseType: draft
+
+# One name per version, so a downloads folder with three of these in it says
+# which is which.
+artifactName: ExtraSchool-Examiner-${version}-setup.${ext}

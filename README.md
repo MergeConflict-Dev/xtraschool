@@ -89,14 +89,14 @@ app cannot be built or tested until it exists.
 
 ## Progress
 
-**29 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
+**30 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
 19, the portal has its Words API, and the Evaluation module has not started.
 
 | Sheet | Done | Open |
 | --- | --- | --- |
 | Shared | 11 of 26 | Storage, roles, observability, CD, packaging |
 | Portal | 4 of 49 | Users, sessions report, evaluations — Spell Bee is usable |
-| Examiner | 14 of 19 | Packaging, testing, the pilot |
+| Examiner | 15 of 19 | Testing and the pilot |
 
 ### Shared foundation
 
@@ -136,12 +136,12 @@ card**, summary and upload, crash reporting and logs.
 | --- | --- |
 | `EX-019` Content-protection spike | **Partly done** — row 1 passes on build 26200: true `WDA_EXCLUDEFROMCAPTURE`, no black rectangle. Rows 2–10 (Teams, Zoom, previews, recordings, second display) are blank and need a person. |
 | `EX-010` Examiner overlay window | Done — its own frameless window, protection set before first paint, H from either window, pop-out to a second screen. **Never yet seen on a real screen share** — that is `EX-018`. |
-| `EX-013` Installers and auto-update | Backlog, 3d — blocked on `SH-023` |
+| `EX-013` Installers and auto-update | Done — `examiner-v*` tag → draft release. **No installer built yet**: the local build needs Visual Studio Build Tools, so the first tag push is the first proof. |
 | `EX-015` Playwright-Electron smoke | Backlog, 3d |
 | `EX-018` Teams and Zoom verification | Backlog, 2d — blocked on `EX-010`, `EX-013`, `EX-019` |
 | `EX-016` Live pilot sessions | Backlog, 3d — blocked on `EX-015`, `EX-018` |
 
-Twelve days remain on the desktop app. Known gaps inside the done work, all
+Nine days remain on the desktop app. Known gaps inside the done work, all
 recorded in `TASKS.xlsx`: the sync engine has never run in a real Electron
 process, `EX-011`'s "flag for regeneration" is local only because no portal
 endpoint owns it, `EX-014`'s *Send logs* saves a file that nothing uploads, and

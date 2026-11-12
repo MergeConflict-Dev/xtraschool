@@ -1,9 +1,10 @@
 {
   "name": "@extraschool/examiner",
   "version": "0.0.0",
+  "author": "Merge Conflict Studios",
+  "description": "Spell Bee examiner desktop app \u2014 Windows only",
   "private": true,
   "type": "module",
-  "description": "Spell Bee examiner desktop app — Windows only",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "node scripts/dev.mjs dev",

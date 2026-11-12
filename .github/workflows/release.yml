@@ -1,0 +1,183 @@
+name: Release the examiner
+
+# Tagged, not on every merge. An installer is something an examiner downloads
+# once and runs for a season; cutting one per commit would make the update
+# feed noise and the version number meaningless.
+#
+# The tag is scoped. `v1.2.3` will eventually belong to the API and the portal
+# (SH-023), and a shared tag would deploy a backend because somebody shipped a
+# desktop fix.
+on:
+  push:
+    tags: ["examiner-v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing examiner-v* tag to build"
+        required: true
+
+permissions:
+  contents: write # creates the release and uploads the installer
+
+concurrency:
+  group: release-examiner-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22.18.0"
+
+jobs:
+  windows:
+    name: Windows installer
+    # Windows only, by decision. macOS sets NSWindow.sharingType = .none, but
+    # any app using ScreenCaptureKit captures the window regardless, so the
+    # feature the product rests on cannot be promised there. No macos-latest
+    # leg, and nothing to notarise.
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          # The release notes come from the annotated tag's own message, so
+          # the tag object itself has to be fetched.
+          fetch-depth: 0
+
+      - name: Read the version out of the tag
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#examiner-v}"
+
+          # Refused rather than coerced. The version inside the installer is
+          # the only thing electron-updater compares, and one it cannot parse
+          # means the app never offers the update and nothing says why.
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$TAG' is not examiner-v<semver>, so it cannot name a release."
+            exit 1
+          fi
+
+          if [[ "$VERSION" == *-alpha* ]]; then CHANNEL=alpha
+          elif [[ "$VERSION" == *-* ]]; then CHANNEL=beta
+          else CHANNEL=latest
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "channel=$CHANNEL"
+            echo "prerelease=$([[ "$CHANNEL" == latest ]] && echo false || echo true)"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Building $VERSION on the $CHANNEL channel"
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The tag is the single source of truth for the version. Keeping
+      # package.json in step by hand is a step people forget, and the failure
+      # is a release that calls itself 0.0.0 and never updates anything.
+      - name: Stamp the version
+        shell: bash
+        run: |
+          node -e "
+            const fs = require('node:fs')
+            const path = 'apps/examiner/package.json'
+            const pkg = JSON.parse(fs.readFileSync(path, 'utf8'))
+            pkg.version = '${{ steps.meta.outputs.version }}'
+            fs.writeFileSync(path, JSON.stringify(pkg, null, 2) + '\n')
+          "
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Test
+        run: pnpm --filter @extraschool/examiner test
+
+      - name: Build the renderer and main bundles
+        run: pnpm --filter @extraschool/examiner build
+
+      - name: Release notes from the tag
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          BODY="$(git tag -l --format='%(contents)' "${{ steps.meta.outputs.tag }}")"
+          if [ -z "${BODY// }" ]; then
+            BODY="Version ${{ steps.meta.outputs.version }}."
+          fi
+          {
+            echo "body<<RELEASE_NOTES_EOF"
+            echo "$BODY"
+            echo ""
+            # Every examiner meets this dialog, and an install note that does
+            # not mention it generates a support call per examiner (SH-022).
+            echo "---"
+            echo ""
+            echo "**Installing.** Windows SmartScreen will warn that the publisher is"
+            echo "unknown: choose **More info**, then **Run anyway**. The installer is"
+            echo "deliberately unsigned — a certificate costs more per year than this"
+            echo "project's entire cloud bill, and Microsoft documents that it would not"
+            echo "remove the prompt at this download volume anyway."
+            echo ""
+            echo "**Requires Windows 10 version 2004 (build 19041) or later.** Below that"
+            echo "the app refuses to start a session, because the examiner's card would"
+            echo "show as a black rectangle to everyone watching the shared screen"
+            echo "instead of being hidden."
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build the installer and publish it
+        # Draft, so a person decides when a build becomes the update feed for
+        # every installed copy. The repo's deployment rule is the same one:
+        # production goes out on a tag, behind an approval.
+        run: >-
+          pnpm --filter @extraschool/examiner exec electron-builder
+          --win
+          --publish always
+          -c.publish.channel=${{ steps.meta.outputs.channel }}
+          -c.releaseInfo.releaseName=Examiner ${{ steps.meta.outputs.version }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Describe the release body
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BODY: ${{ steps.notes.outputs.body }}
+        run: |
+          set -euo pipefail
+          gh release edit "${{ steps.meta.outputs.tag }}" \
+            --notes "$BODY" \
+            --prerelease=${{ steps.meta.outputs.prerelease }}
+
+      - name: Keep the installer even if the release is discarded
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: examiner-${{ steps.meta.outputs.version }}-win
+          path: |
+            apps/examiner/release/*.exe
+            apps/examiner/release/*.yml
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: What to do next
+        shell: bash
+        run: |
+          echo "### Examiner ${{ steps.meta.outputs.version }} is built" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "The GitHub release is a **draft**. Nothing updates until it is published." >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "1. Install it on a Windows machine and sign in." >> "$GITHUB_STEP_SUMMARY"
+          echo "2. Run EX-018 against it: share the screen in Teams and in Zoom and confirm the examiner's card never appears." >> "$GITHUB_STEP_SUMMARY"
+          echo "3. Publish the release. Channel: \`${{ steps.meta.outputs.channel }}\`." >> "$GITHUB_STEP_SUMMARY"
