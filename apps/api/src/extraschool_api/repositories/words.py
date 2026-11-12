@@ -68,6 +68,7 @@ def listing(
     *,
     q: str | None = None,
     level: int | None = None,
+    class_number: int | None = None,
     scope: Scope | None = None,
     updated_since: datetime | None = None,
     include_deleted: bool = False,
@@ -91,6 +92,10 @@ def listing(
     clauses = compact(
         search(q, Word.word, Word.meaning),
         in_any(Word.level, [level] if level is not None else None),
+        # Exact, unlike scope: a class 4 contest draws class 4 words and
+        # nothing else. A word with no class matches no filter and is never
+        # drawn, which is what makes an unassigned word visible.
+        in_any(Word.class_number, [class_number] if class_number is not None else None),
         in_any(Word.scope, [s.value for s in POOL_FOR[scope]] if scope is not None else None),
         between(Word.updated_at, updated_since),
     )
@@ -104,11 +109,13 @@ async def create(
     meaning: str | None,
     level: int,
     scope: Scope,
+    class_number: int | None = None,
 ) -> Word:
     row = Word(
         word=normalise(word),
         meaning=meaning.strip() if meaning else None,
         level=level,
+        class_number=class_number,
         scope=scope.value,
     )
     session.add(row)

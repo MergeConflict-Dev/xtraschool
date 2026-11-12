@@ -11,6 +11,7 @@ import type { Scope } from './Scope';
  * would also tell every examiner to re-download a word that did not change.
  */
 export type WordPatch = {
+  class_number?: (number | null);
   level?: (number | null);
   meaning?: (string | null);
   scope?: (Scope | null);

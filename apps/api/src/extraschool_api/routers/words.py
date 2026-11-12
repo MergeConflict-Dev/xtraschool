@@ -39,8 +39,10 @@ from extraschool_api.api.pagination import (
 )
 from extraschool_api.db import SessionDep
 from extraschool_api.models.word import (
+    MAX_CLASS,
     MAX_MEANING_LENGTH,
     MAX_WORD_LENGTH,
+    MIN_CLASS,
     Scope,
     Word,
 )
@@ -62,6 +64,9 @@ class WordOut(BaseModel):
     word: str
     meaning: str | None
     level: int
+    #: The school class this word is for. Null for words added before
+    #: classes existed; those are never drawn into a session.
+    class_number: int | None = None
     scope: Scope
     #: Monotonic, from a database sequence. The examiner app syncs with
     #: `?since=<version>`; a human reads it to see what sync will deliver.
@@ -91,6 +96,9 @@ class WordIn(BaseModel):
     word: str = Field(min_length=1, max_length=MAX_WORD_LENGTH)
     meaning: str | None = Field(default=None, max_length=MAX_MEANING_LENGTH)
     level: int = Field(ge=1, le=2)
+    #: Optional so the existing list and its importer keep working. A word
+    #: without one is never drawn, which the portal shows rather than hides.
+    class_number: int | None = Field(default=None, ge=MIN_CLASS, le=MAX_CLASS)
     scope: Scope = Scope.BOTH
 
 
@@ -107,6 +115,7 @@ class WordPatch(BaseModel):
     word: str | None = Field(default=None, min_length=1, max_length=MAX_WORD_LENGTH)
     meaning: str | None = Field(default=None, max_length=MAX_MEANING_LENGTH)
     level: int | None = Field(default=None, ge=1, le=2)
+    class_number: int | None = Field(default=None, ge=MIN_CLASS, le=MAX_CLASS)
     scope: Scope | None = None
 
 
@@ -121,6 +130,7 @@ async def list_words(
         Query(max_length=100, description="Substring of the word or its meaning."),
     ] = None,
     level: Annotated[int | None, Query(ge=1, le=2)] = None,
+    class_number: Annotated[int | None, Query(ge=MIN_CLASS, le=MAX_CLASS)] = None,
     scope: Annotated[
         Scope | None,
         Query(
@@ -161,6 +171,7 @@ async def list_words(
             params=OffsetParams(page=page, page_size=page_size, sort=params.sort),
             q=q,
             level=level,
+            class_number=class_number,
             scope=scope,
             updated_since=updated_since,
         )
@@ -168,7 +179,13 @@ async def list_words(
         return Page[WordOut](data=[WordOut.of(row) for row in numbered.rows], meta=meta)
 
     result = await service.list_words(
-        session, params=params, q=q, level=level, scope=scope, updated_since=updated_since
+        session,
+        params=params,
+        q=q,
+        level=level,
+        class_number=class_number,
+        scope=scope,
+        updated_since=updated_since,
     )
     meta = result.meta.model_copy(update={"request_id": _rid(request)})
     return Page[WordOut](data=[WordOut.of(row) for row in result.rows], meta=meta)
@@ -232,6 +249,7 @@ async def export_words(
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
     q: Annotated[str | None, Query(max_length=100)] = None,
     level: Annotated[int | None, Query(ge=1, le=2)] = None,
+    class_number: Annotated[int | None, Query(ge=MIN_CLASS, le=MAX_CLASS)] = None,
     scope: Annotated[Scope | None, Query()] = None,
     updated_since: Annotated[datetime | None, Query()] = None,
 ) -> Response:
@@ -243,7 +261,12 @@ async def export_words(
     list that lives in Excel loses the point.
     """
     rows = await service.list_all_for_export(
-        session, q=q, level=level, scope=scope, updated_since=updated_since
+        session,
+        q=q,
+        level=level,
+        class_number=class_number,
+        scope=scope,
+        updated_since=updated_since,
     )
     return Response(
         content=sheets.export(rows),
@@ -343,7 +366,12 @@ async def create_word(
     body: WordIn,
 ) -> Envelope[WordOut]:
     row = await service.create_word(
-        session, word=body.word, meaning=body.meaning, level=body.level, scope=body.scope
+        session,
+        word=body.word,
+        meaning=body.meaning,
+        level=body.level,
+        scope=body.scope,
+        class_number=body.class_number,
     )
     return envelope(WordOut.of(row), _rid(request))
 

@@ -80,11 +80,21 @@ LEVELS = (1, 2)
 MAX_WORD_LENGTH = 100
 MAX_MEANING_LENGTH = 1000
 
+#: School class a word belongs to. An examiner picks one class when setting
+#: up a session and is only ever asked words from it, so this is what makes a
+#: single list serve every year group instead of one list per class.
+MIN_CLASS = 1
+MAX_CLASS = 12
+
 
 class Word(Base, UUIDPrimaryKey, Timestamped):
     __tablename__ = "words"
     __table_args__ = (
         CheckConstraint("level IN (1, 2)", name="level_is_1_or_2"),
+        CheckConstraint(
+            f"class_number IS NULL OR class_number BETWEEN {MIN_CLASS} AND {MAX_CLASS}",
+            name="class_number_is_a_school_class",
+        ),
         CheckConstraint("scope IN ('national', 'state', 'both')", name="scope_is_known"),
         # Stored trimmed and never empty. A word that is three spaces passes
         # every length check and is unspellable.
@@ -116,6 +126,15 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
             "scope",
             postgresql_where=text("deleted_at IS NULL"),
         ),
+        # Session setup draws on (class, level, scope) together, so the class
+        # leads: it is the column that narrows the list the most.
+        Index(
+            "ix_words_class_level_scope",
+            "class_number",
+            "level",
+            "scope",
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         # Trigram, per DEVELOPMENT.md section 4. `q` searches with ILIKE
         # '%term%', and a leading wildcard defeats a btree index entirely --
         # these are the indexes that make the search box usable at 10k words.
@@ -138,6 +157,11 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
     # and Level 1 never shows one. Level 2 does, which the service checks.
     meaning: Mapped[str | None] = mapped_column(Text, nullable=True)
     level: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    # Nullable, and deliberately not backfilled with a guess. Every word that
+    # existed before classes were introduced has no class, and a word with no
+    # class is never drawn -- which is visible and fixable, where inventing
+    # "class 1" would quietly put the wrong words in front of a child.
+    class_number: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     scope: Mapped[str] = mapped_column(String(16), nullable=False)
 
     # Set by the trigger on insert and on every update. FetchedValue tells

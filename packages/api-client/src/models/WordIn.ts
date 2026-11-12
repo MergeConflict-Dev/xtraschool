@@ -4,6 +4,7 @@
 /* eslint-disable */
 import type { Scope } from './Scope';
 export type WordIn = {
+  class_number?: (number | null);
   level: number;
   meaning?: (string | null);
   scope?: Scope;

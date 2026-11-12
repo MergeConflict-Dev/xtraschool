@@ -36,7 +36,13 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from extraschool_api.models.word import MAX_MEANING_LENGTH, MAX_WORD_LENGTH, Scope
+from extraschool_api.models.word import (
+    MAX_CLASS,
+    MAX_MEANING_LENGTH,
+    MAX_WORD_LENGTH,
+    MIN_CLASS,
+    Scope,
+)
 
 #: Every spelling of a header that means the same column. Compared after
 #: lowercasing and stripping everything that is not a letter, so "Word (en-GB)"
@@ -54,6 +60,14 @@ HEADER_ALIASES: dict[str, str] = {
     "level": "level",
     "lvl": "level",
     "difficulty": "level",
+    "class": "class_number",
+    "classes": "class_number",
+    "classnumber": "class_number",
+    "class_number": "class_number",
+    "std": "class_number",
+    "standard": "class_number",
+    "grade": "class_number",
+    "year": "class_number",
     "scope": "scope",
     "list": "scope",
     "contest": "scope",
@@ -120,6 +134,7 @@ class ParsedRow:
     word: str
     meaning: str | None
     level: int | None
+    class_number: int | None
     scope: str | None
     error: str | None = None
 
@@ -154,6 +169,9 @@ def _validate(row: ParsedRow) -> None:
     if row.level not in (1, 2):
         row.error = "Level must be 1 or 2."
         return
+    if row.class_number is not None and not (MIN_CLASS <= row.class_number <= MAX_CLASS):
+        row.error = f"Class must be a whole number between {MIN_CLASS} and {MAX_CLASS}."
+        return
     if row.scope not in {s.value for s in Scope}:
         row.error = "Scope must be national, state or both."
         return
@@ -168,6 +186,21 @@ def _read_level(raw: str) -> int | None:
         return int(raw)
     except ValueError:
         return None
+
+
+def _read_class(raw: str) -> int | None:
+    """Blank means "no class yet", which is allowed.
+
+    An unparseable value returns a sentinel out of range rather than None,
+    so `_validate` reports "Class must be ..." instead of silently importing
+    a word whose class the person believed they had set.
+    """
+    if not raw:
+        return None
+    try:
+        return int(float(raw))
+    except ValueError:
+        return -1
 
 
 def _read_scope(raw: str) -> str | None:
@@ -253,6 +286,14 @@ def parse(data: bytes) -> ParsedSheet:
                 level=(
                     _read_level(_cell(values, columns, "level")) if "level" in columns else None
                 ),
+                # Absent column or empty cell leaves the class unset, which
+                # imports fine and simply means the word is not drawn until
+                # somebody gives it one.
+                class_number=(
+                    _read_class(_cell(values, columns, "class_number"))
+                    if "class_number" in columns
+                    else None
+                ),
                 scope=_read_scope(_cell(values, columns, "scope")),
             )
             _validate(row)
@@ -268,18 +309,23 @@ def parse(data: bytes) -> ParsedSheet:
 
 # ------------------------------------------------------------------ writing
 
-HEADERS = ("word", "meaning", "level", "scope")
+HEADERS = ("word", "meaning", "level", "class_number", "scope")
+
+#: What each column is called on the page, where it differs from the field.
+_HEADING = {"class_number": "Class"}
 
 _HEADER_FILL = PatternFill("solid", fgColor="1F2937")
 _HEADER_FONT = Font(color="FFFFFF", bold=True)
-_WIDTHS = {"word": 24, "meaning": 64, "level": 8, "scope": 12}
+_WIDTHS = {"word": 24, "meaning": 64, "level": 8, "class_number": 8, "scope": 12}
 
 
 def _sheet(title: str) -> tuple[Workbook, Any]:
     book = Workbook()
     sheet = book.active
     sheet.title = title
-    sheet.append([name.capitalize() for name in HEADERS])
+    # "class_number" would be a baffling column heading on a page a teacher
+    # fills in. The importer accepts "Class" back, along with Std and Grade.
+    sheet.append([_HEADING.get(name, name.capitalize()) for name in HEADERS])
 
     for index, name in enumerate(HEADERS, start=1):
         cell = sheet.cell(row=1, column=index)
@@ -307,12 +353,13 @@ def template() -> bytes:
     and a placeholder cannot show that.
     """
     book, sheet = _sheet("Words")
-    sheet.append(["bicycle", "A vehicle with two wheels, pedals and a seat.", 1, "both"])
+    sheet.append(["bicycle", "A vehicle with two wheels, pedals and a seat.", 1, 3, "both"])
     sheet.append(
         [
             "acquaintance",
             "A person one knows slightly, but who is not a close friend.",
             2,
+            7,
             "national",
         ]
     )
@@ -334,6 +381,9 @@ def template() -> bytes:
         "word      Required. The spelling the student has to produce.",
         "meaning   Required for Level 2, optional for Level 1.",
         "level     1 or 2. Level 2 shows the meaning after the word plays.",
+        "class     The school class, 1 to 12. A word with no class is never",
+        "          asked: the examiner picks a class when starting a session",
+        "          and only that class's words are drawn.",
         "scope     national, state or both. Leave blank for both.",
         "",
         "Columns may be in any order, and extra columns are ignored.",
@@ -358,7 +408,7 @@ def export(rows: list[Any]) -> bytes:
     """
     book, sheet = _sheet("Words")
     for row in rows:
-        sheet.append([row.word, row.meaning or "", row.level, row.scope])
+        sheet.append([row.word, row.meaning or "", row.level, row.class_number, row.scope])
     return _save(book)
 
 

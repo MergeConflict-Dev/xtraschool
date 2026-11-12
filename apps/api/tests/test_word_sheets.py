@@ -196,14 +196,28 @@ class TestTemplate:
 class TestExport:
     def test_round_trips_through_the_reader(self) -> None:
         class Row:
-            def __init__(self, word: str, meaning: str | None, level: int, scope: str) -> None:
+            def __init__(
+                self,
+                word: str,
+                meaning: str | None,
+                level: int,
+                scope: str,
+                class_number: int | None = None,
+            ) -> None:
                 self.word, self.meaning, self.level, self.scope = word, meaning, level, scope
+                self.class_number = class_number
 
         data = sheets.export(
-            [Row("atlas", "A book of maps.", 2, "national"), Row("bicycle", None, 1, "both")]
+            [
+                Row("atlas", "A book of maps.", 2, "national", 7),
+                # No class, which is what every word added before classes
+                # existed looks like. It must still round-trip.
+                Row("bicycle", None, 1, "both"),
+            ]
         )
         parsed = sheets.parse(data)
         assert [row.word for row in parsed.rows] == ["atlas", "bicycle"]
+        assert [row.class_number for row in parsed.rows] == [7, None]
         assert all(row.ok for row in parsed.rows)
 
 

@@ -62,6 +62,11 @@ class ErrorCode(StrEnum):
     CODE_EXPIRED = "code_expired"
     TOO_MANY_ATTEMPTS = "too_many_attempts"
 
+    # Examiner sync (PT-042). Named by
+    # apps/examiner/src/main/api/sync-contract.ts, same rule as above.
+    SYNC_RESET = "sync_reset"
+    SESSION_REJECTED = "session_rejected"
+
 
 _TITLES = {
     400: "Bad request",

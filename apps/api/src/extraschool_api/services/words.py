@@ -116,10 +116,13 @@ async def list_words(
     params: PageParams,
     q: str | None = None,
     level: int | None = None,
+    class_number: int | None = None,
     scope: Any = None,
     updated_since: datetime | None = None,
 ) -> PageResult[Word]:
-    stmt = repo.listing(q=q, level=level, scope=scope, updated_since=updated_since)
+    stmt = repo.listing(
+        q=q, level=level, class_number=class_number, scope=scope, updated_since=updated_since
+    )
     return await paginate(session, stmt, params=params, sorting=SORTING)
 
 
@@ -129,6 +132,7 @@ async def list_words_by_page(
     params: OffsetParams,
     q: str | None = None,
     level: int | None = None,
+    class_number: int | None = None,
     scope: Any = None,
     updated_since: datetime | None = None,
 ) -> OffsetResult[Word]:
@@ -142,7 +146,9 @@ async def list_words_by_page(
 
     The examiner syncs with cursors and is unaffected.
     """
-    stmt = repo.listing(q=q, level=level, scope=scope, updated_since=updated_since)
+    stmt = repo.listing(
+        q=q, level=level, class_number=class_number, scope=scope, updated_since=updated_since
+    )
     return await paginate_by_offset(session, stmt, params=params, sorting=SORTING)
 
 
@@ -154,7 +160,13 @@ async def get_word(session: AsyncSession, word_id: uuid.UUID) -> Word:
 
 
 async def create_word(
-    session: AsyncSession, *, word: str, meaning: str | None, level: int, scope: Any
+    session: AsyncSession,
+    *,
+    word: str,
+    meaning: str | None,
+    level: int,
+    scope: Any,
+    class_number: int | None = None,
 ) -> Word:
     _needs_meaning(level, meaning)
 
@@ -162,7 +174,9 @@ async def create_word(
     if existing is not None:
         raise _conflict(existing)
 
-    row = await repo.create(session, word=word, meaning=meaning, level=level, scope=scope)
+    row = await repo.create(
+        session, word=word, meaning=meaning, level=level, scope=scope, class_number=class_number
+    )
     await session.commit()
     return row
 
@@ -205,6 +219,7 @@ async def list_all_for_export(
     *,
     q: str | None = None,
     level: int | None = None,
+    class_number: int | None = None,
     scope: Any = None,
     updated_since: datetime | None = None,
 ) -> list[Word]:
@@ -218,7 +233,9 @@ async def list_all_for_export(
     to read and edit, and the order they expect is alphabetical.
     """
     stmt = (
-        repo.listing(q=q, level=level, scope=scope, updated_since=updated_since)
+        repo.listing(
+            q=q, level=level, class_number=class_number, scope=scope, updated_since=updated_since
+        )
         .order_by(Word.word.asc(), Word.id.asc())
         .limit(EXPORT_LIMIT + 1)
     )
@@ -290,6 +307,7 @@ def _changes_for(row: sheets.ParsedRow, existing: Word) -> dict[str, Any]:
         "word": row.word,
         "meaning": row.meaning,
         "level": row.level,
+        "class_number": row.class_number,
         "scope": row.scope,
     }
     return {field: value for field, value in wanted.items() if getattr(existing, field) != value}
@@ -357,6 +375,7 @@ async def import_words(
                     word=row.word,
                     meaning=row.meaning,
                     level=row.level or 1,
+                    class_number=row.class_number,
                     scope=Scope(row.scope),
                 )
             outcomes.append(RowOutcome(row=row.number, word=row.word, action="added"))

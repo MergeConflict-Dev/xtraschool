@@ -166,6 +166,21 @@
         "title": "Envelope[SessionOut]",
         "type": "object"
       },
+      "Envelope_SessionUploadOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SessionUploadOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[SessionUploadOut]",
+        "type": "object"
+      },
       "Envelope_SignedIn_": {
         "properties": {
           "data": {
@@ -179,6 +194,36 @@
           "data"
         ],
         "title": "Envelope[SignedIn]",
+        "type": "object"
+      },
+      "Envelope_SyncDeltaOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SyncDeltaOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[SyncDeltaOut]",
+        "type": "object"
+      },
+      "Envelope_SyncStatusOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SyncStatusOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[SyncStatusOut]",
         "type": "object"
       },
       "Envelope_UserDetail_": {
@@ -793,6 +838,141 @@
         "title": "SessionOut",
         "type": "object"
       },
+      "SessionUploadIn": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Device Id",
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "national",
+              "state",
+              "both"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "started_level": {
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Started Level",
+            "type": "integer"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/SessionWordIn"
+            },
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "started_level",
+          "started_at",
+          "ended_at",
+          "device_id",
+          "words"
+        ],
+        "title": "SessionUploadIn",
+        "type": "object"
+      },
+      "SessionUploadOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created"
+        ],
+        "title": "SessionUploadOut",
+        "type": "object"
+      },
+      "SessionWordIn": {
+        "additionalProperties": false,
+        "properties": {
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              1,
+              2
+            ],
+            "title": "Level",
+            "type": "integer"
+          },
+          "plays": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Plays",
+            "type": "integer"
+          },
+          "seq": {
+            "minimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "word": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Word",
+            "type": "string"
+          },
+          "word_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Id"
+          }
+        },
+        "required": [
+          "seq",
+          "word",
+          "level",
+          "asked_at"
+        ],
+        "title": "SessionWordIn",
+        "type": "object"
+      },
       "SignOutIn": {
         "additionalProperties": false,
         "properties": {
@@ -820,6 +1000,153 @@
           "csrf_token"
         ],
         "title": "SignedIn",
+        "type": "object"
+      },
+      "SyncDeltaOut": {
+        "properties": {
+          "deleted": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Deleted",
+            "type": "array"
+          },
+          "has_more": {
+            "title": "Has More",
+            "type": "boolean"
+          },
+          "server_version": {
+            "title": "Server Version",
+            "type": "integer"
+          },
+          "words": {
+            "items": {
+              "$ref": "#/components/schemas/SyncWordOut"
+            },
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "words",
+          "deleted",
+          "server_version",
+          "has_more"
+        ],
+        "title": "SyncDeltaOut",
+        "type": "object"
+      },
+      "SyncStatusOut": {
+        "properties": {
+          "has_updates": {
+            "title": "Has Updates",
+            "type": "boolean"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "server_version": {
+            "title": "Server Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "has_updates",
+          "pending",
+          "server_version"
+        ],
+        "title": "SyncStatusOut",
+        "type": "object"
+      },
+      "SyncWordOut": {
+        "description": "A word as sync delivers it.\n\n`audio_url` is null until PT-039 generates the clips and SH-017 wires up\nsigned URLs. The field exists now because the client already reads it,\nand a null is what the contract says \"no recording yet\" looks like --\nthe desktop app falls back to speech synthesis on exactly that.",
+        "properties": {
+          "audio_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Hash"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          },
+          "class_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Number"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "meaning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meaning"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "word": {
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "word",
+          "meaning",
+          "level",
+          "class_number",
+          "scope",
+          "version",
+          "audio_url",
+          "audio_hash",
+          "updated_at"
+        ],
+        "title": "SyncWordOut",
         "type": "object"
       },
       "UserDetail": {
@@ -1061,6 +1388,19 @@
       "WordIn": {
         "additionalProperties": false,
         "properties": {
+          "class_number": {
+            "anyOf": [
+              {
+                "maximum": 12.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Number"
+          },
           "level": {
             "maximum": 2.0,
             "minimum": 1.0,
@@ -1120,6 +1460,17 @@
               }
             ],
             "title": "Audio Url"
+          },
+          "class_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Number"
           },
           "created_at": {
             "format": "date-time",
@@ -1185,6 +1536,19 @@
         "additionalProperties": false,
         "description": "Every field optional, and `None` means \"clear it\" only for `meaning`.\n\n`extra=\"forbid\"` so a misspelled field name is a 422 rather than a silent\nno-op save \u2014 which, because the trigger bumps `version` on any UPDATE,\nwould also tell every examiner to re-download a word that did not change.",
         "properties": {
+          "class_number": {
+            "anyOf": [
+              {
+                "maximum": 12.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Number"
+          },
           "level": {
             "anyOf": [
               {
@@ -1806,6 +2170,200 @@
         "summary": "Ask for a password-reset link",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/examiner/sessions": {
+      "post": {
+        "description": "Record a finished session. Safe to retry.\n\n200 rather than 201 on both paths: the client cannot act on the\ndifference, and `created` already carries it.",
+        "operationId": "upload_session",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionUploadIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SessionUploadOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Session",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/examiner/sync": {
+      "get": {
+        "description": "Everything that changed after `since`, oldest first.",
+        "operationId": "sync_delta",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Since",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SyncDeltaOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Delta",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/examiner/sync/status": {
+      "get": {
+        "description": "Is anything waiting? Polled every 60 seconds on every machine.",
+        "operationId": "sync_status",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Since",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SyncStatusOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Status",
+        "tags": [
+          "spellbee"
         ]
       }
     },
@@ -2458,6 +3016,24 @@
             }
           },
           {
+            "in": "query",
+            "name": "class_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Class Number"
+            }
+          },
+          {
             "description": "Words an examiner running this contest would draw. 'national' includes words marked 'both'.",
             "in": "query",
             "name": "scope",
@@ -2693,6 +3269,24 @@
                 }
               ],
               "title": "Level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "class_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Class Number"
             }
           },
           {

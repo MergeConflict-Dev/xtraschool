@@ -8,12 +8,16 @@ import type { Envelope_MeOut_ } from '../models/Envelope_MeOut_';
 import type { Envelope_RefreshOut_ } from '../models/Envelope_RefreshOut_';
 import type { Envelope_RequestCodeOut_ } from '../models/Envelope_RequestCodeOut_';
 import type { Envelope_SessionOut_ } from '../models/Envelope_SessionOut_';
+import type { Envelope_SessionUploadOut_ } from '../models/Envelope_SessionUploadOut_';
+import type { Envelope_SyncDeltaOut_ } from '../models/Envelope_SyncDeltaOut_';
+import type { Envelope_SyncStatusOut_ } from '../models/Envelope_SyncStatusOut_';
 import type { Envelope_WordOut_ } from '../models/Envelope_WordOut_';
 import type { extraschool_api__api__envelope__Envelope_Acknowledged___2 } from '../models/extraschool_api__api__envelope__Envelope_Acknowledged___2';
 import type { Page_WordOut_ } from '../models/Page_WordOut_';
 import type { RefreshIn } from '../models/RefreshIn';
 import type { RequestCodeIn } from '../models/RequestCodeIn';
 import type { Scope } from '../models/Scope';
+import type { SessionUploadIn } from '../models/SessionUploadIn';
 import type { SignOutIn } from '../models/SignOutIn';
 import type { VerifyCodeIn } from '../models/VerifyCodeIn';
 import type { WordIn } from '../models/WordIn';
@@ -141,6 +145,92 @@ export class SpellbeeService {
     });
   }
   /**
+   * Upload Session
+   * Record a finished session. Safe to retry.
+   *
+   * 200 rather than 201 on both paths: the client cannot act on the
+   * difference, and `created` already carries it.
+   * @returns Envelope_SessionUploadOut_ Successful Response
+   * @throws ApiError
+   */
+  public uploadSession({
+    requestBody,
+    authorization,
+  }: {
+    requestBody: SessionUploadIn,
+    authorization?: (string | null),
+  }): CancelablePromise<Envelope_SessionUploadOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/examiner/sessions',
+      headers: {
+        'authorization': authorization,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Sync Delta
+   * Everything that changed after `since`, oldest first.
+   * @returns Envelope_SyncDeltaOut_ Successful Response
+   * @throws ApiError
+   */
+  public syncDelta({
+    since,
+    limit = 500,
+    authorization,
+  }: {
+    since?: number,
+    limit?: number,
+    authorization?: (string | null),
+  }): CancelablePromise<Envelope_SyncDeltaOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/examiner/sync',
+      headers: {
+        'authorization': authorization,
+      },
+      query: {
+        'since': since,
+        'limit': limit,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Sync Status
+   * Is anything waiting? Polled every 60 seconds on every machine.
+   * @returns Envelope_SyncStatusOut_ Successful Response
+   * @throws ApiError
+   */
+  public syncStatus({
+    since,
+    authorization,
+  }: {
+    since?: number,
+    authorization?: (string | null),
+  }): CancelablePromise<Envelope_SyncStatusOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/examiner/sync/status',
+      headers: {
+        'authorization': authorization,
+      },
+      query: {
+        'since': since,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * List words
    * Cursor-paged by default; numbered when `page` is given.
    *
@@ -155,6 +245,7 @@ export class SpellbeeService {
   public listWords({
     q,
     level,
+    classNumber,
     scope,
     updatedSince,
     page,
@@ -169,6 +260,7 @@ export class SpellbeeService {
      */
     q?: (string | null),
     level?: (number | null),
+    classNumber?: (number | null),
     /**
      * Words an examiner running this contest would draw. 'national' includes words marked 'both'.
      */
@@ -205,6 +297,7 @@ export class SpellbeeService {
       query: {
         'q': q,
         'level': level,
+        'class_number': classNumber,
         'scope': scope,
         'updated_since': updatedSince,
         'page': page,
@@ -253,11 +346,13 @@ export class SpellbeeService {
   public exportWords({
     q,
     level,
+    classNumber,
     scope,
     updatedSince,
   }: {
     q?: (string | null),
     level?: (number | null),
+    classNumber?: (number | null),
     scope?: (Scope | null),
     updatedSince?: (string | null),
   }): CancelablePromise<any> {
@@ -267,6 +362,7 @@ export class SpellbeeService {
       query: {
         'q': q,
         'level': level,
+        'class_number': classNumber,
         'scope': scope,
         'updated_since': updatedSince,
       },
