@@ -47,6 +47,9 @@ export interface SyncWord {
   word: string
   meaning: string | null
   level: 1 | 2
+  /** The school class. Null for a word nobody has assigned one to; those
+   *  are never drawn into a session. */
+  class_number: number | null
   scope: 'national' | 'state' | 'both'
   version: number
   /** Null until PT-039 has generated the audio. */

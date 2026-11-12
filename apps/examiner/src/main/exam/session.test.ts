@@ -55,6 +55,7 @@ describe('ExamSession', () => {
       id: 'session-1',
       pool,
       scope,
+      classNumber: 5,
       startLevel,
       recorder,
       random,

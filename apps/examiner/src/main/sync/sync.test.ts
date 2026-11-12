@@ -33,6 +33,7 @@ function word(overrides: Partial<SyncWord> = {}): SyncWord {
     word: 'atlas',
     meaning: 'A book of maps.',
     level: 1,
+    class_number: 5,
     scope: 'both',
     version: 1,
     audio_url: null,
@@ -66,6 +67,39 @@ describe('applying a delta', () => {
     expect(counts).toEqual({ added: 1, updated: 0, deleted: 0 })
     expect(readVersion(db)).toBe(7)
     expect(rows()[0]).toMatchObject({ id: 'w-1', word: 'atlas', deleted_at: null })
+  })
+
+  it('stores the class the word belongs to', () => {
+    // Regression. The class shipped in the payload before this column
+    // existed locally, so a laptop that synced in between kept every word
+    // at class null -- which reads as "never asked" and empties every
+    // session. The delta is version-keyed, so those rows are never resent
+    // and the damage is silent until somebody opens session setup.
+    applyDelta(db, delta({ words: [word({ class_number: 4 })] }), NOW)
+
+    const row = db.prepare(`SELECT class_number FROM words WHERE id = 'w-1'`).get() as {
+      class_number: number | null
+    }
+    expect(row.class_number).toBe(4)
+  })
+
+  it('keeps a word the portal has not given a class', () => {
+    applyDelta(db, delta({ words: [word({ class_number: null })] }), NOW)
+
+    const row = db.prepare(`SELECT class_number FROM words WHERE id = 'w-1'`).get() as {
+      class_number: number | null
+    }
+    expect(row.class_number).toBeNull()
+  })
+
+  it('updates the class when the portal changes it', () => {
+    applyDelta(db, delta({ words: [word({ class_number: null })] }), NOW)
+    applyDelta(db, delta({ words: [word({ class_number: 2, version: 2 })] }), NOW)
+
+    const row = db.prepare(`SELECT class_number FROM words WHERE id = 'w-1'`).get() as {
+      class_number: number | null
+    }
+    expect(row.class_number).toBe(2)
   })
 
   it('updates a word it already has', () => {

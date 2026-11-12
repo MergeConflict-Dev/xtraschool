@@ -1,4 +1,11 @@
-import type { AskedWord, Level, Scope, SessionSummary, SessionView } from '../../shared/exam'
+import type {
+  AskedWord,
+  ClassNumber,
+  Level,
+  Scope,
+  SessionSummary,
+  SessionView,
+} from '../../shared/exam'
 import type { Pool } from './pool'
 
 /**
@@ -50,6 +57,7 @@ export interface ExamSessionOptions {
   id: string
   pool: Pool
   scope: Scope
+  classNumber: ClassNumber
   startLevel: Level
   recorder: SessionRecorder
   /** Injected so a test can draw a known word instead of hoping. */
@@ -60,6 +68,7 @@ export interface ExamSessionOptions {
 export class ExamSession {
   readonly id: string
   readonly scope: Scope
+  readonly classNumber: ClassNumber
   readonly startedAt: string
 
   readonly #pool: Pool
@@ -80,6 +89,7 @@ export class ExamSession {
     id,
     pool,
     scope,
+    classNumber,
     startLevel,
     recorder,
     random = Math.random,
@@ -89,6 +99,7 @@ export class ExamSession {
 
     this.id = id
     this.scope = scope
+    this.classNumber = classNumber
     this.#pool = pool
     this.#recorder = recorder
     this.#random = random
@@ -153,6 +164,7 @@ export class ExamSession {
     return {
       id: this.id,
       scope: this.scope,
+      classNumber: this.classNumber,
       level: this.#level,
       startedAt: this.startedAt,
       current: this.#current ? { ...this.#current } : null,
@@ -169,6 +181,7 @@ export class ExamSession {
     return {
       id: this.id,
       scope: this.scope,
+      classNumber: this.classNumber,
       startedAt: this.startedAt,
       endedAt,
       durationMinutes: Math.max(

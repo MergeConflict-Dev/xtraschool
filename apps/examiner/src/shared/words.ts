@@ -26,6 +26,9 @@ export interface WordRow {
   word: string
   meaning: string | null
   level: Level
+  /** The school class the word belongs to, or null if the portal has not
+   *  set one. A word with no class is never drawn into a session. */
+  classNumber: number | null
   scope: Scope
   /** The portal's version. Shown because it is how a person checks whether
    *  the machine has the edit they just made. */

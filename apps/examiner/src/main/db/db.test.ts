@@ -54,7 +54,14 @@ describe('migrations', () => {
       }[]
     ).map((r) => r.name)
 
-    expect(tables).toEqual(['audio', 'session_words', 'sessions', 'sync_state', 'words'])
+    expect(tables).toEqual([
+      'app_state',
+      'audio',
+      'session_words',
+      'sessions',
+      'sync_state',
+      'words',
+    ])
     closeDatabase(db)
   })
 
@@ -276,7 +283,9 @@ describe('migration 2: word ids become text', () => {
     const db = buildV1(file)
     seedV1(db)
 
-    expect(migrate(db)).toEqual([2])
+    // 3 as well: a v1 database is two migrations behind now that words
+    // carry a class.
+    expect(migrate(db)).toEqual([2, 3])
 
     const word = db.prepare(`SELECT id, typeof(id) AS t, word, version FROM words`).get() as {
       id: string

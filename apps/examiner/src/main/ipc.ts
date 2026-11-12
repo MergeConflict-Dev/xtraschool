@@ -3,7 +3,16 @@ import { join } from 'node:path'
 
 import { app, dialog, ipcMain, shell } from 'electron'
 
-import type { ExamResult, Level, Scope, SessionSetup, SessionView } from '../shared/exam'
+import { AppStateKey, readFlag, writeFlag } from './db/app-state'
+import { CLASSES } from '../shared/exam'
+import type {
+  ClassNumber,
+  ExamResult,
+  Level,
+  Scope,
+  SessionSetup,
+  SessionView,
+} from '../shared/exam'
 import { IpcChannel, type LogExport, type LogInfo, type StorageStatus } from '../shared/ipc'
 import type { WordQuery } from '../shared/words'
 import type { AuthService } from './auth'
@@ -17,7 +26,10 @@ import { report } from './log'
 import { appInfo, supportsContentProtection } from './platform'
 import { stageWindow } from './windows'
 import {
+  beginOverlayDrag,
   closeOverlay,
+  dragOverlayBy,
+  endOverlayDrag,
   listDisplays,
   moveOverlayToDisplay,
   openOverlay,
@@ -57,7 +69,11 @@ function readSetup(value: unknown): SessionSetup {
   const raw = (value ?? {}) as Partial<Record<keyof SessionSetup, unknown>>
   const scope = SCOPES.find((s) => s === raw.scope) ?? 'both'
   const startLevel: Level = raw.startLevel === 2 ? 2 : 1
-  return { scope, startLevel }
+  // Clamped rather than trusted. This crosses the contextBridge, and a
+  // class outside 1-12 would reach the pool query as-is.
+  const asNumber = Number(raw.classNumber)
+  const classNumber: ClassNumber = CLASSES.find((c) => c === asNumber) ?? 1
+  return { scope, startLevel, classNumber }
 }
 
 const WORD_SCOPES: readonly (Scope | 'all')[] = ['national', 'state', 'both', 'all']
@@ -247,7 +263,31 @@ export function registerIpc({ db, databasePath, auth, exam, logging, sync }: Ipc
     auth.signOut(everywhere === true),
   )
 
-  ipcMain.handle(IpcChannel.examCounts, () => exam.counts())
+  ipcMain.on(IpcChannel.overlayDragBegin, () => beginOverlayDrag())
+  ipcMain.on(IpcChannel.overlayDragMove, (_event, dx: unknown, dy: unknown) => {
+    // Numbers only. These cross the contextBridge and go straight into a
+    // window position.
+    if (
+      typeof dx === 'number' &&
+      typeof dy === 'number' &&
+      Number.isFinite(dx) &&
+      Number.isFinite(dy)
+    ) {
+      dragOverlayBy(dx, dy)
+    }
+  })
+  ipcMain.on(IpcChannel.overlayDragEnd, () => endOverlayDrag())
+
+  ipcMain.handle(IpcChannel.checklistSeen, () => readFlag(db, AppStateKey.shareChecklistSeen))
+
+  ipcMain.handle(IpcChannel.checklistAcknowledge, () => {
+    writeFlag(db, AppStateKey.shareChecklistSeen, true, new Date().toISOString())
+  })
+
+  ipcMain.handle(IpcChannel.examCounts, (_event, raw: unknown) => {
+    const asNumber = Number(raw)
+    return exam.counts(CLASSES.find((c) => c === asNumber) ?? null)
+  })
   ipcMain.handle(IpcChannel.examSession, () => exam.current())
   ipcMain.handle(IpcChannel.examStart, (_event, setup: unknown) => {
     // EX-017's refusal, enforced here rather than only on the screen that

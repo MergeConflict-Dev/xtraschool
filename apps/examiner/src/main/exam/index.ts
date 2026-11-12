@@ -28,8 +28,8 @@ export class ExamService {
     this.#db = db
   }
 
-  counts(): PoolCounts {
-    return poolCounts(this.#db)
+  counts(classNumber?: number | null): PoolCounts {
+    return poolCounts(this.#db, classNumber)
   }
 
   /** The session in progress, or null. Lets the renderer recover after a reload. */
@@ -38,7 +38,7 @@ export class ExamService {
     return this.#session.view()
   }
 
-  start({ scope, startLevel }: SessionSetup): ExamResult<SessionView> {
+  start({ scope, startLevel, classNumber }: SessionSetup): ExamResult<SessionView> {
     if (this.#session && !this.#session.ended) {
       return failure(
         'already_running',
@@ -49,8 +49,9 @@ export class ExamService {
     try {
       this.#session = new ExamSession({
         id: randomUUID(),
-        pool: loadPool(this.#db, scope),
+        pool: loadPool(this.#db, scope, classNumber),
         scope,
+        classNumber,
         startLevel,
         recorder: sqliteRecorder(this.#db),
       })
@@ -58,7 +59,8 @@ export class ExamService {
       if (err instanceof NoWordsError) {
         return failure(
           'no_words',
-          `There are no Level ${err.level} words for this scope. Sync the word list, or start at the other level.`,
+          `There are no Level ${err.level} words for Class ${classNumber} in this scope. ` +
+            'Sync the word list, check the class, or start at the other level.',
         )
       }
       throw err

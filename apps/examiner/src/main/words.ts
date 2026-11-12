@@ -68,7 +68,7 @@ export function listWords(db: Database, query: WordQuery): WordPage {
 
   const rows = db
     .prepare(
-      `SELECT id, word, meaning, level, scope, version,
+      `SELECT id, word, meaning, level, class_number, scope, version,
               audio_sha256 IS NOT NULL AS has_audio_on_portal,
               (SELECT count(*) FROM audio a WHERE a.word_id = words.id) AS cached
          FROM words ${where}
@@ -80,6 +80,7 @@ export function listWords(db: Database, query: WordQuery): WordPage {
     word: string
     meaning: string | null
     level: number
+    class_number: number | null
     scope: string
     version: number
     has_audio_on_portal: number
@@ -92,6 +93,7 @@ export function listWords(db: Database, query: WordQuery): WordPage {
       word: row.word,
       meaning: row.meaning,
       level: row.level === 2 ? 2 : 1,
+      classNumber: row.class_number,
       scope: row.scope as Scope,
       version: row.version,
       // Two separate facts, because they fail differently: the portal has

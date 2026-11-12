@@ -37,20 +37,25 @@ interface WordRow {
   level: number
 }
 
-export function loadPool(db: Database, scope: Scope): Pool {
+export function loadPool(db: Database, scope: Scope, classNumber: number): Pool {
   const { sql, params } = scopeClause(scope)
 
   // deleted_at IS NULL matches the words_pool partial index. A word withdrawn
   // in the portal must stop being drawn, while staying present for the
   // sessions that already asked it.
+  //
+  // class_number = ? is an equality, and a word with NULL class matches no
+  // value in SQL -- which is exactly right. An unassigned word is not "any
+  // class", it is a word nobody has decided about, and guessing would put
+  // the wrong words in front of a child.
   const rows = db
     .prepare(
       `SELECT id, word, meaning, level
          FROM words
-        WHERE deleted_at IS NULL ${sql}
+        WHERE deleted_at IS NULL AND class_number = ? ${sql}
         ORDER BY id`,
     )
-    .all(...params) as WordRow[]
+    .all(classNumber, ...params) as WordRow[]
 
   const pool: Pool = { 1: [], 2: [] }
   for (const row of rows) {
@@ -67,15 +72,23 @@ export function loadPool(db: Database, scope: Scope): Pool {
  * six round trips to produce one row of numbers is six chances for them to
  * disagree with each other.
  */
-export function poolCounts(db: Database): PoolCounts {
+export function poolCounts(db: Database, classNumber?: number | null): PoolCounts {
+  // Undefined means "every class", which is what the word-list screen shows.
+  // A number narrows to the class the examiner is about to run, so the chips
+  // promise the pool the session will actually draw from.
+  const where = classNumber == null ? '' : 'AND class_number = ?'
   const rows = db
     .prepare(
       `SELECT level, scope, count(*) AS n
          FROM words
-        WHERE deleted_at IS NULL
+        WHERE deleted_at IS NULL ${where}
         GROUP BY level, scope`,
     )
-    .all() as { level: number; scope: string; n: number }[]
+    .all(...(classNumber == null ? [] : [classNumber])) as {
+    level: number
+    scope: string
+    n: number
+  }[]
 
   const counts: PoolCounts = {
     national: { 1: 0, 2: 0 },

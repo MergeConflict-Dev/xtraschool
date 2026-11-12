@@ -222,3 +222,39 @@ export function __resetOverlayForTests(): void {
   overlay = null
   lastCard = null
 }
+
+/**
+ * Manual dragging (EX-010).
+ *
+ * `-webkit-app-region: drag` does not move this window. The card is created
+ * `focusable: false` so it never steals a keystroke mid-session, and on
+ * Windows that means WS_EX_NOACTIVATE -- a window that is never activated is
+ * never given the non-client drag Chromium's drag region relies on. The CSS
+ * also swallows pointer events on whatever carries it, so the bar ended up
+ * both unable to move the window and unable to report that it was tried.
+ *
+ * So the renderer reports pointer deltas and the position is set here. The
+ * origin is captured once per drag rather than read on every move: reading
+ * it back each time accumulates rounding on a scaled display and the card
+ * walks away from the pointer.
+ */
+let dragOrigin: { x: number; y: number } | null = null
+
+export function beginOverlayDrag(): void {
+  if (!overlay || overlay.isDestroyed()) return
+  // getPosition is typed as number[], so destructuring widens to
+  // `number | undefined`. It always returns a pair.
+  const [x = 0, y = 0] = overlay.getPosition()
+  dragOrigin = { x, y }
+}
+
+export function dragOverlayBy(dx: number, dy: number): void {
+  if (!overlay || overlay.isDestroyed() || !dragOrigin) return
+  // Rounded: setPosition takes integers, and a fractional value on a 125%
+  // display is silently floored, which drifts over a long drag.
+  overlay.setPosition(Math.round(dragOrigin.x + dx), Math.round(dragOrigin.y + dy))
+}
+
+export function endOverlayDrag(): void {
+  dragOrigin = null
+}

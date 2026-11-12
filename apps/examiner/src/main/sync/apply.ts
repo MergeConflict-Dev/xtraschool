@@ -60,11 +60,12 @@ function putState(db: Database, key: string, value: string, now: string): void {
  */
 export function applyDelta(db: Database, delta: SyncDelta, now: string): ApplyCounts {
   const upsert = db.prepare(
-    `INSERT INTO words (id, level, scope, word, meaning, audio_url, audio_sha256,
-                        version, deleted_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+    `INSERT INTO words (id, level, class_number, scope, word, meaning, audio_url,
+                        audio_sha256, version, deleted_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
      ON CONFLICT (id) DO UPDATE SET
        level        = excluded.level,
+       class_number = excluded.class_number,
        scope        = excluded.scope,
        word         = excluded.word,
        meaning      = excluded.meaning,
@@ -95,6 +96,9 @@ export function applyDelta(db: Database, delta: SyncDelta, now: string): ApplyCo
       upsert.run(
         word.id,
         word.level,
+        // ?? null, not undefined: better-sqlite3 refuses undefined, and a
+        // portal older than classes simply omits the field.
+        word.class_number ?? null,
         word.scope,
         word.word,
         word.meaning,

@@ -112,6 +112,9 @@ export const IpcChannel = {
   authChanged: 'auth:changed',
 
   examCounts: 'exam:counts',
+  /** EX-017: has the examiner already seen the screen-share checklist? */
+  checklistSeen: 'app:checklist-seen',
+  checklistAcknowledge: 'app:checklist-acknowledge',
   examSession: 'exam:session',
   examStart: 'exam:start',
   examPlay: 'exam:play',
@@ -125,6 +128,9 @@ export const IpcChannel = {
   overlayToggle: 'overlay:toggle',
   overlayDisplays: 'overlay:displays',
   overlayMove: 'overlay:move',
+  overlayDragBegin: 'overlay:drag-begin',
+  overlayDragMove: 'overlay:drag-move',
+  overlayDragEnd: 'overlay:drag-end',
   /** main -> overlay renderer. The card's contents, pushed as they change. */
   overlayCard: 'overlay:card',
   /** main -> stage renderer, so the stage can say where the card is. */
@@ -204,7 +210,10 @@ export interface ExaminerApi {
   // writes to as the session happens; the renderer is the stage, not the
   // record. A reload mid-session loses nothing, which is why getSession
   // exists at all.
-  getPoolCounts: () => Promise<PoolCounts>
+  getPoolCounts: (classNumber?: number | null) => Promise<PoolCounts>
+  /** EX-017. False the first time, true once acknowledged. */
+  hasSeenChecklist: () => Promise<boolean>
+  acknowledgeChecklist: () => Promise<void>
   getSession: () => Promise<SessionView | null>
   startSession: (setup: SessionSetup) => Promise<ExamResult<SessionView>>
   playWord: () => Promise<ExamResult<SessionView>>
@@ -219,6 +228,10 @@ export interface ExaminerApi {
   listDisplays: () => Promise<DisplaySummary[]>
   /** Move the card to another display, for an examiner with two screens. */
   moveOverlay: (displayId: number) => Promise<OverlayState>
+  /** EX-010 drag. See main/overlay.ts for why this is not CSS. */
+  beginOverlayDrag: () => void
+  dragOverlay: (dx: number, dy: number) => void
+  endOverlayDrag: () => void
   onOverlayChanged: (listener: (state: OverlayState) => void) => () => void
   /** Only the overlay window subscribes to this. */
   onOverlayCard: (listener: (card: OverlayCard) => void) => () => void

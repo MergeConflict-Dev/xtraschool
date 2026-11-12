@@ -208,6 +208,37 @@ CREATE INDEX words_pool ON words (level, scope) WHERE deleted_at IS NULL;
 CREATE INDEX words_version ON words (version);
 `,
   },
+  {
+    version: 3,
+    name: 'words carry the class they belong to',
+    sql: `
+-- The portal gained words.class_number, and the examiner picks a class when
+-- setting up a session: only that class's words are drawn.
+--
+-- Nullable, and no backfill. A word synced before the portal had classes,
+-- or one an organiser has not assigned yet, has none -- and a word with no
+-- class is never drawn. Guessing a class here would put the wrong words in
+-- front of a child, which is worse than an empty session the examiner can
+-- see and ask about.
+--
+-- ALTER TABLE ADD COLUMN rather than the twelve-step rebuild v2 needed: this
+-- adds a nullable column with no default, which SQLite does in place.
+
+ALTER TABLE words ADD COLUMN class_number INTEGER;
+
+-- Session setup filters on class first, then level and scope.
+CREATE INDEX words_class ON words (class_number, level, scope);
+
+-- Preferences that belong to this installation rather than to the word
+-- list. Separate from sync_state, which is the portal's version cursor and
+-- is wiped by a full resync -- these must survive one.
+CREATE TABLE app_state (
+  key        TEXT PRIMARY KEY,
+  value      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+`,
+  },
 ]
 
 /**

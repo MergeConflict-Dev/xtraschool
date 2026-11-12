@@ -103,7 +103,15 @@ const api: ExaminerApi = {
     }
   },
 
-  getPoolCounts: () => ipcRenderer.invoke(IpcChannel.examCounts) as Promise<PoolCounts>,
+  getPoolCounts: (classNumber?: number | null) =>
+    ipcRenderer.invoke(IpcChannel.examCounts, classNumber) as Promise<PoolCounts>,
+  // send, not invoke: a drag fires these at pointer rate and nothing waits
+  // on an answer. An awaited round trip per move makes the card lag behind.
+  beginOverlayDrag: () => ipcRenderer.send(IpcChannel.overlayDragBegin),
+  dragOverlay: (dx: number, dy: number) => ipcRenderer.send(IpcChannel.overlayDragMove, dx, dy),
+  endOverlayDrag: () => ipcRenderer.send(IpcChannel.overlayDragEnd),
+  hasSeenChecklist: () => ipcRenderer.invoke(IpcChannel.checklistSeen) as Promise<boolean>,
+  acknowledgeChecklist: () => ipcRenderer.invoke(IpcChannel.checklistAcknowledge) as Promise<void>,
   getSession: () => ipcRenderer.invoke(IpcChannel.examSession) as Promise<SessionView | null>,
   startSession: (setup: SessionSetup) =>
     ipcRenderer.invoke(IpcChannel.examStart, setup) as Promise<ExamResult<SessionView>>,

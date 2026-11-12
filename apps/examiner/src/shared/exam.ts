@@ -35,6 +35,7 @@ export interface LevelCounts {
 export interface SessionView {
   id: string
   scope: Scope
+  classNumber: ClassNumber
   level: Level
   startedAt: string
   /**
@@ -50,6 +51,7 @@ export interface SessionView {
 export interface SessionSummary {
   id: string
   scope: Scope
+  classNumber: ClassNumber
   startedAt: string
   endedAt: string
   /** Nearest minute, never zero: "0 min" reads as though nothing happened. */
@@ -76,9 +78,15 @@ export interface PoolCounts {
   both: LevelCounts
 }
 
+/** The school classes a session may be run for. Mirrors the portal's 1-12. */
+export const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const
+export type ClassNumber = (typeof CLASSES)[number]
+
 export interface SessionSetup {
   scope: Scope
   startLevel: Level
+  /** Only words with this class are drawn. */
+  classNumber: ClassNumber
 }
 
 /** Why a session could not start. The screen says something different for each. */
