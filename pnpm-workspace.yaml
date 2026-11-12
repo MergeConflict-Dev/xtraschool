@@ -10,7 +10,16 @@ packages:
 # usually land. These two are allowed because their install step is the whole
 # point of the package -- electron downloads the runtime binary, and without
 # it `electron-vite dev` fails with "Electron uninstall" and no explanation.
+#
+# better-sqlite3 is deliberately NOT here. It has no install script, but it
+# does ship a binding.gyp, and pnpm treats that as an implicit `node-gyp
+# rebuild` -- which needs Visual Studio Build Tools and fails the whole
+# install on a machine without them, before any .bin shim is linked or
+# electron's runtime is downloaded. The build is pointless anyway:
+# better-sqlite3 13 ships N-API prebuilds (prebuilds/win32-x64.node and
+# friends), and N-API is ABI-stable across both Node and Electron, so the
+# binary the vitest suite loads is the same one the packaged app loads.
+# See apps/examiner/src/main/db/db.test.ts.
 onlyBuiltDependencies:
-  - better-sqlite3
   - electron
   - electron-winstaller
