@@ -1,12 +1,29 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { Button, Card, ConfirmModal, Pill, Toaster, toast, useTheme } from '@extraschool/ui'
+import {
+  BeeIllustration,
+  Button,
+  Card,
+  ConfirmModal,
+  Pill,
+  Toaster,
+  toast,
+  useTheme,
+} from '@extraschool/ui'
 
 import type { AuthState } from '../shared/auth'
-import type { PoolCounts, SessionSetup as Setup, SessionSummary, SessionView } from '../shared/exam'
+import type {
+  ClassNumber,
+  PoolCounts,
+  SessionSetup as Setup,
+  SessionSummary,
+  SessionView,
+} from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
 import { Diagnostics } from './components/Diagnostics'
 import { PreFlight } from './screens/PreFlight'
+import { useNewWords } from './hooks/useNewWords'
+import { useSync } from './hooks/useSync'
 import { SessionSetup } from './screens/SessionSetup'
 import { WordList } from './screens/WordList'
 import { SessionDone } from './screens/SessionDone'
@@ -37,11 +54,24 @@ export function App() {
   const [session, setSession] = useState<SessionView | null>(null)
   const [summary, setSummary] = useState<SessionSummary | null>(null)
   const [counts, setCounts] = useState<PoolCounts | null>(null)
+  // The class the setup screen is showing counts for. Held here because the
+  // counts are fetched here and the two must not drift apart.
+  const [setupClass, setSetupClass] = useState<ClassNumber>(1)
   // 'words' is the screen an examiner lands on; 'setup' is EX-007's.
   const [view, setView] = useState<'words' | 'setup' | 'preflight' | 'diagnostics'>('words')
   // Held between setup and the stage: EX-017's card stands in the
   // middle, and the choice has to survive it.
   const [pending, setPending] = useState<Setup | null>(null)
+  // EX-017's checklist is advice, and advice repeated before every session
+  // is advice nobody reads. Shown until it is acknowledged once, then
+  // reachable from the setup screen when somebody wants it again.
+  // The setup screen's own counts, narrowed to the class it is showing.
+  // Kept apart from `counts` above: one answers "what is on this computer",
+  // the other "what will this session draw from".
+  const [setupCounts, setSetupCounts] = useState<PoolCounts | null>(null)
+  const [syncTick, setSyncTick] = useState(0)
+  const [checklistSeen, setChecklistSeen] = useState(true)
+  const [forceChecklist, setForceChecklist] = useState(false)
   const { theme, setTheme } = useTheme()
 
   const fail = useCallback((err: unknown) => {
@@ -72,12 +102,54 @@ export function App() {
     window.examiner.getSession().then(setSession, fail)
   }, [auth, fail])
 
+  // Read once per launch. Defaults to true so the card does not flash in
+  // front of an examiner who acknowledged it months ago while the answer is
+  // still in flight.
+  useEffect(() => {
+    if (auth?.status !== 'signed-in') return
+    window.examiner.hasSeenChecklist().then(setChecklistSeen, () => setChecklistSeen(false))
+  }, [auth])
+
+  /** Starts the chosen session and shows the stage, or returns to setup. */
+  const startSession = useCallback(async (setup: Setup) => {
+    const result = await window.examiner.startSession(setup)
+    if (result.ok) {
+      setSession(result.value)
+      setView('words')
+    } else {
+      setView('setup')
+    }
+  }, [])
+
   // Held here rather than in the word list, because EX-007's setup screen
   // reads the same numbers and two readers would eventually disagree about
   // how many words a scope has.
+  // Every class, because this is what the word-list screen reports and what
+  // gates `Set up a session`. Filtering these by the class the setup screen
+  // happens to be showing made a freshly synced list read as empty.
   const refreshCounts = useCallback(() => {
-    window.examiner.getPoolCounts().then(setCounts, fail)
+    window.examiner.getPoolCounts(null).then(setCounts, fail)
   }, [fail])
+
+  // Declared after refreshCounts because it calls it: the two were the
+  // other way round and tripped the temporal dead zone.
+  const sync = useSync(() => {
+    refreshCounts()
+    // Tells the word list to reload the page it is showing, and the badge
+    // to re-count. Both are downstream of a sync that started in the bar.
+    setSyncTick((n) => n + 1)
+  })
+
+  // paused reads sync.syncing, so it comes last of the three.
+  const newWords = useNewWords({ paused: session !== null || sync.syncing })
+
+  useEffect(() => {
+    // Asked again rather than assumed to be zero: a word can be added
+    // between the sync finishing and this running, and a badge that cleared
+    // itself would hide it until the next minute.
+    if (syncTick > 0) newWords.refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncTick])
 
   useEffect(() => {
     if (auth?.status !== 'signed-in' || session) return
@@ -148,7 +220,9 @@ export function App() {
     <div className="shell">
       <header className="shell__bar">
         <div className="shell__brand">
-          <span className="shell__mark" aria-hidden="true" />
+          <span className="shell__mark">
+            <BeeIllustration size={28} />
+          </span>
           <div>
             <strong>Spell Bee Examiner</strong>
             <span>ExtraSchool</span>
@@ -156,6 +230,23 @@ export function App() {
         </div>
 
         <div className="shell__row">
+          {/* In the bar, not on the word list, so it is reachable from
+              every screen. Refused outright while a session is running:
+              the pool must not change under a child mid-contest, which the
+              main process enforces too. */}
+          <Button
+            className="shell__sync"
+            loading={sync.syncing}
+            disabled={session !== null}
+            title={session !== null ? 'Not while a session is running' : undefined}
+            onClick={() => void sync.run()}
+          >
+            {newWords.pending > 0 && !sync.syncing && (
+              <span className="words__dot" aria-hidden="true" />
+            )}
+            {newWords.pending > 0 && !sync.syncing ? `Sync ${newWords.pending} new` : 'Sync words'}
+          </Button>
+
           <div className="shell__who">
             <strong>{auth.examiner.name}</strong>
             <span>{auth.examiner.email}</span>
@@ -196,6 +287,8 @@ export function App() {
               .startSession({
                 scope: summary.scope,
                 startLevel: summary.asked[1].length > 0 ? 1 : 2,
+                // The next child is in the same class as the last one.
+                classNumber: summary.classNumber,
               })
               .then((result) => {
                 if (result.ok) setSession(result.value)
@@ -212,17 +305,42 @@ export function App() {
           {view === 'words' && (
             <WordList
               counts={counts}
-              onSetUpSession={() => setView('setup')}
-              onSynced={refreshCounts}
-              sessionRunning={session !== null}
+              onSetUpSession={() => {
+                // Fetched on entry rather than held: the class picker starts
+                // where it was left, and its counts must match it.
+                setSetupCounts(null)
+                window.examiner.getPoolCounts(setupClass).then(setSetupCounts, fail)
+                setView('setup')
+              }}
+              sync={sync}
+              newWords={newWords}
+              reloadToken={syncTick}
             />
           )}
 
           {view === 'setup' && (
             <SessionSetup
-              counts={counts}
+              counts={setupCounts}
+              classNumber={setupClass}
+              onClassChange={(value) => {
+                setSetupClass(value)
+                setSetupCounts(null)
+                window.examiner.getPoolCounts(value).then(setSetupCounts, fail)
+              }}
               onChosen={(setup) => {
                 setPending(setup)
+                // The display check is a refusal, not advice, so a machine
+                // that cannot hide the card still goes through PreFlight
+                // however many sessions have been run on it.
+                const mustCheck = info !== null && !info.supportsContentProtection
+                if (checklistSeen && !mustCheck) {
+                  void startSession(setup)
+                  return
+                }
+                setView('preflight')
+              }}
+              onShowChecklist={() => {
+                setForceChecklist(true)
                 setView('preflight')
               }}
               onBack={() => setView('words')}
@@ -232,17 +350,25 @@ export function App() {
           {view === 'preflight' && (
             <PreFlight
               info={info}
-              onBack={() => setView('setup')}
+              onBack={() => {
+                setForceChecklist(false)
+                setView('setup')
+              }}
               onStart={() => {
+                void window.examiner.acknowledgeChecklist().then(
+                  () => setChecklistSeen(true),
+                  () => {
+                    // A flag that failed to save is not worth blocking a
+                    // session for; it just means the card appears again.
+                  },
+                )
+                if (forceChecklist) {
+                  setForceChecklist(false)
+                  setView('setup')
+                  return
+                }
                 if (!pending) return
-                void window.examiner.startSession(pending).then((result) => {
-                  if (result.ok) {
-                    setSession(result.value)
-                    setView('words')
-                  } else {
-                    setView('setup')
-                  }
-                })
+                void startSession(pending)
               }}
             />
           )}

@@ -277,7 +277,11 @@
 
 .es-page {
   padding: 28px 32px;
-  max-width: 1200px;
+  /* Full width. A 1200px cap left a third of a wide monitor empty, and the
+     word table is the one thing here that genuinely wants the room: more
+     columns visible without a horizontal scroll. Prose inside still caps
+     itself where line length matters. */
+  max-width: none;
   margin: 0 auto;
 }
 
@@ -312,84 +316,248 @@
 
 .es-modules {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+  /* Two across at most. These are posters, not tiles: a third column on a
+     wide monitor shrinks the count to the size of a label. */
+  max-width: 920px;
 }
 
+/* Each module owns a colour and carries its own ink, so the pattern, the
+   rules and the tag borders all follow from two custom properties. */
 .es-module {
-  text-decoration: none;
-  color: inherit;
+  position: relative;
+  overflow: hidden;
   display: block;
-  border-radius: var(--r-card);
-  transition: transform var(--dur-control) var(--ease-out);
+  padding: 22px 24px 24px;
+  border-radius: 20px;
+  background: var(--module-bg);
+  color: var(--module-ink);
+  text-decoration: none;
+  transition:
+    transform var(--dur-control) var(--ease-out),
+    box-shadow var(--dur-control) var(--ease-out);
+}
+
+.es-module--bee {
+  --module-bg: var(--honey);
+  --module-ink: var(--honey-ink-2);
+}
+
+.es-module--evaluation {
+  --module-bg: var(--mint);
+  --module-ink: var(--mint-ink);
 }
 
 a.es-module:hover {
   transform: translateY(-2px);
-}
-
-a.es-module:hover .es-card {
-  border-color: var(--acc);
   box-shadow: var(--shadow-hover);
 }
 
-.es-module--soon {
-  opacity: 0.72;
+a.es-module:focus-visible {
+  outline: 3px solid var(--module-ink);
+  outline-offset: 3px;
 }
 
-.es-module__body {
-  padding: 8px 4px;
+/* Not opacity: fading the whole card fades the words that explain why it is
+   faded. The muted state is carried by what the card says instead. */
+.es-module--soon {
+  cursor: default;
+}
+
+.es-module__pattern {
+  position: absolute;
+  top: -10px;
+  right: -14px;
+  width: 190px;
+  height: 142px;
+  color: var(--module-ink);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.es-module__top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .es-module__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: #fff;
   font-size: 30px;
   line-height: 1;
-  display: block;
-  margin-bottom: 14px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
 }
 
-.es-module__body h2 {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 17px;
+.es-module__naming {
+  min-width: 0;
+}
+
+.es-module__eyebrow {
+  display: block;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--text);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.68;
+}
+
+.es-module__top h2 {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: inherit;
+}
+
+/* Pushed to the far right of the header row, where the eye lands last. */
+.es-module__open {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--text);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+a.es-module:hover .es-module__open {
+  background: #000;
+}
+
+.es-module__arrow {
+  font-weight: 700;
 }
 
 .es-module__count {
-  margin: 12px 0 0;
-  font-size: 14px;
-  color: var(--text2);
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 20px;
 }
 
 .es-module__count strong {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 88px;
+  line-height: 0.95;
+  font-weight: 800;
+  letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
-  margin-right: 6px;
+}
+
+.es-module__unit {
+  font-size: 17px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.es-module__headline {
+  position: relative;
+  margin: 0 0 20px;
+  font-size: 34px;
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  max-width: 11ch;
+}
+
+.es-module__badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 16px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--module-ink);
+}
+
+.es-module__clock {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.es-module__facts {
+  position: relative;
+  display: flex;
+  gap: 42px;
+  padding-top: 16px;
+  border-top: 1px solid rgb(0 0 0 / 14%);
+}
+
+.es-module__label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.68;
+}
+
+.es-module__tags {
+  display: flex;
+  gap: 8px;
+}
+
+.es-module__tag {
+  padding: 6px 13px;
+  border: 1px solid rgb(0 0 0 / 22%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 55%);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .es-module__unavailable {
-  color: var(--muted);
+  font-size: 17px;
+  font-weight: 600;
+  opacity: 0.75;
 }
 
 .es-module__detail {
-  margin: 10px 0 0;
-  font-size: 12.5px;
-  color: var(--muted);
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+@media (max-width: 760px) {
+  .es-module__facts {
+    gap: 24px;
+  }
+
+  .es-module__count strong {
+    font-size: 52px;
+  }
 }
 
 .es-skeleton {
   display: inline-block;
-  width: 110px;
-  height: 34px;
+  width: 130px;
+  height: 56px;
   border-radius: 6px;
-  background: linear-gradient(90deg, var(--page), var(--rule), var(--page));
+  background: linear-gradient(
+    90deg,
+    rgb(255 255 255 / 35%),
+    rgb(255 255 255 / 70%),
+    rgb(255 255 255 / 35%)
+  );
   background-size: 200% 100%;
   animation: es-shimmer 1.2s linear infinite;
   vertical-align: middle;
@@ -656,6 +824,101 @@ a.es-btn {
   font-size: 12px;
 }
 
+/* ------------------------------------------------------------ module hero */
+
+/* Carries the module's colour from the Modules page, so arriving here reads
+   as going deeper into the same thing rather than landing somewhere new. */
+.es-hero {
+  box-shadow: var(--shadow-hero);
+  --hero-bg: var(--honey);
+  --hero-ink: var(--honey-ink-2);
+
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 20px;
+  padding: 22px 24px 24px;
+  border-radius: 20px;
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+}
+
+.es-hero__pattern {
+  position: absolute;
+  top: -14px;
+  right: 8%;
+  width: 260px;
+  height: 156px;
+  color: var(--hero-ink);
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+.es-hero__top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.es-hero__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: #fff;
+  font-size: 34px;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+}
+
+.es-hero h1 {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: inherit;
+}
+
+.es-hero__lede {
+  margin: 2px 0 0;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+.es-hero__actions {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* On amber, the primary action is the dark one: the page's own indigo
+   primary reads as a third colour competing with the card. */
+.es-hero__actions .es-btn--primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: #fff;
+}
+
+.es-hero__actions .es-btn--primary:hover {
+  background: #000;
+  border-color: #000;
+}
+
+.es-hero__btn {
+  background: #fff;
+  border-color: rgb(0 0 0 / 12%);
+  color: var(--hero-ink);
+}
+
+.es-hero__btn:hover {
+  background: #fff;
+  border-color: rgb(0 0 0 / 30%);
+}
+
 /* ------------------------------------------------------------- add a word */
 
 .es-addword__grid {
@@ -699,9 +962,14 @@ a.es-btn {
 }
 
 .es-filters__row--audio {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--rule);
+  /* Tinted and pulled to the card's edges: the voice applies to playback,
+     not to the filters above it, and an untinted row read as a fourth
+     filter. */
+  margin: 14px -16px -16px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--honey-line);
+  border-bottom: 1px solid var(--honey-line);
+  background: var(--honey-wash);
   align-items: center;
 }
 

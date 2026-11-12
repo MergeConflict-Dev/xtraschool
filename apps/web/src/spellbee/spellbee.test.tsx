@@ -291,21 +291,28 @@ describe('editing a word', () => {
 
 describe('export', () => {
   it('carries the filters, so what downloads is what is on screen', () => {
-    expect(exportHref({ q: 'atl', level: 2, scope: 'state', sort: 'word', page: 3 })).toBe(
-      '/api/words/export?q=atl&level=2&scope=state',
-    )
+    expect(
+      exportHref({
+        q: 'atl',
+        level: 2,
+        classNumber: 4,
+        scope: 'state',
+        sort: 'word',
+        page: 3,
+      }),
+    ).toBe('/api/words/export?q=atl&level=2&class_number=4&scope=state')
   })
 
   it('has no query string when nothing is filtered', () => {
-    expect(exportHref({ q: '', level: null, scope: null, sort: 'word', page: 1 })).toBe(
-      '/api/words/export',
-    )
+    expect(
+      exportHref({ q: '', level: null, classNumber: null, scope: null, sort: 'word', page: 1 }),
+    ).toBe('/api/words/export')
   })
 
   it('leaves the page out: an export is the whole filtered list', () => {
-    expect(exportHref({ q: '', level: null, scope: null, sort: 'word', page: 9 })).not.toContain(
-      'page',
-    )
+    expect(
+      exportHref({ q: '', level: null, classNumber: null, scope: null, sort: 'word', page: 9 }),
+    ).not.toContain('page')
   })
 })
 

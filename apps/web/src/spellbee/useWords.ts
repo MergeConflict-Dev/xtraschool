@@ -26,6 +26,7 @@ export function useWords(filters: WordFilters) {
         sort: filters.sort,
         ...(filters.q ? { q: filters.q } : {}),
         ...(filters.level !== null ? { level: filters.level } : {}),
+        ...(filters.classNumber !== null ? { classNumber: filters.classNumber } : {}),
         ...(filters.scope !== null ? { scope: filters.scope } : {}),
       }),
     // The previous page stays on screen while the next one loads, so paging

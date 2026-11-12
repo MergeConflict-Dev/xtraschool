@@ -72,6 +72,7 @@ function view(overrides: Partial<SessionView> = {}): SessionView {
   return {
     id: 'session-1',
     scope: 'both',
+    classNumber: 5,
     level,
     startedAt: '2026-11-08T10:00:00.000Z',
     current,

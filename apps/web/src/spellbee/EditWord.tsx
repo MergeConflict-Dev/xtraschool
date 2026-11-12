@@ -13,6 +13,14 @@ const schema = z
     word: z.string().trim().min(1, 'Type the word.').max(100),
     meaning: z.string().trim().max(500),
     level: z.enum(['1', '2']),
+    classNumber: z
+      .string()
+      .trim()
+      .refine((value) => value === '' || /^\d+$/.test(value), 'Use a whole number.')
+      .refine(
+        (value) => value === '' || (Number(value) >= 1 && Number(value) <= 12),
+        'Class must be between 1 and 12.',
+      ),
     scope: z.enum(['both', 'national', 'state']),
   })
   .refine((fields) => fields.level !== '2' || fields.meaning.length > 0, {
@@ -27,6 +35,7 @@ function valuesOf(word: WordOut): Fields {
     word: word.word,
     meaning: word.meaning ?? '',
     level: String(word.level) as '1' | '2',
+    classNumber: word.class_number == null ? '' : String(word.class_number),
     scope: word.scope,
   }
 }
@@ -67,6 +76,11 @@ export function EditWord({ word, onClose }: { word: WordOut | null; onClose: () 
     if (fields.word !== before.word) patch.word = fields.word
     if (fields.meaning !== before.meaning) patch.meaning = fields.meaning || null
     if (fields.level !== before.level) patch.level = Number(fields.level)
+    if (fields.classNumber !== before.classNumber) {
+      // '' clears it, which is a real edit: it takes the word back out of
+      // every session until somebody gives it a class again.
+      patch.class_number = fields.classNumber === '' ? null : Number(fields.classNumber)
+    }
     if (fields.scope !== before.scope) patch.scope = fields.scope
 
     if (Object.keys(patch).length === 0) {
@@ -134,6 +148,16 @@ export function EditWord({ word, onClose }: { word: WordOut | null; onClose: () 
           <option value="1">Level 1</option>
           <option value="2">Level 2</option>
         </Select>
+
+        <Input
+          label="Class"
+          placeholder="3"
+          inputMode="numeric"
+          autoComplete="off"
+          hint="1–12. Blank means the word is never asked."
+          error={errors.classNumber?.message}
+          {...register('classNumber')}
+        />
 
         <Select label="Scope" {...register('scope')}>
           <option value="both">Both</option>

@@ -17,6 +17,17 @@ const schema = z
     word: z.string().trim().min(1, 'Type the word.').max(100),
     meaning: z.string().trim().max(500),
     level: z.enum(['1', '2']),
+    // A string, like the selects: an empty number input yields '' and
+    // z.coerce.number() would turn that into 0, which is a valid-looking
+    // class nobody chose. Parsed once, at submit.
+    classNumber: z
+      .string()
+      .trim()
+      .refine((value) => value === '' || /^\d+$/.test(value), 'Use a whole number.')
+      .refine(
+        (value) => value === '' || (Number(value) >= 1 && Number(value) <= 12),
+        'Class must be between 1 and 12.',
+      ),
     scope: z.enum(['both', 'national', 'state']),
   })
   .refine((fields) => fields.level !== '2' || fields.meaning.length > 0, {
@@ -26,9 +37,14 @@ const schema = z
 
 type Fields = z.infer<typeof schema>
 
-const EMPTY: Fields = { word: '', meaning: '', level: '1', scope: 'both' }
+const EMPTY: Fields = { word: '', meaning: '', level: '1', classNumber: '', scope: 'both' }
 
-/** DESIGN.md 3.11: word, meaning, level optional, scope. */
+/** DESIGN.md 3.11: word, meaning, level optional, class, scope.
+ *
+ * Class is optional here even though a word without one is never drawn into
+ * a session. Making it required would block the Excel importer's own shape
+ * and every word already on the list; the table shows the gap instead.
+ */
 export function AddWord() {
   const create = useCreateWord()
   const [failure, setFailure] = useState<string | null>(null)
@@ -48,12 +64,20 @@ export function AddWord() {
         word: fields.word,
         meaning: fields.meaning || null,
         level: Number(fields.level),
+        class_number: fields.classNumber === '' ? null : Number(fields.classNumber),
         scope: fields.scope,
       })
       toast.success(`Added ${fields.word}.`)
       // Keep the level and scope: words are added in runs of the same kind,
       // and resetting them means re-choosing both on every single word.
-      reset({ ...EMPTY, level: fields.level, scope: fields.scope })
+      // Class is kept for the same reason as level and scope: a list is
+      // typed in one class at a time.
+      reset({
+        ...EMPTY,
+        level: fields.level,
+        classNumber: fields.classNumber,
+        scope: fields.scope,
+      })
       setFocus('word')
     } catch (error) {
       setFailure(addFailure(error, fields.word))
@@ -94,6 +118,17 @@ export function AddWord() {
             <option value="1">Level 1</option>
             <option value="2">Level 2</option>
           </Select>
+
+          <Input
+            label="Class"
+            placeholder="3"
+            inputMode="numeric"
+            autoComplete="off"
+            hint="1–12. Blank means never asked."
+            error={errors.classNumber?.message}
+            fieldClassName="es-addword__class"
+            {...register('classNumber')}
+          />
 
           <Select label="Scope" fieldClassName="es-addword__scope" {...register('scope')}>
             <option value="both">Both</option>

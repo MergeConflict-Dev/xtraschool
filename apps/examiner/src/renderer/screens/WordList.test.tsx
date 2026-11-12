@@ -28,6 +28,7 @@ function row(overrides: Partial<WordRow> = {}): WordRow {
     word: 'atlas',
     meaning: 'A book of maps.',
     level: 1,
+    classNumber: 3,
     scope: 'both',
     version: 3,
     hasAudio: false,
@@ -35,6 +36,16 @@ function row(overrides: Partial<WordRow> = {}): WordRow {
     ...overrides,
   }
 }
+
+const syncStub = () => ({
+  state: null,
+  progress: null,
+  syncing: false,
+  run: vi.fn(() => Promise.resolve(undefined)),
+  refresh: vi.fn(),
+})
+
+const newWordsStub = () => ({ pending: 0, refresh: vi.fn() })
 
 function page(overrides: Partial<WordPage> = {}): WordPage {
   return { rows: [row()], total: 1, page: 1, pageSize: 15, ...overrides }
@@ -81,7 +92,13 @@ function mount(onSetUp = vi.fn(), onSynced = vi.fn()) {
   // and without somewhere for it to render the message simply never exists.
   render(
     <>
-      <WordList counts={counts} onSetUpSession={onSetUp} onSynced={onSynced} />
+      <WordList
+        sync={syncStub()}
+        newWords={newWordsStub()}
+        counts={counts}
+        onSetUpSession={onSetUp}
+        onSynced={onSynced}
+      />
       <Toaster />
     </>,
   )
@@ -256,98 +273,8 @@ describe('WordList', () => {
     })
   })
 
-  describe('syncing', () => {
-    it('tells the app to re-read the pool counts', async () => {
-      // The counts live in App and they gate `Set up a session`. Without
-      // this the very first sync fills the table and leaves that button
-      // disabled, and the examiner has to restart the app with nothing on
-      // screen explaining why. Found by the EX-015 end-to-end run, not by
-      // any unit test — which is why this one exists now.
-      const user = userEvent.setup()
-      const { onSynced } = mount()
-      await waitFor(() => expect(examiner.listWords).toHaveBeenCalled())
-
-      await user.click(screen.getByRole('button', { name: 'Sync words' }))
-
-      await waitFor(() => expect(onSynced).toHaveBeenCalled())
-    })
-
-    it('runs a sync and reloads the list', async () => {
-      const user = userEvent.setup()
-      mount()
-      await waitFor(() => expect(examiner.listWords).toHaveBeenCalled())
-      vi.mocked(examiner.listWords).mockClear()
-
-      await user.click(screen.getByRole('button', { name: 'Sync words' }))
-      await waitFor(() => expect(examiner.syncNow).toHaveBeenCalledOnce())
-      await waitFor(() => expect(examiner.listWords).toHaveBeenCalled())
-    })
-
-    it('reports being offline without alarming anyone', async () => {
-      // A laptop in a school hall is offline most of the day.
-      vi.mocked(examiner.syncNow).mockResolvedValue({ ok: false, reason: 'offline' })
-      const user = userEvent.setup()
-      mount()
-      await user.click(screen.getByRole('button', { name: 'Sync words' }))
-      // findAll, not find: the Toaster renders the message twice on purpose
-      // -- once visibly and once into an aria-live region, so a screen
-      // reader hears it too.
-      const shown = await screen.findAllByText(/words already on this computer still work/)
-      expect(shown.length).toBeGreaterThan(0)
-    })
-
-    it('subscribes to progress and unsubscribes on unmount', async () => {
-      const off = vi.fn()
-      vi.mocked(examiner.onSyncProgress).mockReturnValue(off)
-      const { unmount } = render(<WordList counts={counts} onSetUpSession={vi.fn()} />)
-      await waitFor(() => expect(examiner.onSyncProgress).toHaveBeenCalled())
-      unmount()
-      expect(off).toHaveBeenCalled()
-    })
-  })
-
-  describe('the new-words badge (EX-005)', () => {
-    it('says how many are waiting', async () => {
-      vi.mocked(examiner.checkForUpdates).mockResolvedValue({ hasUpdates: true, pending: 4 })
-      mount()
-      expect(await screen.findByRole('button', { name: /4 new words — sync/ })).toBeInTheDocument()
-    })
-
-    it('counts one word in the singular', async () => {
-      vi.mocked(examiner.checkForUpdates).mockResolvedValue({ hasUpdates: true, pending: 1 })
-      mount()
-      expect(await screen.findByRole('button', { name: /1 new word — sync/ })).toBeInTheDocument()
-    })
-
-    it('reads plainly when there is nothing waiting', async () => {
-      mount()
-      expect(await screen.findByRole('button', { name: 'Sync words' })).toBeInTheDocument()
-    })
-
-    it('does not poll while a session is running', async () => {
-      render(
-        <>
-          <WordList counts={counts} onSetUpSession={vi.fn()} sessionRunning />
-          <Toaster />
-        </>,
-      )
-      await waitFor(() => expect(examiner.listWords).toHaveBeenCalled())
-      expect(examiner.checkForUpdates).not.toHaveBeenCalled()
-    })
-
-    it('asks again after a sync rather than assuming zero', async () => {
-      // A word can be added between the sync finishing and this running, and
-      // a badge that cleared itself would hide it until the next minute.
-      vi.mocked(examiner.checkForUpdates).mockResolvedValue({ hasUpdates: true, pending: 2 })
-      const user = userEvent.setup()
-      mount()
-      await waitFor(() => expect(examiner.checkForUpdates).toHaveBeenCalled())
-      vi.mocked(examiner.checkForUpdates).mockClear()
-
-      await user.click(screen.getByRole('button', { name: /2 new words — sync/ }))
-      await waitFor(() => expect(examiner.checkForUpdates).toHaveBeenCalled())
-    })
-  })
+  // The sync moved to the top bar with `useSync`, and its tests went with
+  // it to hooks/useSync.test.tsx. What stays here is the table.
 
   describe('moving on', () => {
     it('offers the session setup', async () => {
@@ -362,6 +289,8 @@ describe('WordList', () => {
       // is a dead end with a button on it.
       render(
         <WordList
+          sync={syncStub()}
+          newWords={newWordsStub()}
           counts={{ national: { 1: 0, 2: 0 }, state: { 1: 0, 2: 0 }, both: { 1: 0, 2: 0 } }}
           onSetUpSession={vi.fn()}
         />,

@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { Button, Card, Pager, Pill, Select, Table, toast, type Column } from '@extraschool/ui'
+import { Button, Card, Pager, Pill, Select, Table, type Column } from '@extraschool/ui'
 
 import type { Level, PoolCounts, Scope } from '../../shared/exam'
-import type { SyncOutcome, SyncProgress, SyncState } from '../../shared/sync'
+import type { UseSync } from '../hooks/useSync'
 import type { WordPage, WordRow } from '../../shared/words'
-import { useNewWords } from '../hooks/useNewWords'
 
 /**
  * The word list (EX-006), DESIGN.md 4.3.
@@ -42,46 +41,17 @@ interface Props {
   /**
    * A sync finished and the local word list changed.
    *
-   * The pool counts live in App (see the comment beside them there), so a
-   * sync that downloads the first ten words has to say so — otherwise the
-   * table fills and `Set up a session` stays disabled, because the counts
-   * that gate it were read before any words existed. That is what an
-   * examiner meets on their very first use, and nothing on screen explains
-   * it; found by the EX-015 end-to-end run.
+   * Kept on the props even though `useSync` already tells App: the counts
+   * gate `Set up a session`, and the EX-015 run found a first-use bug where
+   * the table filled while the button stayed disabled because the counts
+   * were read before any words existed.
    */
   onSynced?: () => void
-  /** True while a session runs. The poll stops rather than being told
-   *  no every sixty seconds for the length of a contest. */
-  sessionRunning?: boolean
-}
-
-function describe(outcome: SyncOutcome | null): string | null {
-  if (outcome === null) return null
-  if (outcome.ok) {
-    const { added, updated, deleted } = outcome.words
-    if (added + updated + deleted === 0) return 'Already up to date.'
-    const parts = [
-      added > 0 ? `${added} new` : null,
-      updated > 0 ? `${updated} changed` : null,
-      deleted > 0 ? `${deleted} withdrawn` : null,
-    ].filter(Boolean)
-    const audio = outcome.audio.downloaded > 0 ? `, ${outcome.audio.downloaded} recordings` : ''
-    return `${parts.join(', ')}${audio}.`
-  }
-  // Each failure says what an examiner can do about it, and offline says
-  // nothing alarming: a laptop in a school hall is offline most of the day.
-  switch (outcome.reason) {
-    case 'offline':
-      return 'No connection. The words already on this computer still work.'
-    case 'not_configured':
-      return 'This copy has no portal address configured.'
-    case 'signed_out':
-      return 'Sign in again to sync.'
-    case 'session_running':
-      return 'Not while a session is running.'
-    default:
-      return outcome.detail ?? 'The portal could not be reached.'
-  }
+  /** The app's single sync, shared with the top bar's button. */
+  sync: UseSync
+  newWords: { pending: number; refresh: () => void }
+  /** Bumped when a sync started elsewhere changed the rows on screen. */
+  reloadToken?: number
 }
 
 function whenSynced(iso: string | null): string {
@@ -93,17 +63,12 @@ function whenSynced(iso: string | null): string {
   return then.toLocaleString()
 }
 
-export function WordList({ counts, onSetUpSession, onSynced, sessionRunning = false }: Props) {
+export function WordList({ counts, onSetUpSession, sync, newWords, reloadToken = 0 }: Props) {
   const [page, setPage] = useState<WordPage | null>(null)
   const [q, setQ] = useState('')
   const [level, setLevel] = useState<Level | 'all'>('all')
   const [scope, setScope] = useState<Scope | 'all'>('all')
   const [pageNumber, setPageNumber] = useState(1)
-
-  const [sync, setSync] = useState<SyncState | null>(null)
-  const [progress, setProgress] = useState<SyncProgress | null>(null)
-  const [syncing, setSyncing] = useState(false)
-  const newWords = useNewWords({ paused: sessionRunning || syncing })
 
   // The query that is in flight, so a slow page cannot overwrite a newer
   // one. Without this, typing quickly leaves the table showing results for
@@ -144,33 +109,12 @@ export function WordList({ counts, onSetUpSession, onSynced, sessionRunning = fa
     }
   }, [q, level, scope, pageNumber, load])
 
+  // A sync started from the top bar changes rows this table is showing.
   useEffect(() => {
-    window.examiner.getSyncState().then(setSync, () => {})
-    return window.examiner.onSyncProgress(setProgress)
-  }, [])
-
-  const runSync = async () => {
-    setSyncing(true)
-    setProgress({ phase: 'words', done: 0, total: 0 })
-    const outcome = await window.examiner.syncNow()
-    setSyncing(false)
-    setProgress(null)
-
-    const [state] = await Promise.all([window.examiner.getSyncState()])
-    setSync(state)
-    load({ q, level, scope, page: pageNumber })
-
-    const message = describe(outcome)
-    if (message) toast(message, { tone: outcome.ok ? 'success' : 'warning' })
-
-    // Asked again rather than assumed to be zero: a word can be added
-    // between the sync finishing and this running, and a badge that cleared
-    // itself would hide it until the next minute.
-    newWords.refresh()
-
-    // The pool counts are App's, and they gate `Set up a session`.
-    onSynced?.()
-  }
+    if (reloadToken > 0) load({ q, level, scope, page: pageNumber })
+    // Only the token: this must fire when a sync lands, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadToken])
 
   const columns: Column<WordRow>[] = [
     {
@@ -196,7 +140,22 @@ export function WordList({ counts, onSetUpSession, onSynced, sessionRunning = fa
       key: 'level',
       header: 'Level',
       width: '9%',
-      render: (row) => <Pill tone={row.level === 2 ? 'accent' : 'neutral'}>L{row.level}</Pill>,
+      render: (row) => <Pill tone={row.level === 2 ? 'accent' : 'gold'}>Level {row.level}</Pill>,
+    },
+    {
+      key: 'class',
+      header: 'Class',
+      width: '9%',
+      // A word with no class is never drawn into a session, so this says so
+      // rather than showing a dash that reads as "not applicable".
+      render: (row) =>
+        row.classNumber == null ? (
+          <Pill tone="warning" title="Not asked until the portal gives it a class">
+            None
+          </Pill>
+        ) : (
+          <Pill tone="neutral">{row.classNumber}</Pill>
+        ),
     },
     {
       key: 'scope',
@@ -221,54 +180,90 @@ export function WordList({ counts, onSetUpSession, onSynced, sessionRunning = fa
 
   return (
     <main className="shell__main">
-      <Card title="Sync" subtitle={`Last synced ${whenSynced(sync?.lastSyncedAt ?? null)}`}>
-        <div className="shell__row">
-          <Button loading={syncing} onClick={() => void runSync()}>
-            {newWords.pending > 0 && !syncing && (
+      <header className="words__head">
+        <div>
+          <h1>Word list</h1>
+          <p>Words available for Spell Bee sessions on this computer.</p>
+        </div>
+        <div className="words__sync">
+          {/* The state first, then the control: an examiner checks whether
+              they need to sync before deciding to. */}
+          {sync.progress ? (
+            <span className="words__state">
+              {sync.progress.phase === 'words' && 'Fetching words…'}
+              {sync.progress.phase === 'audio' &&
+                `Downloading recordings ${sync.progress.done} of ${sync.progress.total}…`}
+              {sync.progress.phase === 'done' && 'Done.'}
+              {sync.progress.phase === 'failed' && 'Could not finish.'}
+            </span>
+          ) : (
+            <span className="words__state words__state--ok">
+              <span aria-hidden="true">✓</span> Synced{' '}
+              {whenSynced(sync.state?.lastSyncedAt ?? null)}
+            </span>
+          )}
+          <Button loading={sync.syncing} onClick={() => void sync.run()}>
+            {newWords.pending > 0 && !sync.syncing && (
               // The dot is the thing seen from across a desk; the words are
               // for when it has been noticed. Marked aria-hidden because the
               // label already says the number.
               <span className="words__dot" aria-hidden="true" />
             )}
-            {newWords.pending > 0 && !syncing
+            {newWords.pending > 0 && !sync.syncing
               ? `${newWords.pending} new ${newWords.pending === 1 ? 'word' : 'words'} — sync`
               : 'Sync words'}
           </Button>
-          {progress && (
-            <span className="words__progress">
-              {progress.phase === 'words' && 'Fetching words…'}
-              {progress.phase === 'audio' &&
-                `Downloading recordings ${progress.done} of ${progress.total}…`}
-              {progress.phase === 'done' && 'Done.'}
-              {progress.phase === 'failed' && 'Could not finish.'}
-            </span>
-          )}
-          {!progress && sync?.last && (
-            <span className="words__progress">{describe(sync.last)}</span>
-          )}
         </div>
-      </Card>
+      </header>
 
       <div className="words__counts">
-        <div>
+        {/* The first tile is the headline number and is coloured for it.
+            The two level tiles carry a bar because the split between them is
+            what decides whether a session can run at a given level, and a
+            bar answers "are these balanced?" faster than two numbers do. */}
+        <div className="words__stat words__stat--lead">
           <b>{total ? total[1] + total[2] : '—'}</b>
           <span>Words on this computer</span>
         </div>
-        <div>
+        <div className="words__stat">
           <b>{total ? total[1] : '—'}</b>
           <span>Level 1</span>
+          <Bar value={total?.[1] ?? 0} of={total ? total[1] + total[2] : 0} />
         </div>
-        <div>
+        <div className="words__stat">
           <b>{total ? total[2] : '—'}</b>
           <span>Level 2</span>
+          <Bar value={total?.[2] ?? 0} of={total ? total[1] + total[2] : 0} />
         </div>
-        <div>
+        <div className="words__stat">
           <b>{counts ? counts.national[1] + counts.national[2] : '—'}</b>
           <span>National pool</span>
         </div>
       </div>
 
-      <Card title="Words" subtitle={ready ? `${page.total} matching` : 'Reading…'}>
+      <Card
+        title={
+          <span className="words__title">
+            Words
+            <span className="words__matching">{ready ? `${page.total} matching` : 'Reading…'}</span>
+          </span>
+        }
+        // Top right of the word list, as the prototype has it: the next
+        // thing an examiner does after checking the list is start a
+        // session, so it belongs beside the heading rather than below a
+        // table they have to scroll past.
+        actions={
+          <Button
+            variant="primary"
+            size="lg"
+            className="words__cta"
+            onClick={onSetUpSession}
+            disabled={!total || total[1] + total[2] === 0}
+          >
+            Set up a session →
+          </Button>
+        }
+      >
         <div className="words__filters">
           <input
             className="words__search"
@@ -337,16 +332,22 @@ export function WordList({ counts, onSetUpSession, onSynced, sessionRunning = fa
           />
         )}
       </Card>
-
-      <div className="words__next">
-        <Button
-          variant="primary"
-          onClick={onSetUpSession}
-          disabled={!total || total[1] + total[2] === 0}
-        >
-          Set up a session →
-        </Button>
-      </div>
     </main>
+  )
+}
+
+/**
+ * How much of the list sits at one level.
+ *
+ * Presentational only, and hidden from the accessibility tree: the number
+ * beside it already says everything this shows, and a second announcement
+ * of the same fact is noise to a screen reader.
+ */
+function Bar({ value, of }: { value: number; of: number }) {
+  const pct = of > 0 ? Math.round((value / of) * 100) : 0
+  return (
+    <span className="words__bar" aria-hidden="true">
+      <span className="words__bar-fill" style={{ width: `${pct}%` }} />
+    </span>
   )
 }

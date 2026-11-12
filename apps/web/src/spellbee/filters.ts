@@ -21,12 +21,28 @@ export type SortValue = (typeof SORTS)[number]['value']
 export interface WordFilters {
   q: string
   level: 1 | 2 | null
+  classNumber: number | null
   scope: Scope | null
   sort: SortValue
   page: number
 }
 
-export const DEFAULTS: WordFilters = { q: '', level: null, scope: null, sort: 'word', page: 1 }
+export const DEFAULTS: WordFilters = {
+  q: '',
+  level: null,
+  classNumber: null,
+  scope: null,
+  sort: 'word',
+  page: 1,
+}
+
+/** The classes a word may belong to. Mirrors MIN_CLASS/MAX_CLASS on the API. */
+export const CLASSES = Array.from({ length: 12 }, (_, index) => index + 1)
+
+function parseClass(value: string | null): number | null {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 12 ? parsed : null
+}
 
 function parseScope(value: string | null): Scope | null {
   return value === 'national' || value === 'state' || value === 'both' ? value : null
@@ -55,6 +71,7 @@ export function useWordFilters(): {
   const filters: WordFilters = {
     q: params.get('q') ?? '',
     level: params.get('level') === '1' ? 1 : params.get('level') === '2' ? 2 : null,
+    classNumber: parseClass(params.get('class_number')),
     scope: parseScope(params.get('scope')),
     sort: parseSort(params.get('sort')),
     page: Math.max(1, Number(params.get('page') ?? '1') || 1),
@@ -73,9 +90,13 @@ export function useWordFilters(): {
           if (merged.page === undefined && Object.keys(merged).length > 0) merged.page = 1
 
           for (const [key, value] of Object.entries(merged)) {
+            // The API and the URL both spell it class_number; only the
+            // TypeScript field is camelCase, so translate at the boundary
+            // rather than carrying two spellings through the component.
+            const param = key === 'classNumber' ? 'class_number' : key
             const empty = value === null || value === '' || (key === 'page' && value === 1)
-            if (empty) next.delete(key)
-            else next.set(key, String(value))
+            if (empty) next.delete(param)
+            else next.set(param, String(value))
           }
           return next
         },
@@ -87,7 +108,11 @@ export function useWordFilters(): {
 
   const reset = useCallback(() => setParams(new URLSearchParams(), { replace: true }), [setParams])
 
-  const isFiltered = filters.q !== '' || filters.level !== null || filters.scope !== null
+  const isFiltered =
+    filters.q !== '' ||
+    filters.level !== null ||
+    filters.classNumber !== null ||
+    filters.scope !== null
 
   return { filters, setFilter, reset, isFiltered }
 }

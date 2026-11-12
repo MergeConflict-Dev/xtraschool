@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { Button, Card, Pill, toast } from '@extraschool/ui'
+import { BeeIllustration, Button, Card, Pill, toast } from '@extraschool/ui'
 
 import { LEVELS, type SessionSummary } from '../../shared/exam'
 import type { UploadState } from '../../shared/sync'
@@ -136,41 +136,55 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
 
   return (
     <main className="shell__main">
-      <h1 className="done__title">Session complete</h1>
-      <p className="done__lede">
-        {SCOPE_LABEL[summary.scope]} words · {summary.durationMinutes}{' '}
-        {summary.durationMinutes === 1 ? 'minute' : 'minutes'}
-      </p>
+      <header className="done__hero">
+        <Hexagons />
+        <span className="done__hero-icon">
+          <BeeIllustration size={56} />
+          <span className="done__tick" aria-hidden="true">
+            ✓
+          </span>
+        </span>
+        <div className="done__hero-body">
+          <span className="done__eyebrow">Spell Bee · Session</span>
+          <h1>Session complete</h1>
+          <p className="done__facts">
+            <span className="done__fact">{SCOPE_LABEL[summary.scope]} words</span>
+            <span className="done__fact">
+              {summary.durationMinutes} {summary.durationMinutes === 1 ? 'minute' : 'minutes'}
+            </span>
+          </p>
+
+          <div className="done__actions">
+            <Button variant="primary" size="lg" onClick={onNextStudent}>
+              Next student →
+            </Button>
+            <Button variant="secondary" size="lg" onClick={onChangeSettings}>
+              Change settings
+            </Button>
+            <Button variant="secondary" size="lg" onClick={() => void copy()}>
+              Copy results
+            </Button>
+          </div>
+        </div>
+      </header>
 
       <div className="done__counts">
-        <div>
-          <b>{counts.level1}</b>
-          <span>Asked in Level 1</span>
-        </div>
-        <div>
-          <b>{counts.level2}</b>
-          <span>Asked in Level 2</span>
-        </div>
-        <div>
+        <div className="done__stat done__stat--lead">
           <b>{counts.total}</b>
           <span>Words in total</span>
         </div>
-        <div>
+        <div className="done__stat">
+          <b>{counts.level1}</b>
+          <span>Asked in Level 1</span>
+        </div>
+        <div className="done__stat">
+          <b>{counts.level2}</b>
+          <span>Asked in Level 2</span>
+        </div>
+        <div className="done__stat">
           <b>{counts.replays}</b>
           <span>Replays</span>
         </div>
-      </div>
-
-      <div className="done__actions">
-        <Button variant="primary" onClick={onNextStudent}>
-          Next student
-        </Button>
-        <Button variant="secondary" onClick={onChangeSettings}>
-          Change settings
-        </Button>
-        <Button variant="secondary" onClick={() => void copy()}>
-          Copy results
-        </Button>
       </div>
 
       <Card title="This session" subtitle={uploadMessage(upload, sending)}>
@@ -230,3 +244,16 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
 }
 
 export { toCsv }
+
+function Hexagons() {
+  return (
+    <svg className="done__pattern" viewBox="0 0 200 120" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="1.5">
+        <polygon points="60,4 84,18 84,46 60,60 36,46 36,18" />
+        <polygon points="108,4 132,18 132,46 108,60 84,46 84,18" />
+        <polygon points="132,46 156,60 156,88 132,102 108,88 108,60" />
+        <polygon points="84,46 108,60 108,88 84,102 60,88 60,60" />
+      </g>
+    </svg>
+  )
+}

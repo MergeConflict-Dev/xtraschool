@@ -36,10 +36,12 @@ body {
 }
 
 .card__bar {
-  /* The whole bar drags the window. Frameless means there is no title bar to
-     grab, and a card that cannot be moved is a card that ends up over the
-     thing the examiner needs to read. */
-  -webkit-app-region: drag;
+  /* No -webkit-app-region here. It does nothing on this window (it is
+     focusable:false, see main/overlay.ts) AND it suppresses the pointer
+     events the manual drag needs, so leaving it in breaks both routes.
+     touch-action: none keeps a pen or touch drag from scrolling instead. */
+  touch-action: none;
+  user-select: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -118,8 +120,17 @@ body {
 }
 
 .card--waiting {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+/* The bar stays at the top; the message takes the rest and centres in it. */
+.card__waiting-body {
+  flex: 1;
+  display: flex;
   align-items: center;
   justify-content: center;
+  padding: 16px;
 }
 
 .card__foot {

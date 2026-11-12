@@ -1,6 +1,6 @@
 import { Button, Card, Input, Select } from '@extraschool/ui'
 
-import { SORTS, useDebounced, type SortValue, type WordFilters } from './filters'
+import { CLASSES, SORTS, useDebounced, type SortValue, type WordFilters } from './filters'
 import type { Speaker } from './useSpeak'
 
 interface Props {
@@ -13,7 +13,7 @@ interface Props {
   setWithMeaning: (value: boolean) => void
 }
 
-/** DESIGN.md 3.11: search, level, scope, sort, voice, "Also read the meaning". */
+/** DESIGN.md 3.11: search, level, class, scope, sort, voice, "Also read the meaning". */
 export function WordFilterBar({
   filters,
   setFilter,
@@ -49,6 +49,23 @@ export function WordFilterBar({
           <option value="">Any level</option>
           <option value="1">Level 1</option>
           <option value="2">Level 2</option>
+        </Select>
+
+        <Select
+          label="Class"
+          value={filters.classNumber === null ? '' : String(filters.classNumber)}
+          onChange={(event) =>
+            setFilter({
+              classNumber: event.target.value === '' ? null : Number(event.target.value),
+            })
+          }
+        >
+          <option value="">Any class</option>
+          {CLASSES.map((value) => (
+            <option key={value} value={value}>
+              Class {value}
+            </option>
+          ))}
         </Select>
 
         <Select

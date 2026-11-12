@@ -14,7 +14,7 @@ interface Props {
 
 const DATE = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 
-/** DESIGN.md 3.11: play, word, meaning, level and scope pills, date, Edit / Remove. */
+/** DESIGN.md 3.11: play, word, meaning, level, class and scope pills, date, Edit / Remove. */
 export function WordTable({ words, speaker, withMeaning, onEdit, onRemove, empty }: Props) {
   const columns: Column<WordOut>[] = [
     {
@@ -73,6 +73,21 @@ export function WordTable({ words, speaker, withMeaning, onEdit, onRemove, empty
       render: (word) => (
         <Pill tone={word.level === 2 ? 'accent' : 'neutral'}>Level {word.level}</Pill>
       ),
+    },
+    {
+      key: 'class',
+      header: 'Class',
+      width: '92px',
+      // A word with no class is never drawn into a session, so this is a
+      // warning rather than a blank: "—" would read as "not applicable".
+      render: (word) =>
+        word.class_number == null ? (
+          <Pill tone="warning" title="Not asked until it has a class">
+            None
+          </Pill>
+        ) : (
+          <Pill tone="neutral">Class {word.class_number}</Pill>
+        ),
     },
     {
       key: 'scope',

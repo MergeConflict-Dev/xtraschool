@@ -37,6 +37,7 @@ function summary(overrides: Partial<SessionSummary> = {}): SessionSummary {
   return {
     id: 's1',
     scope: 'both',
+    classNumber: 5,
     startedAt: '2026-11-11T09:00:00.000Z',
     endedAt: '2026-11-11T09:12:00.000Z',
     durationMinutes: 12,
@@ -185,7 +186,7 @@ describe('SessionDone', () => {
       const user = userEvent.setup()
       const { onNextStudent } = mount()
 
-      await user.click(screen.getByRole('button', { name: 'Next student' }))
+      await user.click(screen.getByRole('button', { name: /Next student/ }))
       expect(onNextStudent).toHaveBeenCalledOnce()
     })
   })
@@ -194,7 +195,7 @@ describe('SessionDone', () => {
     it('starts the next student', async () => {
       const user = userEvent.setup()
       const { onNextStudent } = mount()
-      await user.click(screen.getByRole('button', { name: 'Next student' }))
+      await user.click(screen.getByRole('button', { name: /Next student/ }))
       expect(onNextStudent).toHaveBeenCalledOnce()
     })
 

@@ -1,4 +1,10 @@
-import { StrictMode, useEffect, useState } from 'react'
+import {
+  StrictMode,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 
 import '@extraschool/ui/styles.css'
@@ -17,8 +23,40 @@ import { spellOut } from '../shared/overlay'
  * and sits above a live screen share, so the fewer things a stray click can
  * do here the better.
  */
+/**
+ * Drag handlers for the card's bar.
+ *
+ * Pointer events, not `-webkit-app-region: drag`: the window is
+ * `focusable: false`, and on Windows that stops Chromium's drag region
+ * working at all -- see main/overlay.ts. Pointer capture so a fast drag
+ * that leaves the bar keeps moving the card instead of stopping dead.
+ */
+function useDragBar() {
+  const start = useRef<{ x: number; y: number } | null>(null)
+
+  return {
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+      if (event.button !== 0) return
+      start.current = { x: event.screenX, y: event.screenY }
+      event.currentTarget.setPointerCapture(event.pointerId)
+      window.examiner.beginOverlayDrag()
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
+      if (!start.current) return
+      window.examiner.dragOverlay(event.screenX - start.current.x, event.screenY - start.current.y)
+    },
+    onPointerUp: (event: ReactPointerEvent<HTMLElement>) => {
+      if (!start.current) return
+      start.current = null
+      event.currentTarget.releasePointerCapture(event.pointerId)
+      window.examiner.endOverlayDrag()
+    },
+  }
+}
+
 function Card() {
   const [card, setCard] = useState<OverlayCard | null>(null)
+  const drag = useDragBar()
 
   useEffect(() => window.examiner.onOverlayCard(setCard), [])
 
@@ -39,8 +77,19 @@ function Card() {
 
   if (!card) {
     return (
+      // The bar is here too, and not only in the card below, because it is
+      // the only drag region: a frameless window with no region cannot be
+      // moved at all. Without it the card sat wherever it opened -- which
+      // is exactly when an examiner wants to move it, before the session
+      // starts and it is covering something.
       <div className="card card--waiting">
-        <p className="card__hint">Waiting for the session…</p>
+        <header className="card__bar" {...drag}>
+          <span className="card__tag">Only you can see this</span>
+          <span className="card__counts">Drag to move</span>
+        </header>
+        <div className="card__waiting-body">
+          <p className="card__hint">Waiting for the session…</p>
+        </div>
       </div>
     )
   }
@@ -51,7 +100,7 @@ function Card() {
     <div className="card">
       {/* The drag handle. The window is frameless, so without a region the
           examiner has no way to move it off something they need to see. */}
-      <header className="card__bar">
+      <header className="card__bar" {...drag}>
         <span className="card__tag">Only you can see this</span>
         <span className="card__counts">
           Level {card.level} · word {card.seq} · {card.remaining} left

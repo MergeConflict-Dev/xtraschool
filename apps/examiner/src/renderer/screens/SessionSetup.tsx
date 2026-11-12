@@ -1,156 +1,276 @@
 import { useState } from 'react'
 
-import { Button, Card } from '@extraschool/ui'
+import { BeeIllustration, Button, Card, Select } from '@extraschool/ui'
 
-import type { Level, PoolCounts, Scope, SessionSetup as Setup } from '../../shared/exam'
+import { CLASSES } from '../../shared/exam'
+import type {
+  ClassNumber,
+  Level,
+  PoolCounts,
+  Scope,
+  SessionSetup as Setup,
+} from '../../shared/exam'
 
 /**
  * Session setup (EX-007), DESIGN.md 4.4.
  *
- * Scope chips with the counts for each level, start-level cards, the "how it
- * works" list, and the button that opens the stage.
+ * Laid out as `prototype/spellbee-examiner.html` lays it out: three cards
+ * across -- the pool, the starting level, and what is about to happen -- and
+ * a Ready bar underneath that restates the choice in a sentence before the
+ * only button that matters. The prototype defines expected behaviour (see
+ * the repo README); none of its code is ported.
  *
- * The counts are the point of this screen. An examiner picking a scope is
- * deciding what pool a child will be drawn from, and the one thing they must
- * not discover afterwards is that it was nearly empty. So every chip carries
- * its own numbers, a scope with nothing in it cannot be chosen, and a level
+ * Class is a dropdown rather than chips. Twelve chips is a wall of boxes for
+ * a value with one obvious answer, where scope has three and each needs a
+ * line of explanation.
+ *
+ * The counts are the point of this screen. An examiner picking a class and
+ * scope is deciding what pool a child is drawn from, and the one thing they
+ * must not discover afterwards is that it was nearly empty. So the counts
+ * follow the class, a scope with nothing in it cannot be chosen, and a level
  * with nothing in it cannot be started from.
  */
 
-const SCOPES: { value: Scope; label: string; hint: string }[] = [
-  { value: 'both', label: 'National + State', hint: 'Every word on this computer' },
-  { value: 'national', label: 'National', hint: 'National words and shared ones' },
-  { value: 'state', label: 'State', hint: 'State words and shared ones' },
+const SCOPES: { value: Scope; label: string }[] = [
+  { value: 'national', label: 'National' },
+  { value: 'state', label: 'State' },
+  { value: 'both', label: 'Both' },
 ]
 
 const LEVELS: { value: Level; title: string; detail: string }[] = [
   {
     value: 1,
-    title: 'Level 1 — audio only',
-    detail: 'The student hears the word and spells it. Nothing is shown on screen.',
+    title: 'Level 1',
+    detail: 'Student hears the word only. Meaning stays on your overlay.',
   },
   {
     value: 2,
-    title: 'Level 2 — audio and meaning',
-    detail: 'The meaning appears after the word has played, as a clue.',
+    title: 'Level 2',
+    detail: 'Student hears the word and sees the meaning on screen.',
   },
 ]
 
+const SCOPE_LABEL: Record<Scope, string> = {
+  both: 'National + State',
+  national: 'National',
+  state: 'State',
+}
+
 export interface SessionSetupProps {
   counts: PoolCounts | null
+  classNumber: ClassNumber
+  /** Reloads the counts, which are per class. */
+  onClassChange: (value: ClassNumber) => void
   /** Hands the choice to the pre-flight card (EX-017), which starts it. */
   onChosen: (setup: Setup) => void
   onBack: () => void
+  /** Reopens the screen-share checklist, which is otherwise shown once. */
+  onShowChecklist?: () => void
 }
 
-export function SessionSetup({ counts, onChosen, onBack }: SessionSetupProps) {
+export function SessionSetup({
+  counts,
+  classNumber,
+  onClassChange,
+  onChosen,
+  onBack,
+  onShowChecklist,
+}: SessionSetupProps) {
   const [scope, setScope] = useState<Scope>('both')
   const [startLevel, setStartLevel] = useState<Level>(1)
-  const [error, setError] = useState<string | null>(null)
 
   const available = counts?.[scope]
+  const nothingAtAll = available !== undefined && available[1] === 0 && available[2] === 0
+  // The route that reaches this: a level was picked while it had words, and
+  // then the scope or class moved underneath it. Its own radio is disabled,
+  // so it cannot be selected directly -- but it can be left selected.
   const chosenLevelEmpty = available !== undefined && available[startLevel] === 0
-
-  const choose = () => {
-    setError(null)
-    onChosen({ scope, startLevel })
-  }
 
   return (
     <main className="shell__main">
-      <Card title="Set up the session" subtitle="Choose the pool, then the level to begin at">
-        {error && <p className="shell__error">{error}</p>}
-
-        <fieldset className="setup__group">
-          <legend className="setup__legend">Scope</legend>
-          <div className="setup__chips" role="radiogroup" aria-label="Scope">
-            {SCOPES.map((option) => {
-              const pool = counts?.[option.value]
-              const empty = pool !== undefined && pool[1] === 0 && pool[2] === 0
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={scope === option.value}
-                  // A scope with nothing in it is not a choice. Letting it be
-                  // picked only to fail at Start is a decision taken twice.
-                  disabled={empty}
-                  className="setup__chip"
-                  data-selected={scope === option.value || undefined}
-                  onClick={() => setScope(option.value)}
-                >
-                  <strong>{option.label}</strong>
-                  <span className="setup__chip-hint">{option.hint}</span>
-                  <span className="setup__chip-counts">
-                    {pool ? `L1 ${pool[1]} · L2 ${pool[2]}` : '—'}
-                  </span>
-                </button>
-              )
-            })}
+      <div className="setup">
+        <header className="setup__hero">
+          <Hexagons />
+          <span className="setup__hero-icon">
+            <BeeIllustration size={52} />
+          </span>
+          <div>
+            <span className="setup__eyebrow">Spell Bee · New session</span>
+            <h1>Set up the call</h1>
+            <p>
+              One student per call. Ask as many words as you like in Level 1, then move to Level 2
+              when ready. Words are random and never repeat in a session.
+            </p>
           </div>
-        </fieldset>
+        </header>
 
-        <fieldset className="setup__group">
-          <legend className="setup__legend">Start with</legend>
-          <div className="setup__levels" role="radiogroup" aria-label="Start with">
-            {LEVELS.map((option) => {
-              const remaining = available?.[option.value]
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={startLevel === option.value}
-                  disabled={remaining === 0}
-                  className="setup__level"
-                  data-selected={startLevel === option.value || undefined}
-                  onClick={() => setStartLevel(option.value)}
-                >
-                  <strong>{option.title}</strong>
-                  <span>{option.detail}</span>
-                  <span className="setup__level-count">
-                    {remaining === undefined
-                      ? '—'
-                      : `${remaining} ${remaining === 1 ? 'word' : 'words'} in this scope`}
-                  </span>
-                </button>
+        <div className="setup__grid">
+          <Card>
+            <h2 className="setup__step">
+              <span className="setup__num">1</span> Who is on the call
+            </h2>
+            <Select
+              label="Class"
+              value={String(classNumber)}
+              onChange={(event) => onClassChange(Number(event.target.value) as ClassNumber)}
+            >
+              {CLASSES.map((value) => (
+                <option key={value} value={value}>
+                  Class {value}
+                </option>
+              ))}
+            </Select>
+
+            <div className="setup__scope">
+              <span className="setup__legend">Scope</span>
+              <div className="setup__chips" role="radiogroup" aria-label="Scope">
+                {SCOPES.map((option) => {
+                  const pool = counts?.[option.value]
+                  const empty = pool !== undefined && pool[1] === 0 && pool[2] === 0
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={scope === option.value}
+                      // A scope with nothing in it is not a choice. Letting
+                      // it be picked only to fail at Start is a decision
+                      // taken twice.
+                      disabled={empty}
+                      className="setup__chip"
+                      data-selected={scope === option.value || undefined}
+                      onClick={() => setScope(option.value)}
+                    >
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <p className="setup__counts">
+              {available ? (
+                <>
+                  <strong>{available[1]}</strong> Level 1 words · <strong>{available[2]}</strong>{' '}
+                  Level 2 words available
+                </>
+              ) : (
+                'Counting…'
+              )}
+            </p>
+
+            {nothingAtAll ? (
+              <p className="setup__empty">
+                No words for Class {classNumber} in this scope. Sync the word list, or pick another
+                class — a word with no class set is never asked.
+              </p>
+            ) : (
+              chosenLevelEmpty && (
+                <p className="setup__empty">
+                  There are no Level {startLevel} words in this scope. Start at the other level, or
+                  pick a different scope.
+                </p>
               )
-            })}
-          </div>
-        </fieldset>
+            )}
+          </Card>
 
-        <div className="setup__how">
-          <h3>How it works</h3>
-          <ol>
-            <li>Three, two, one — then the word plays by itself.</li>
-            <li>
-              Press <kbd>Space</kbd> to play it again. The number of plays is recorded.
-            </li>
-            <li>
-              Press <kbd>N</kbd> for the next word. A word you move past before it plays is not
-              counted as asked.
-            </li>
-            <li>End Level 1 moves to Level 2 with the same scope; End session finishes.</li>
-          </ol>
+          <Card>
+            <h2 className="setup__step">
+              <span className="setup__num">2</span> Start with
+            </h2>
+            <div className="setup__levels" role="radiogroup" aria-label="Start with">
+              {LEVELS.map((option) => {
+                const remaining = available?.[option.value]
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={startLevel === option.value}
+                    disabled={remaining === 0}
+                    className="setup__level"
+                    data-selected={startLevel === option.value || undefined}
+                    onClick={() => setStartLevel(option.value)}
+                  >
+                    <strong>{option.title}</strong>
+                    <span>{option.detail}</span>
+                    <span className="setup__level-count">
+                      {remaining === undefined
+                        ? '—'
+                        : `${remaining} ${remaining === 1 ? 'word' : 'words'} for Class ${classNumber}`}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="setup__hint">You can switch level any time during the call.</p>
+          </Card>
+
+          <Card className="setup__how">
+            <h2 className="setup__step">
+              <span className="setup__num setup__num--quiet">i</span> How it works
+            </h2>
+            <ol className="setup__steps">
+              <li>
+                Share your screen on the call; the examiner card at the top right is hidden from the
+                student.
+              </li>
+              <li>
+                Press <kbd>Space</kbd> to play the word again. Every play is recorded.
+              </li>
+              <li>
+                Press <kbd>N</kbd> for another random word.
+              </li>
+              <li>Press End Level 1 when you want to move to Level 2.</li>
+              <li>End the session to see the summary.</li>
+            </ol>
+          </Card>
         </div>
 
-        <div className="setup__actions">
-          <Button variant="secondary" onClick={onBack}>
-            ← Word list
-          </Button>
-          <Button variant="primary" disabled={chosenLevelEmpty} onClick={choose}>
-            Continue
-          </Button>
-        </div>
-
-        {chosenLevelEmpty && (
-          <p className="shell__muted">
-            There are no Level {startLevel} words in this scope. Choose another level or scope, or
-            sync to fetch more.
-          </p>
-        )}
-      </Card>
+        <Card className="setup__ready">
+          <div>
+            <h2>Ready?</h2>
+            <p className="setup__ready-tags">
+              <span className="setup__ready-tag">Class {classNumber}</span>
+              <span className="setup__ready-tag">{SCOPE_LABEL[scope]} words</span>
+              <span className="setup__ready-tag">Starting at Level {startLevel}</span>
+            </p>
+            {onShowChecklist && (
+              <button type="button" className="setup__link" onClick={onShowChecklist}>
+                Show the screen-share checklist
+              </button>
+            )}
+          </div>
+          <div className="setup__actions">
+            <Button variant="secondary" size="lg" onClick={onBack}>
+              Word list
+            </Button>
+            <Button
+              variant="primary"
+              size="lg"
+              className="setup__cta"
+              disabled={nothingAtAll || chosenLevelEmpty}
+              onClick={() => onChosen({ scope, startLevel, classNumber })}
+            >
+              Start the call
+            </Button>
+          </div>
+        </Card>
+      </div>
     </main>
+  )
+}
+
+/** Honeycomb, bled off the hero's top-right corner. */
+function Hexagons() {
+  return (
+    <svg className="setup__pattern" viewBox="0 0 200 120" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="1.5">
+        <polygon points="60,4 84,18 84,46 60,60 36,46 36,18" />
+        <polygon points="108,4 132,18 132,46 108,60 84,46 84,18" />
+        <polygon points="132,46 156,60 156,88 132,102 108,88 108,60" />
+        <polygon points="84,46 108,60 108,88 84,102 60,88 60,60" />
+      </g>
+    </svg>
   )
 }
