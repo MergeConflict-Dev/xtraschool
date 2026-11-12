@@ -6,55 +6,80 @@ fit a spreadsheet cell.
 
 ---
 
-## PT-039 — generate a word's audio when it is added
+## Word audio — Piper on the examiner's laptop, generated as it is needed
 
-**The pipeline already exists end to end except one link.** Worth knowing
-before estimating it:
+**Supersedes the PT-039 design in DEVELOPMENT.md section 3.7.** That section
+still describes Cloud TTS writing MP3s to GCS and sync delivering signed URLs.
+None of that is being built. Write the ADR before the code.
 
-| Piece | State |
-| --- | --- |
-| `words.audio_key`, `audio_hash`, `audio_generated_at` | Exists (PT-038) |
-| Background jobs — `TaskQueue`, inline locally, Cloud Tasks deployed | Exists (SH-016); `services/mail_queue.py` is the pattern to copy |
-| Sync delivers `audio_url` + `audio_hash` to the laptop | Exists (PT-042); returns `null` today |
-| Examiner downloads, SHA-256 verifies and caches | Exists — `apps/examiner/src/main/sync/audio.ts` |
-| Config: `GCS_BUCKET`, `TTS_VOICE`, signed-URL TTLs | Exists in `.env` |
+### The decision
 
-Missing:
+Bundle [Piper](https://github.com/rhasspy/piper) in the desktop app and
+synthesise on the laptop, on demand:
 
-1. `generate_word_audio` — call Cloud TTS, upload the MP3, write
-   `audio_key` / `audio_hash` / `audio_generated_at`.
-2. **A storage port.** Nothing in the API talks to Cloud Storage yet, and
-   signed URLs are SH-017. Until that lands `audio_url` stays null and the
-   examiner has nothing to fetch. This is most of the work, not the TTS call.
-3. `gcloud auth application-default login` on the dev machine.
+1. A session starts — generate the first word at once. It is drawn before the
+   stage renders, and `COUNTDOWN_FROM = 3` gives three more seconds of cover.
+2. While the student spells word N — generate word N+1 in the background.
+   That is seconds of idle time for a job of a few hundred milliseconds.
+3. Save everything generated into the existing `audio` table and folder, so a
+   replay, a repeated word, or the same word next week is instant and free.
 
-### Four decisions, settled
+The portal is unchanged: the admin screen keeps browser `speechSynthesis`, and
+the two will sound different. That is correct — the portal's play button is a
+preview for whoever is typing the list, the laptop is what a child hears.
 
-**Enqueue it; never generate in the request.** A word create that waits on
-Cloud TTS hangs the admin screen on Google's latency, and a TTS outage starts
-failing word *creation*. Nothing in a request handler sends mail either — same
-rule, same reason.
+### Why not the three alternatives
 
-**Regenerate when the text changes, not on every save.** The `words_version`
-trigger fires on any UPDATE, so editing a word's class or scope would
-otherwise re-synthesise audio that did not change: paying for clips nobody
-asked for and churning what every laptop has already cached.
+**Not generated in the portal and synced (the old PT-039).** It needs a
+storage port and signed URLs — SH-017, and the bulk of the work — plus the
+bandwidth to push audio down a school's wifi, and the laptop has to cache it
+all anyway because the exam must run offline (section 6 of DEVELOPMENT.md).
 
-**Fold the voice and rate into the hash.** The key is `words/{id}/{hash}.mp3`
-over the *text only*. Change `TTS_VOICE` afterwards and nothing regenerates,
-so the list ends up half male and half female with nothing on screen
-explaining why. Cheap now; found during a contest otherwise.
+**Not generated during sync.** An examiner who does not press Sync never gets
+audio, and nothing forces them to. Generation has to sit on the path a session
+already takes, not on a button somebody may never find.
 
-**Excel import is the sharp edge.** Importing two thousand words enqueues two
-thousand TTS jobs at once. Needs batching or a rate limit, or quota is reached
-and half the list arrives silent — and silent reads as "no recording yet",
-which is a state the app already renders without complaint.
+**Not a TTS API.** A key in a desktop app is a credential on fifty laptops,
+extractable from an unsigned installer. Keeping the key server-side means the
+portal must answer at the moment a word is drawn — which is a school hall,
+mid-contest, possibly with no network. Piper does not care.
+
+### What is needed
+
+- The Piper binary for Windows, and an `en_GB` voice model. Windows-only app,
+  so one build.
+- `extraResources` in `electron-builder.yml` — a native exe cannot live inside
+  the asar; it has to be unpacked and spawned.
+- **One long-lived Piper process**, fed on stdin. Loading the model costs more
+  than speaking a word, so spawning per word turns 150 ms into a second.
+- Prefetch wired to the exam engine, where the next word is already known.
+- **Check the voice model's licence.** Piper is MIT; the models are trained on
+  separate datasets and several `en_GB` voices are CC BY-SA or non-commercial.
+  This one ships inside a paid product, so it cannot be engineered around.
+  Check it before anything else.
+- No MP3 encoder. The files never cross a network, so WAV on disk is fine
+  (~45 KB a word) and ffmpeg is not needed.
 
 ### Still open
 
-- **Word only, or word and meaning?** Changes what is hashed and stored.
-  Level 2 shows the meaning on screen; whether it should also be *read* is a
-  product decision, not a technical one.
+- **Which voice.** `en_GB-alan-medium` is male and matches the `TTS_VOICE`
+  decision already taken; `-low` is a third the size and faster but rougher.
+- **Word only, or word and meaning?** Decides what is synthesised and cached.
+- **Benchmark first.** Ten minutes: the binary, a model, twenty real words,
+  timed cold-spawn against warm-process. Every number above is an estimate
+  from Piper's general behaviour, not a measurement on this hardware, and the
+  whole design rests on the warm process being fast enough.
+
+### What stays, and what goes
+
+The playback path, the `audio` table and `pruneAudio` are unchanged — the app
+already prefers a cached file over the OS voice. `wordsNeedingAudio` and the
+sync `audio` phase are no longer needed on the sync path. `words.audio_key`
+and `audio_hash` stay null; the sync contract keeps `audio_url` and
+`audio_hash` because an installed app already speaks that shape.
+
+Keep the Windows-voice fallback. A slow or failed generation should speak in
+the wrong accent rather than stall in front of a room.
 
 ---
 
@@ -88,4 +113,9 @@ screens are done (`docs/honey-style-guide.md`).
   Adding it means changing `SessionUpload`, a contract an installed desktop app
   already speaks.
 - **`"Sync to fetch the recording"`** on the stage is advice that cannot
-  succeed until PT-039 ships, because no word has audio to fetch.
+  succeed and, under the Piper plan, never will: nothing is fetched. Reword it
+  when the audio work lands.
+- **CI: `Examiner — end to end` fails on PR #1.** The other five checks pass
+  and `make check` is green locally on the same commit, so this is the
+  Playwright-Electron suite in a headless runner rather than the branch. It is
+  the first time this repo's CI has ever run. Not yet investigated.
