@@ -89,13 +89,13 @@ app cannot be built or tested until it exists.
 
 ## Progress
 
-**32 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
+**33 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
 19, the portal has its Words API, and the Evaluation module has not started.
 
 | Sheet | Done | Open |
 | --- | --- | --- |
 | Shared | 12 of 26 | Storage, observability, CD, client generation |
-| Portal | 4 of 49 | Users, sessions report, evaluations — Spell Bee is usable |
+| Portal | 5 of 49 | The users screen, sessions report, evaluations |
 | Examiner | 16 of 19 | Verification and the pilot |
 
 ### Shared foundation
@@ -123,7 +123,8 @@ app cannot be built or tested until it exists.
 | `PT-048` Words Excel import/export | Done — lenient headers, per-row reasons, dry run, round-tripping export |
 | `PT-047` App shell and Modules page | Done — sign-in, header, Modules with live counts, role guards, toasts, error boundary |
 | `PT-040` Spell Bee screen | Done — word table, add, edit, remove, Excel import/export, play |
-| `PT-041` Examiner users and devices | **Next** — blocked on `PT-001`; **the examiner app has never talked to a real portal** |
+| `PT-001` Users and privileges API | Done — nine endpoints, admin only. No password is ever generated: new accounts are emailed a link. |
+| `PT-041` Examiner users and devices | **Next** — unblocked; **the examiner app has never talked to a real portal** |
 | `PT-042` Examiner sync and session endpoints | Backlog — same; `scripts/fake-portal.mjs` stands in |
 
 ### Spell Bee Examiner

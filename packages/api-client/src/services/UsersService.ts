@@ -1,0 +1,265 @@
+/* generated using openapi-typescript-codegen -- do not edit */
+/* istanbul ignore file */
+/* tslint:disable */
+/* eslint-disable */
+import type { Envelope_UserDetail_ } from '../models/Envelope_UserDetail_';
+import type { GrantsIn } from '../models/GrantsIn';
+import type { Page_UserDetail_ } from '../models/Page_UserDetail_';
+import type { Role } from '../models/Role';
+import type { UserIn } from '../models/UserIn';
+import type { UserPatch } from '../models/UserPatch';
+import type { CancelablePromise } from '../core/CancelablePromise';
+import type { BaseHttpRequest } from '../core/BaseHttpRequest';
+export class UsersService {
+  constructor(public readonly httpRequest: BaseHttpRequest) {}
+  /**
+   * List users
+   * @returns Page_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public listUsers({
+    q,
+    role,
+    isActive,
+    limit = 25,
+    cursor,
+    sort,
+    includeTotal = false,
+  }: {
+    /**
+     * Part of a name or an address.
+     */
+    q?: (string | null),
+    /**
+     * Only users holding this role.
+     */
+    role?: (Role | null),
+    /**
+     * Disabled accounts are included by default.
+     */
+    isActive?: (boolean | null),
+    /**
+     * How many rows to return. At most 200.
+     */
+    limit?: number,
+    /**
+     * From meta.next_cursor of the previous page.
+     */
+    cursor?: (string | null),
+    /**
+     * Comma-separated whitelisted fields, each optionally prefixed with '-' for descending. For example: -level,word
+     */
+    sort?: (string | null),
+    /**
+     * Also count every match. Costs a second query.
+     */
+    includeTotal?: boolean,
+  }): CancelablePromise<Page_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/users',
+      query: {
+        'q': q,
+        'role': role,
+        'is_active': isActive,
+        'limit': limit,
+        'cursor': cursor,
+        'sort': sort,
+        'include_total': includeTotal,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Create a user
+   * Creates the account and emails an invitation to choose a password.
+   *
+   * No password is set or returned. One an administrator invents is one two
+   * people know, and it never gets rotated.
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public createUser({
+    requestBody,
+  }: {
+    requestBody: UserIn,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/users',
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Remove a user
+   * Soft. The row stays so audit lines can still name the person.
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public deleteUser({
+    userId,
+  }: {
+    userId: string,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'DELETE',
+      url: '/api/users/{user_id}',
+      path: {
+        'user_id': userId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One user
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public getUser({
+    userId,
+  }: {
+    userId: string,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/users/{user_id}',
+      path: {
+        'user_id': userId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Edit a user
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public updateUser({
+    userId,
+    requestBody,
+  }: {
+    userId: string,
+    requestBody: UserPatch,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'PATCH',
+      url: '/api/users/{user_id}',
+      path: {
+        'user_id': userId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Disable a user
+   * Ends their sessions as well as refusing the next sign-in.
+   *
+   * `resolve_session` checks `is_active` on every request and revokes the
+   * session when it is false, so this takes effect immediately rather than
+   * whenever the cookie happens to expire.
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public disableUser({
+    userId,
+  }: {
+    userId: string,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/users/{user_id}/disable',
+      path: {
+        'user_id': userId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Enable a user
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public enableUser({
+    userId,
+  }: {
+    userId: string,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/users/{user_id}/enable',
+      path: {
+        'user_id': userId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * A user's grants
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public getGrants({
+    userId,
+  }: {
+    userId: string,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/users/{user_id}/grants',
+      path: {
+        'user_id': userId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Replace a user's grants
+   * The whole set, not a diff.
+   *
+   * A PUT that took a partial list would make "remove this role" and "leave
+   * the others alone" the same request, which is how a privilege survives
+   * being taken away.
+   * @returns Envelope_UserDetail_ Successful Response
+   * @throws ApiError
+   */
+  public putGrants({
+    userId,
+    requestBody,
+  }: {
+    userId: string,
+    requestBody: GrantsIn,
+  }): CancelablePromise<Envelope_UserDetail_> {
+    return this.httpRequest.request({
+      method: 'PUT',
+      url: '/api/users/{user_id}/grants',
+      path: {
+        'user_id': userId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+}

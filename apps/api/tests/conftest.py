@@ -33,8 +33,10 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as SyncSession
 
+from extraschool_api.db import get_session
 from extraschool_api.main import create_app
 from extraschool_api.models import Base
 from extraschool_api.models.role_grant import RoleGrant
@@ -187,6 +189,23 @@ async def tolerant_client(app: FastAPI) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+@pytest_asyncio.fixture
+async def db_session(app: FastAPI) -> AsyncIterator[AsyncSession]:
+    """A session against the test database, for calling services directly.
+
+    Depends on `app` so the engine has been initialised by its lifespan --
+    the same one the request handlers use, so a service tested here behaves
+    as it does behind an endpoint.
+
+    For the rules that cannot be reached over HTTP. `_refuse_if_last_admin`
+    is one: only an Admin can call the users endpoints, so an actor who
+    could trigger it is themselves an administrator and the target is
+    therefore never the last.
+    """
+    async for session in get_session():
+        yield session
 
 
 @pytest.fixture
