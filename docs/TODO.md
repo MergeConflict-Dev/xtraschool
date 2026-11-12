@@ -24,6 +24,14 @@ synthesise on the laptop, on demand:
 3. Save everything generated into the existing `audio` table and folder, so a
    replay, a repeated word, or the same word next week is instant and free.
 
+**The word only, never the meaning.** Level 1 plays the word and shows
+nothing; Level 2 plays the word and *shows* the meaning — `INSTRUCTION[2]` is
+"Listen, read the meaning, then spell the word", and `stage__meaning` renders
+it. Synthesising the meaning would produce audio nothing plays, and a meaning
+is a sentence where a word is a second of speech. So the thing hashed and
+cached is the word, which also keeps the clips short enough for the prefetch
+budget to hold.
+
 The portal is unchanged: the admin screen keeps browser `speechSynthesis`, and
 the two will sound different. That is correct — the portal's play button is a
 preview for whoever is typing the list, the laptop is what a child hears.
@@ -64,7 +72,6 @@ mid-contest, possibly with no network. Piper does not care.
 
 - **Which voice.** `en_GB-alan-medium` is male and matches the `TTS_VOICE`
   decision already taken; `-low` is a third the size and faster but rougher.
-- **Word only, or word and meaning?** Decides what is synthesised and cached.
 - **Benchmark first.** Ten minutes: the binary, a model, twenty real words,
   timed cold-spawn against warm-process. Every number above is an estimate
   from Piper's general behaviour, not a measurement on this hardware, and the
