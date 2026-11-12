@@ -154,7 +154,7 @@ Primary *Everything checks out — start* stays secondary-styled until all three
 Named plainly, with the fix the examiner can act on, and no jargon about display affinity. A session that starts wrong cannot be un-shown to the children watching, which is why this one refuses rather than warns.
 
 ### 4.5 Live exam
-Full-screen dark stage: level pill, scope, "Word n", asked counts (L1 · L2), progress dots, instruction line, countdown "Word will be played in 3 · 2 · 1" above a dimmed orb, pulsing orb with equaliser bars (tap to replay; replay count), Level 2 meaning appears after the first play; bottom controls *Next word →* (N), *End Level 1 · start Level 2* / *Back to Level 1*, *End session*; footer with words so far and the Voice select.
+Full-screen stage, light honey since the Honey restyle (docs/honey-style-guide.md) — it was dark through EX-009: level pill, scope, "Word n", asked counts (L1 · L2), progress dots, instruction line, countdown "Word will be played in 3 · 2 · 1" above a dimmed orb, pulsing orb with equaliser bars (tap to replay; replay count), Level 2 meaning appears after the first play; bottom controls *Next word →* (N), *End Level 1 · start Level 2* / *Back to Level 1*, *End session*; footer with words so far and the Voice select.
 **Examiner card** (floating top-right, draggable, H to hide, Pop out): word 40 px bold, meaning 17 px, level · word number, asked counts. In the desktop build this window is content-protected and never appears in a shared screen — examiners are sharing their whole screen on an external Teams or Zoom call, so this is the feature everything else depends on.
 
 ### 4.6 Summary

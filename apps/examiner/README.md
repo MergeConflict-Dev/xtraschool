@@ -501,7 +501,8 @@ out of — the real portal emails them rather than printing them:
 EXAMINER_ACCESS_TTL_SECONDS=2 EMAIL_RATE_PER_ADDRESS_SECONDS=0 MAIL_SINK_DIR=/tmp/examiner-sink   uv run uvicorn extraschool_api.main:create_app --factory --reload --port 18010
 
 # terminal 2 — the suite signs in as six examiners and one disabled account,
-# so those accounts have to exist first; there is no self-signup.
+# those accounts no longer have to exist first: ADR 0009 creates an
+# examiner for any unclaimed address on its first code request.
 CONTRACT_PORTAL_URL=http://127.0.0.1:18010/api CONTRACT_MAIL_SINK=/tmp/examiner-sink   pnpm --filter @extraschool/examiner exec vitest run src/main/api/contract.test.ts
 ```
 

@@ -121,9 +121,15 @@ The stub prints the sign-in code in its own terminal. Any address works.
 EXAMINER_PORTAL_URL=http://127.0.0.1:8000/api pnpm --filter @extraschool/examiner dev
 ```
 
-Note the `/api`. You will need an examiner account — there is no self-signup,
-so create a user and grant it the `examiner` role. Codes arrive in
-`mail-sink/`.
+Note the `/api`. Type any address into the sign-in screen and it becomes an
+examiner account on the spot (ADR 0009) — no organiser, no seeding. Codes
+arrive in `mail-sink/`, not in a real inbox.
+
+**Wait a minute between a brand-new account and its first code.** The mailer
+holds one message per address per minute (`EMAIL_RATE_PER_ADDRESS_SECONDS`),
+and the endpoint answers `202` whether or not the mail went out. Inside that
+minute the code is silently dropped and `mail-sink/` stays empty, which looks
+exactly like a broken sign-in.
 
 `apps/examiner/README.md` has the command for running the client's contract
 suite against a live API, which is the fastest way to confirm your stack is
