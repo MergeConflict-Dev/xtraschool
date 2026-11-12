@@ -64,7 +64,7 @@ hold in one and leak in another.
 | --- | --- | --- | --- |
 | 1 | `Ctrl+Shift+T` self-capture | **yes** | run 2026-11-04, build 26200 — see Findings |
 | 2 | Snipping Tool / PrtScn | | same OS path, five seconds |
-| 3 | Teams — share entire screen | | |
+| 3 | Teams — share entire screen | **yes** | run 2026-11-12 — reported, not instrumented; see Findings |
 | 4 | Teams — share the stage window only | | |
 | 5 | Teams — recording, played back | | |
 | 6 | Zoom — share entire screen | | |
@@ -129,13 +129,51 @@ commercially:
 Rows 2–10 still need a person with Teams and Zoom open. Nothing below changes
 until they are done.
 
-### Rows 2–10 — Teams and Zoom
+### Row 3 — Teams, sharing the screen, 2026-11-12
+
+- **Method:** a real Teams call with a second person watching the share.
+- **Result:** **the card was not visible to the other participant.** They saw
+  the stage window; the examiner card was absent from it.
+- **Verdict:** pass for Teams.
+
+**Reported, not instrumented.** Three things that would have made it
+conclusive were not done, and each is a separate render path:
+
+- Nobody confirmed whether the stripes were *readable through* the card's
+  area, or whether a black rectangle sat there. The viewer described seeing
+  the stage window rather than a black box, which points at a true
+  `WDA_EXCLUDEFROMCAPTURE` rather than the `WDA_MONITOR` fallback — but it
+  was not checked deliberately.
+- The toggle was not used mid-share. `Ctrl+Shift+P` with someone watching is
+  the unambiguous proof; a single static observation cannot rule out a card
+  that happened to be behind something.
+- The share preview thumbnail and a played-back recording were not looked at.
+
+None of that overturns the result. It means Teams is **probably** fine and
+`EX-018` still has to confirm it properly against the shipping app.
+
+### Rows 2, 4, 5 — Teams, the rest
 
 - **Date:**
 - **Teams version:**
+- **Result (window-only share, preview thumbnail, recording):**
+
+### Rows 6–8 — Zoom · NOT YET RUN
+
+**This is the one that matters.** Teams is Chromium-based (WebView2), so row
+3 passing is close to expected — it is the same capture family as row 1's
+self-test. Zoom is a native application with its own capture implementation
+and is the single most likely place for this to behave differently.
+
+- **Date:**
 - **Zoom version:**
-- **Result:**
-- **Anything surprising:**
+- **Entire screen / window only / local recording:**
+
+### Rows 9–10 — second display, and the examiner's own eyes
+
+- **Date:**
+- **Card on a second display, either app:**
+- **Card remained visible to the examiner throughout:**
 
 ### What each outcome means
 
