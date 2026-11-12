@@ -64,7 +64,7 @@ hold in one and leak in another.
 | --- | --- | --- | --- |
 | 1 | `Ctrl+Shift+T` self-capture | **yes** | run 2026-11-04, build 26200 — see Findings |
 | 2 | Snipping Tool / PrtScn | | same OS path, five seconds |
-| 3 | Teams — share entire screen | **yes** | run 2026-11-12 — reported, not instrumented; see Findings |
+| 3 | Teams — share entire screen | **yes** | run 2026-11-12, toggled mid-share — see Findings |
 | 4 | Teams — share the stage window only | | |
 | 5 | Teams — recording, played back | | |
 | 6 | Zoom — share entire screen | | |
@@ -131,26 +131,26 @@ until they are done.
 
 ### Row 3 — Teams, sharing the screen, 2026-11-12
 
-- **Method:** a real Teams call with a second person watching the share.
-- **Result:** **the card was not visible to the other participant.** They saw
-  the stage window; the examiner card was absent from it.
-- **Verdict:** pass for Teams.
+- **Method:** a real Teams call with a second person watching the share,
+  toggling protection with `Ctrl+Shift+P` mid-share.
+- **Protected:** the card was **absent** from the other participant's view.
+  They saw the stage window and no card.
+- **Unprotected:** the card was **visible** to them.
+- **Verdict:** **pass.** Teams does not capture the examiner card.
 
-**Reported, not instrumented.** Three things that would have made it
-conclusive were not done, and each is a separate render path:
+The toggle is what makes this conclusive rather than suggestive. A card that
+is merely missing from one static observation could have been behind another
+window, off the shared region, or never drawn; a card that appears and
+disappears on command, with nothing else changing, can only be the display
+affinity flag doing its job.
 
-- Nobody confirmed whether the stripes were *readable through* the card's
-  area, or whether a black rectangle sat there. The viewer described seeing
-  the stage window rather than a black box, which points at a true
-  `WDA_EXCLUDEFROMCAPTURE` rather than the `WDA_MONITOR` fallback — but it
-  was not checked deliberately.
-- The toggle was not used mid-share. `Ctrl+Shift+P` with someone watching is
-  the unambiguous proof; a single static observation cannot rule out a card
-  that happened to be behind something.
-- The share preview thumbnail and a played-back recording were not looked at.
+Taken with row 1 — a true `WDA_EXCLUDEFROMCAPTURE` on this same machine
+(build 26200), with the stripes readable and no black rectangle — the
+`WDA_MONITOR` fallback is not in play on this hardware, so "absent" here
+means excluded rather than blacked out.
 
-None of that overturns the result. It means Teams is **probably** fine and
-`EX-018` still has to confirm it properly against the shipping app.
+Still unexamined for Teams, each a separate render path: the share preview
+thumbnail, a played-back recording, and a window-only share (rows 4 and 5).
 
 ### Rows 2, 4, 5 — Teams, the rest
 
