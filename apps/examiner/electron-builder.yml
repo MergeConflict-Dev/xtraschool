@@ -23,6 +23,21 @@ files:
   - out/**
   - package.json
 
+# No native rebuild. better-sqlite3 is the only native dependency and it
+# ships N-API prebuilds (prebuilds/win32-x64.node), which are ABI-stable
+# across Node and Electron — the e2e launch test proves the app opens its
+# database in a real Electron process using exactly this binary.
+#
+# With the default (true), electron-builder runs @electron/rebuild, which
+# shells out to node-gyp, which needs Visual Studio Build Tools. That made an
+# installer impossible to build on a machine with only Node, for no benefit.
+#
+# DANGER: this is safe only while every native dependency is N-API. Adding
+# one that is not would silently package a binary built for Node's ABI, and
+# the app would die on require() at launch on the examiner's machine. The e2e
+# launch test is what catches that, so do not delete it.
+npmRebuild: false
+
 win:
   target:
     - target: nsis

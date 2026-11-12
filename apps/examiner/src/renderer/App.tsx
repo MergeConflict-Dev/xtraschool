@@ -75,10 +75,14 @@ export function App() {
   // Held here rather than in the word list, because EX-007's setup screen
   // reads the same numbers and two readers would eventually disagree about
   // how many words a scope has.
+  const refreshCounts = useCallback(() => {
+    window.examiner.getPoolCounts().then(setCounts, fail)
+  }, [fail])
+
   useEffect(() => {
     if (auth?.status !== 'signed-in' || session) return
-    window.examiner.getPoolCounts().then(setCounts, fail)
-  }, [auth, session, fail])
+    refreshCounts()
+  }, [auth, session, refreshCounts])
 
   const signOut = async (everywhere: boolean) => {
     setSigningOut(true)
@@ -209,6 +213,7 @@ export function App() {
             <WordList
               counts={counts}
               onSetUpSession={() => setView('setup')}
+              onSynced={refreshCounts}
               sessionRunning={session !== null}
             />
           )}

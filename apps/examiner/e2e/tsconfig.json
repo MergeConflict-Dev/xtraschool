@@ -1,0 +1,17 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "incremental": false,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": ["**/*.ts"],
+  "comments": {
+    "why": "Its own tsconfig, in this directory, rather than an entry in the app's. The app compiles with rootDir ./src and emits to dist/, and a file outside that root is an error; these tests are never emitted at all — Playwright transpiles them itself. Being a tsconfig.json rather than tsconfig.e2e.json is what lets typescript-eslint's project service find it, since that looks for the nearest file of that exact name.",
+    "node": "types: node because these spawn processes and read the filesystem, which the app itself never does from the renderer."
+  }
+}

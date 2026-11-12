@@ -10,9 +10,10 @@
     "dev": "node scripts/dev.mjs dev",
     "build": "node scripts/dev.mjs build",
     "preview": "node scripts/dev.mjs preview",
-    "typecheck": "tsc --build",
+    "typecheck": "tsc --build && tsc --noEmit -p e2e/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:e2e": "playwright test",
     "package": "pnpm run build && electron-builder --win --publish never",
     "portal:fake": "node scripts/fake-portal.mjs",
     "seed:words": "node scripts/seed-words.mjs"
@@ -25,6 +26,7 @@
     "electron-updater": "6.8.11"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.0",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

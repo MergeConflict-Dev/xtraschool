@@ -39,6 +39,17 @@ const DEBOUNCE_MS = 300
 interface Props {
   counts: PoolCounts | null
   onSetUpSession: () => void
+  /**
+   * A sync finished and the local word list changed.
+   *
+   * The pool counts live in App (see the comment beside them there), so a
+   * sync that downloads the first ten words has to say so — otherwise the
+   * table fills and `Set up a session` stays disabled, because the counts
+   * that gate it were read before any words existed. That is what an
+   * examiner meets on their very first use, and nothing on screen explains
+   * it; found by the EX-015 end-to-end run.
+   */
+  onSynced?: () => void
   /** True while a session runs. The poll stops rather than being told
    *  no every sixty seconds for the length of a contest. */
   sessionRunning?: boolean
@@ -82,7 +93,7 @@ function whenSynced(iso: string | null): string {
   return then.toLocaleString()
 }
 
-export function WordList({ counts, onSetUpSession, sessionRunning = false }: Props) {
+export function WordList({ counts, onSetUpSession, onSynced, sessionRunning = false }: Props) {
   const [page, setPage] = useState<WordPage | null>(null)
   const [q, setQ] = useState('')
   const [level, setLevel] = useState<Level | 'all'>('all')
@@ -156,6 +167,9 @@ export function WordList({ counts, onSetUpSession, sessionRunning = false }: Pro
     // between the sync finishing and this running, and a badge that cleared
     // itself would hide it until the next minute.
     newWords.refresh()
+
+    // The pool counts are App's, and they gate `Set up a session`.
+    onSynced?.()
   }
 
   const columns: Column<WordRow>[] = [

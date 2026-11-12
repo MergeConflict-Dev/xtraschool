@@ -111,6 +111,53 @@ jobs:
       - name: vitest
         run: pnpm run test
 
+  examiner-e2e:
+    name: Examiner — end to end
+    # Windows, because the app is Windows-only and because a Linux runner
+    # would need a virtual display to open a window at all. This is the only
+    # job that finds out whether the application starts: everything else runs
+    # under Node with Electron mocked, which cannot see a native module built
+    # for the wrong ABI, a preload that did not attach, or a window that
+    # never shows.
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Built explicitly, and before the tests rather than by them: a suite
+      # that silently rebuilds is a suite that can pass against code nobody
+      # is looking at.
+      # The root `typecheck` job builds the app's own projects; the e2e suite
+      # has its own tsconfig and is not in that graph, so it is checked here.
+      - name: Typecheck the e2e suite
+        run: pnpm --filter @extraschool/examiner exec tsc --noEmit -p e2e/tsconfig.json
+
+      - name: Build the app
+        run: pnpm --filter @extraschool/examiner build
+
+      - name: Playwright
+        run: pnpm --filter @extraschool/examiner test:e2e
+
+      - name: Keep the traces of anything that failed
+        if: failure()
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: examiner-e2e-traces
+          path: apps/examiner/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
   commit-messages:
     name: Commit messages
     runs-on: ubuntu-latest

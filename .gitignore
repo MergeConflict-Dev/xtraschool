@@ -72,3 +72,7 @@ spikes/**/capture-*.png
 # Electron build output
 apps/examiner/out/
 apps/examiner/release/
+
+# Playwright's failure traces (EX-015). Useful locally, never committed.
+apps/examiner/test-results/
+apps/examiner/playwright-report/

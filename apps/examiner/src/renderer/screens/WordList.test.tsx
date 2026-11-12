@@ -76,16 +76,16 @@ beforeEach(() => {
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
 
-function mount(onSetUp = vi.fn()) {
+function mount(onSetUp = vi.fn(), onSynced = vi.fn()) {
   // The Toaster goes up with it: the screen reports a sync through a toast,
   // and without somewhere for it to render the message simply never exists.
   render(
     <>
-      <WordList counts={counts} onSetUpSession={onSetUp} />
+      <WordList counts={counts} onSetUpSession={onSetUp} onSynced={onSynced} />
       <Toaster />
     </>,
   )
-  return { onSetUp }
+  return { onSetUp, onSynced }
 }
 
 describe('WordList', () => {
@@ -257,6 +257,21 @@ describe('WordList', () => {
   })
 
   describe('syncing', () => {
+    it('tells the app to re-read the pool counts', async () => {
+      // The counts live in App and they gate `Set up a session`. Without
+      // this the very first sync fills the table and leaves that button
+      // disabled, and the examiner has to restart the app with nothing on
+      // screen explaining why. Found by the EX-015 end-to-end run, not by
+      // any unit test — which is why this one exists now.
+      const user = userEvent.setup()
+      const { onSynced } = mount()
+      await waitFor(() => expect(examiner.listWords).toHaveBeenCalled())
+
+      await user.click(screen.getByRole('button', { name: 'Sync words' }))
+
+      await waitFor(() => expect(onSynced).toHaveBeenCalled())
+    })
+
     it('runs a sync and reloads the list', async () => {
       const user = userEvent.setup()
       mount()

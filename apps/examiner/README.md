@@ -451,19 +451,24 @@ black rectangle on the shared screen rather than disappearing.
 pnpm --filter @extraschool/examiner package   # release/, --publish never
 ```
 
-**This needs Visual Studio Build Tools with the C++ workload.** `better-sqlite3`
-is a native module and has to be rebuilt against Electron's own ABI; no
-prebuilt binary matches Electron 45, so `@electron/rebuild` falls through to
-node-gyp, which fails with *"Could not find any Visual Studio installation to
-use"* on a machine that has only Node. The `windows-latest` runner has the
-toolchain, which is why releases are cut there.
+This works on a machine with only Node — no Visual Studio, no C++ workload.
+`electron-builder.yml` sets `npmRebuild: false`, because `better-sqlite3` is
+the only native dependency and it ships N-API prebuilds, which are ABI-stable
+across Node and Electron. With the default, electron-builder shells out to
+node-gyp and fails with *"Could not find any Visual Studio installation to
+use"*.
+
+That is safe only while every native dependency is N-API. **If you add one
+that is not, the packaged app will die on `require()` at launch on the
+examiner's machine** — the e2e launch test is what catches that, which is why
+it exists.
 
 ### Not proven yet
 
-**No installer has been produced yet.** The workflow is written and its
-configuration is valid, but the first real proof is the first tag push: the
-local build could not get past the native rebuild (see above), so nothing has
-confirmed that electron-builder reaches an `.exe` on this project.
+An installer **has** been built locally — `ExtraSchool-Examiner-<version>-setup.exe`,
+about 140 MB, with its `latest.yml` update manifest beside it. What has not
+happened is a release: no tag has been pushed, so the workflow itself has
+never run.
 
 The update path has never run end to end either. That needs a published
 release and a machine with an older build on it, and it belongs with
