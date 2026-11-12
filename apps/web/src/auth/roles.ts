@@ -7,21 +7,22 @@
  * single value only until `SH-014` lands and there is something real to put
  * there.
  *
- * ### What is actually wired up today
+ * ### What is wired up
  *
- * `UserOut` from the API has no role field. `SH-014` adds the grants
- * middleware and `PT-001` the users API; until then the server is the only
- * thing enforcing anything, and it enforces "signed in" and nothing more.
+ * `SH-014` added `role_grants` and the privilege matrix, and `/auth/me` now
+ * returns the roles a user holds **globally** — not on any one evaluation,
+ * because evaluations do not exist until `PT-003`. `roleOf` reads that.
  *
- * So `RequireRole` is real — it reads a role, compares it to a list and
- * redirects — but every signed-in user currently resolves to `admin` and
- * therefore passes every check. That is a deliberate, single, findable
- * placeholder rather than route guards scattered through the app that
- * someone has to go and find later. When the API grows the field, change
- * `roleOf` below and the guards start biting.
+ * The portal's guards are a courtesy, not the enforcement. Every endpoint
+ * re-checks on every request, so a role resolved wrongly here hides a page
+ * rather than exposing one. That is the right way round: the server is the
+ * authority, and a privilege baked into a sign-in response would outlive
+ * the grant being revoked.
  *
- * It is stated here rather than discovered: a guard that silently allows
- * everything looks exactly like a guard that works.
+ * A user with several roles resolves to the most capable, because that is
+ * what the API will allow them to do. A user with none resolves to
+ * `viewer`, which can see least — a brand new account with no grant yet
+ * should find the portal empty, not open.
  */
 
 export const ROLES = ['admin', 'organiser', 'evaluator', 'judge', 'viewer', 'examiner'] as const
@@ -39,13 +40,26 @@ export const ROLE_LABELS: Record<Role, string> = {
 }
 
 /**
+ * Most capable first. A user holding two grants can do what the more
+ * capable one allows, so that is the one the portal should render for.
+ */
+const BY_CAPABILITY: readonly Role[] = [
+  'admin',
+  'organiser',
+  'evaluator',
+  'judge',
+  'examiner',
+  'viewer',
+]
+
+/**
  * The one place the portal decides what role someone has.
  *
- * SH-014: replace the body with the grant from the API. Nothing else in the
- * portal reads a role from anywhere but here.
+ * Nothing else reads a role from anywhere but here.
  */
-export function roleOf(_user: { id: string }): Role {
-  return 'admin'
+export function roleOf(user: { roles?: readonly string[] }): Role {
+  const held = (user.roles ?? []).filter(isRole)
+  return BY_CAPABILITY.find((role) => held.includes(role)) ?? 'viewer'
 }
 
 export function isRole(value: unknown): value is Role {

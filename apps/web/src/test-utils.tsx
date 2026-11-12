@@ -15,6 +15,9 @@ export function aUser(overrides: Partial<UserOut> = {}): UserOut {
     name: 'Asha Venkatesh',
     must_change_password: false,
     last_login_at: null,
+    // Admin by default so a test that is not about roles behaves like a
+    // signed-in member of staff. A test that cares passes its own.
+    roles: ['admin'],
     ...overrides,
   }
 }

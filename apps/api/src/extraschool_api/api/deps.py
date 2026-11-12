@@ -16,6 +16,7 @@ with authentication: who, not what they may do.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -26,6 +27,12 @@ from extraschool_api.api.errors import ErrorCode, ProblemError
 from extraschool_api.db import SessionDep, SettingsDep
 from extraschool_api.models.auth import Session
 from extraschool_api.models.user import User
+from extraschool_api.security.authorize import (
+    Principal,
+    evaluation_from_request,
+    load_roles,
+)
+from extraschool_api.security.permissions import Permission, allows, permissions_for
 from extraschool_api.security.tokens import tokens_equal
 from extraschool_api.services import auth as auth_service
 from extraschool_api.services.mail import Mailer, get_mailer
@@ -183,3 +190,51 @@ IdentityDep = Annotated[Identity, Depends(current_identity)]
 CurrentUserDep = Annotated[User, Depends(current_user)]
 MailerDep = Annotated[Mailer, Depends(mailer)]
 TaskQueueDep = Annotated[TaskQueue, Depends(task_queue)]
+
+
+def require(permission: Permission) -> Callable[..., Awaitable[Principal]]:
+    """A dependency that refuses anyone without `permission` (SH-014).
+
+        words: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))]
+
+    The handler receives the `Principal`, so a finer decision inside it
+    costs no second lookup.
+
+    It asks for a permission rather than a list of role names on purpose.
+    Role lists spread through routers are how a new role ends up with silent
+    gaps -- some lists get updated and some do not, and the ones that do not
+    fail closed in one place and open in another. See security/permissions.py.
+    """
+
+    async def dependency(request: Request, user: CurrentUserDep, db: SessionDep) -> Principal:
+        evaluation_id = evaluation_from_request(request)
+        roles = await load_roles(db, user.id, evaluation_id)
+        principal = Principal(
+            user=user,
+            roles=roles,
+            permissions=permissions_for(roles),
+            evaluation_id=evaluation_id,
+        )
+
+        if not allows(roles, permission):
+            # The roles that were actually in force are logged, because "why
+            # was I refused" is usually answered by "your grant is on a
+            # different evaluation", and the response deliberately does not
+            # say that to the caller.
+            log.warning(
+                "permission_denied",
+                permission=permission.value,
+                roles=sorted(role.value for role in roles),
+                evaluation_id=str(evaluation_id) if evaluation_id else None,
+                path=request.url.path,
+            )
+            raise ProblemError(
+                status.HTTP_403_FORBIDDEN,
+                ErrorCode.FORBIDDEN,
+                "Your account does not have access to this.",
+            )
+
+        structlog.contextvars.bind_contextvars(roles=sorted(role.value for role in roles))
+        return principal
+
+    return dependency

@@ -89,12 +89,12 @@ app cannot be built or tested until it exists.
 
 ## Progress
 
-**31 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
+**32 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
 19, the portal has its Words API, and the Evaluation module has not started.
 
 | Sheet | Done | Open |
 | --- | --- | --- |
-| Shared | 11 of 26 | Storage, roles, observability, CD, packaging |
+| Shared | 12 of 26 | Storage, observability, CD, client generation |
 | Portal | 4 of 49 | Users, sessions report, evaluations — Spell Bee is usable |
 | Examiner | 16 of 19 | Verification and the pilot |
 
@@ -113,6 +113,7 @@ app cannot be built or tested until it exists.
 | `SH-016` Background jobs | Done — `TaskQueue` port, inline locally, Cloud Tasks deployed, OIDC-verified handlers |
 | `SH-024` Transactional email | Done — SMTP over 587/465, templated OTP and reset mail, suppression list |
 | `SH-018` TypeScript client generation | Done — `make api-client`, committed `openapi.json`, drift check in CI |
+| `SH-014` Roles and grants | Done — `role_grants`, one privilege matrix, `require(permission)` on every words endpoint. **The matrix is derived, not copied from the spec — it needs checking.** |
 
 ### Portal
 

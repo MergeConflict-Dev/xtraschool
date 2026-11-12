@@ -21,7 +21,8 @@ is one typo away from migrating the development database from a test run.
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator, Callable, Iterator
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
@@ -36,8 +37,10 @@ from sqlalchemy.orm import Session as SyncSession
 
 from extraschool_api.main import create_app
 from extraschool_api.models import Base
+from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.passwords import hash_password
+from extraschool_api.security.permissions import Role
 from extraschool_api.settings import Settings
 
 # 127.0.0.1, not localhost. The container binds 127.0.0.1 only and Windows
@@ -57,8 +60,8 @@ PASSWORD = "correct horse battery staple"
 # a transactional rollback here and survives the service committing, which it
 # does -- a failed login has to commit its attempt row before raising.
 _TABLES = (
-    "users, sessions, password_reset_tokens, login_attempts, words, task_runs, "
-    "email_log, email_suppressions"
+    "users, role_grants, sessions, password_reset_tokens, login_attempts, words, "
+    "task_runs, email_log, email_suppressions"
 )
 
 
@@ -186,20 +189,71 @@ async def tolerant_client(app: FastAPI) -> AsyncIterator[AsyncClient]:
         yield c
 
 
+@pytest.fixture
+def grant(sync_engine: Engine) -> Callable[..., RoleGrant]:
+    """Give a user a role, globally or on one evaluation (SH-014).
+
+    Directly, because `PUT /users/{id}/grants` is PT-001's. A test that
+    needs a privilege should not wait three sprints for the screen that
+    hands it out.
+    """
+
+    def _grant(
+        user: User, role: Role = Role.ORGANISER, *, evaluation_id: uuid.UUID | None = None
+    ) -> RoleGrant:
+        with SyncSession(sync_engine) as db:
+            row = RoleGrant(user_id=user.id, role=role, evaluation_id=evaluation_id)
+            db.add(row)
+            db.commit()
+            db.refresh(row)
+            db.expunge(row)
+            return row
+
+    return _grant
+
+
 @pytest_asyncio.fixture
-async def signed_in(client: AsyncClient, make_user: Callable[..., User]) -> User:
+async def signed_in(
+    client: AsyncClient, make_user: Callable[..., User], grant: Callable[..., RoleGrant]
+) -> User:
     """A signed-in client. The CSRF header is set for the rest of the test.
 
     httpx keeps the Set-Cookie values in its own jar, so `client` behaves like
     a browser from here on -- which is exactly the thing being tested.
+
+    Organiser, because that is who most of these endpoints are for and
+    because a fixture that silently granted Admin would make every
+    permission test pass. The tests that care which role they hold use
+    `signed_in_as` instead.
     """
     user = make_user()
+    grant(user, Role.ORGANISER)
     response = await client.post(
         "/api/auth/login", json={"email": user.email, "password": PASSWORD}
     )
     assert response.status_code == 200, response.text
     client.headers["X-CSRF-Token"] = response.json()["data"]["csrf_token"]
     return user
+
+
+@pytest_asyncio.fixture
+async def signed_in_as(
+    client: AsyncClient, make_user: Callable[..., User], grant: Callable[..., RoleGrant]
+) -> Callable[..., Awaitable[User]]:
+    """Sign in holding exactly the roles given, and nothing else."""
+
+    async def _sign_in(*roles: Role, evaluation_id: uuid.UUID | None = None) -> User:
+        user = make_user(email=f"{'-'.join(r.value for r in roles) or 'none'}@extraschool.example")
+        for role in roles:
+            grant(user, role, evaluation_id=evaluation_id)
+        response = await client.post(
+            "/api/auth/login", json={"email": user.email, "password": PASSWORD}
+        )
+        assert response.status_code == 200, response.text
+        client.headers["X-CSRF-Token"] = response.json()["data"]["csrf_token"]
+        return user
+
+    return _sign_in
 
 
 @pytest.fixture

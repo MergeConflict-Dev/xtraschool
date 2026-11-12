@@ -30,6 +30,7 @@ export type { PasswordChangeIn } from './models/PasswordChangeIn';
 export type { Readiness } from './models/Readiness';
 export type { ResetConfirmIn } from './models/ResetConfirmIn';
 export type { ResetRequestIn } from './models/ResetRequestIn';
+export type { Role } from './models/Role';
 export type { RowOutcomeOut } from './models/RowOutcomeOut';
 export type { Scope } from './models/Scope';
 export type { SignedIn } from './models/SignedIn';

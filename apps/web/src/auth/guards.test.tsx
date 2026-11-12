@@ -2,8 +2,6 @@ import { screen, waitFor } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
-import type * as RolesModule from './roles'
-
 import { aUser, renderApp, signedInAs, signedOut } from '../test-utils'
 import { RedirectIfSignedIn, RequireAuth, RequireRole } from './guards'
 
@@ -76,34 +74,20 @@ describe('RequireRole', () => {
   })
 
   it('turns away a role that is not, without showing the page first', async () => {
-    vi.doMock('./roles', async () => {
-      const actual = await vi.importActual<typeof RolesModule>('./roles')
-      return { ...actual, roleOf: () => 'viewer' as const }
-    })
-    vi.resetModules()
-
-    const { RequireAuth: Auth, RequireRole: Role } = await import('./guards')
-    const { renderApp: render2, signedInAs: signed } = await import('../test-utils')
-    signed()
-
-    render2(
-      <Routes>
-        <Route path="/sign-in" element={<p>sign-in screen</p>} />
-        <Route element={<Auth />}>
-          <Route path="/modules" element={<p>modules screen</p>} />
-          <Route element={<Role allow={['admin']} />}>
-            <Route path="/admin/users" element={<p>users screen</p>} />
-          </Route>
-        </Route>
-      </Routes>,
-      { route: '/admin/users' },
-    )
+    // A real viewer, not a mocked module: the role now comes from the API's
+    // grants (SH-014), so the test can simply be that user.
+    signedInAs(aUser({ roles: ['viewer'] }))
+    renderApp(<Guarded />, { route: '/admin/users' })
 
     await waitFor(() => expect(screen.getByText('modules screen')).toBeInTheDocument())
     expect(screen.queryByText('users screen')).not.toBeInTheDocument()
+  })
 
-    vi.doUnmock('./roles')
-    vi.resetModules()
+  it('admits a user whose second grant is enough', async () => {
+    signedInAs(aUser({ roles: ['viewer', 'admin'] }))
+    renderApp(<Guarded />, { route: '/admin/users' })
+
+    expect(await screen.findByText('users screen')).toBeInTheDocument()
   })
 })
 

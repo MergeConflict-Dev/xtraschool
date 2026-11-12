@@ -20,12 +20,15 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps" / "api" / "src"))
 
 from dev_check import load_env
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # Imported for its side effect and nothing else. The package __init__ installs
 # the Windows selector event-loop policy, and psycopg refuses to run async on
@@ -33,10 +36,36 @@ from dev_check import load_env
 # before any loop exists, so it cannot wait until inside asyncio.run() -- by
 # then the loop is built and every connection fails at connect.
 import extraschool_api  # noqa: F401
+from extraschool_api.models.role_grant import RoleGrant
+from extraschool_api.security.permissions import Role
 
 # Bandit flags the name, not the value. This is the placeholder we check
 # FOR, copied from .env.example: finding it set means nobody changed it.
 PLACEHOLDER_PASSWORD = "change-me-before-you-forget"  # noqa: S105
+
+
+async def _ensure_admin_grant(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Give the seeded account a global admin grant if it has none (SH-014).
+
+    Global rather than scoped: this is the account that creates the first
+    evaluation, and a grant tied to an evaluation that does not exist yet
+    would authorise nothing.
+
+    Returns whether it had to add one, so the caller can say so rather than
+    reporting "nothing to do" while quietly fixing something.
+    """
+    existing = await db.execute(
+        select(RoleGrant).where(
+            RoleGrant.user_id == user_id,
+            RoleGrant.role == Role.ADMIN,
+            RoleGrant.evaluation_id.is_(None),
+        )
+    )
+    if existing.scalar_one_or_none() is not None:
+        return False
+
+    db.add(RoleGrant(user_id=user_id, role=Role.ADMIN, evaluation_id=None))
+    return True
 
 
 async def seed(email: str, password: str, name: str) -> int:
@@ -63,16 +92,28 @@ async def seed(email: str, password: str, name: str) -> int:
     try:
         sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
         async with sessionmaker() as db:
-            if await users_repo.get_by_email(db, email) is not None:
-                print(f"{email} already exists. Nothing to do.")
+            existing = await users_repo.get_by_email(db, email)
+            if existing is not None:
+                # Idempotent, but it still checks the grant: an account
+                # seeded before SH-014 has no role at all, and since every
+                # endpoint now asks for a permission, that is an
+                # administrator who can sign in and do nothing.
+                granted = await _ensure_admin_grant(db, existing.id)
+                await db.commit()
+                if granted:
+                    print(f"{email} already exists; granted the admin role it was missing.")
+                else:
+                    print(f"{email} already exists. Nothing to do.")
                 return 0
 
-            await users_repo.create(
+            user = await users_repo.create(
                 db,
                 email=email,
                 name=name,
                 password_hash=hash_password(password),
             )
+            await db.flush()
+            await _ensure_admin_grant(db, user.id)
             await db.commit()
     finally:
         await engine.dispose()

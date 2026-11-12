@@ -25,10 +25,10 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from extraschool_api.api.deps import CurrentUserDep
+from extraschool_api.api.deps import Principal, require
 from extraschool_api.api.envelope import Envelope, Page, envelope
 from extraschool_api.api.errors import ErrorCode, ProblemError
 from extraschool_api.api.pagination import (
@@ -44,6 +44,7 @@ from extraschool_api.models.word import (
     Scope,
     Word,
 )
+from extraschool_api.security.permissions import Permission
 from extraschool_api.services import word_sheets as sheets
 from extraschool_api.services import words as service
 
@@ -113,7 +114,7 @@ class WordPatch(BaseModel):
 async def list_words(
     request: Request,
     session: SessionDep,
-    _user: CurrentUserDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
     params: PageParamsDep,
     q: Annotated[
         str | None,
@@ -208,7 +209,9 @@ class ImportReportOut(BaseModel):
 
 
 @router.get("/template", summary="Download an import template")
-async def word_template(_user: CurrentUserDep) -> Response:
+async def word_template(
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+) -> Response:
     """An empty sheet with the headers and two example rows.
 
     Served ahead of /{word_id} in this file on purpose: FastAPI matches in
@@ -226,7 +229,7 @@ async def word_template(_user: CurrentUserDep) -> Response:
 @router.get("/export", summary="Export the word list")
 async def export_words(
     session: SessionDep,
-    _user: CurrentUserDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
     q: Annotated[str | None, Query(max_length=100)] = None,
     level: Annotated[int | None, Query(ge=1, le=2)] = None,
     scope: Annotated[Scope | None, Query()] = None,
@@ -255,7 +258,7 @@ async def export_words(
 async def import_words(
     request: Request,
     session: SessionDep,
-    _user: CurrentUserDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
     file: Annotated[UploadFile, File(description="An .xlsx file.")],
     dry_run: Annotated[
         bool, Query(description="Validate and report without writing anything.")
@@ -315,7 +318,10 @@ async def _read_upload(file: UploadFile) -> bytes:
 
 @router.get("/{word_id}", summary="One word", response_model=Envelope[WordOut])
 async def get_word(
-    request: Request, session: SessionDep, _user: CurrentUserDep, word_id: uuid.UUID
+    request: Request,
+    session: SessionDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
+    word_id: uuid.UUID,
 ) -> Envelope[WordOut]:
     row = await service.get_word(session, word_id)
     return envelope(WordOut.of(row), _rid(request))
@@ -331,7 +337,10 @@ async def get_word(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_word(
-    request: Request, session: SessionDep, _user: CurrentUserDep, body: WordIn
+    request: Request,
+    session: SessionDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    body: WordIn,
 ) -> Envelope[WordOut]:
     row = await service.create_word(
         session, word=body.word, meaning=body.meaning, level=body.level, scope=body.scope
@@ -343,7 +352,7 @@ async def create_word(
 async def update_word(
     request: Request,
     session: SessionDep,
-    _user: CurrentUserDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
     word_id: uuid.UUID,
     body: WordPatch,
 ) -> Envelope[WordOut]:
@@ -355,7 +364,10 @@ async def update_word(
 
 @router.delete("/{word_id}", summary="Withdraw a word", response_model=Envelope[WordOut])
 async def delete_word(
-    request: Request, session: SessionDep, _user: CurrentUserDep, word_id: uuid.UUID
+    request: Request,
+    session: SessionDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    word_id: uuid.UUID,
 ) -> Envelope[WordOut]:
     """Soft. The row stays, so a session that already asked it still resolves.
 

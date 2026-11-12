@@ -20,6 +20,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.deps import (
     IdentityDep,
@@ -30,6 +31,9 @@ from extraschool_api.api.deps import (
 )
 from extraschool_api.api.envelope import Envelope, envelope
 from extraschool_api.db import SessionDep, SettingsDep
+from extraschool_api.models.user import User
+from extraschool_api.security.authorize import load_roles
+from extraschool_api.security.permissions import Role
 from extraschool_api.services import auth as auth_service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -48,6 +52,31 @@ class UserOut(BaseModel):
     name: str
     must_change_password: bool
     last_login_at: datetime | None = None
+    #: The roles held everywhere, not on any one evaluation (SH-014).
+    #:
+    #: Here so the portal can decide what to render and which routes to
+    #: guard, which it could not do while the only answer was "signed in".
+    #: It is not the authority -- every endpoint re-checks on every request,
+    #: because a privilege baked into a sign-in response outlives the grant
+    #: being revoked.
+    #:
+    #: Per-evaluation grants are deliberately absent: there are none until
+    #: PT-003 builds evaluations, and a list that mixed the two would invite
+    #: a client into thinking a scoped grant works everywhere.
+    roles: list[Role] = Field(default_factory=list)
+
+
+async def _user_out(db: AsyncSession, user: User) -> UserOut:
+    """A user, with the global roles that apply to them."""
+    roles = await load_roles(db, user.id, None)
+    return UserOut(
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        must_change_password=user.must_change_password,
+        last_login_at=user.last_login_at,
+        roles=sorted(roles),
+    )
 
 
 class LoginIn(BaseModel):
@@ -110,7 +139,7 @@ async def login(
     )
     set_session_cookies(response, settings, token=result.token, csrf=result.csrf_token)
     return envelope(
-        SignedIn(user=UserOut.model_validate(result.user), csrf_token=result.csrf_token),
+        SignedIn(user=await _user_out(db, result.user), csrf_token=result.csrf_token),
         _rid(request),
     )
 
@@ -129,14 +158,14 @@ async def logout(
 
 
 @router.get("/me", summary="The signed-in user", response_model=Envelope[UserOut])
-async def me(identity: IdentityDep, request: Request) -> Envelope[UserOut]:
+async def me(identity: IdentityDep, request: Request, db: SessionDep) -> Envelope[UserOut]:
     """Deliberately IdentityDep, not CurrentUserDep.
 
     Someone who owes a password change still needs to be told who they are
     and that they owe one -- refusing this endpoint would leave the portal
     with a 403 and nothing to render.
     """
-    return envelope(UserOut.model_validate(identity.user), _rid(request))
+    return envelope(await _user_out(db, identity.user), _rid(request))
 
 
 @router.post("/password", summary="Change your password", response_model=Envelope[SignedIn])
@@ -166,7 +195,7 @@ async def change_password(
     )
     set_session_cookies(response, settings, token=result.token, csrf=result.csrf_token)
     return envelope(
-        SignedIn(user=UserOut.model_validate(result.user), csrf_token=result.csrf_token),
+        SignedIn(user=await _user_out(db, result.user), csrf_token=result.csrf_token),
         _rid(request),
     )
 

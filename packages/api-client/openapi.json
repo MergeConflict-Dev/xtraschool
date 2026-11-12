@@ -395,6 +395,19 @@
         "title": "ResetRequestIn",
         "type": "object"
       },
+      "Role": {
+        "description": "The six roles. Stored as text, so never rename one.",
+        "enum": [
+          "admin",
+          "organiser",
+          "evaluator",
+          "judge",
+          "viewer",
+          "examiner"
+        ],
+        "title": "Role",
+        "type": "string"
+      },
       "RowOutcomeOut": {
         "properties": {
           "action": {
@@ -492,6 +505,13 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            },
+            "title": "Roles",
+            "type": "array"
           }
         },
         "required": [
