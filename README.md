@@ -52,6 +52,7 @@ login` once; until then `make dev-check` reports credentials as unconfigured.
 | `packages/ui/` | Shared design system, used by the portal and the Electron renderer |
 | `packages/api-client/` | TypeScript client generated from OpenAPI. Generated code — never hand-edited. |
 | `infra/` | docker-compose, Terraform, Cloud Run definitions, Alembic migrations, repo scripts |
+| `docs/ONBOARDING.md` | Getting it running on a new machine, and the things that have actually gone wrong |
 | `docs/DEVELOPMENT.md` | Architecture, GCP services, backend conventions, schema, frontend, Electron, security, testing, CI/CD, delivery plan, acceptance criteria |
 | `docs/DESIGN.md` | Design principles, tokens and components, screen-by-screen specs, microcopy rules |
 | `docs/ADRs/` | Architecture decision records |
