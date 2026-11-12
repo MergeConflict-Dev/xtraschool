@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     session_idle_seconds: int = Field(default=43_200, ge=60)  # 12 hours
     session_absolute_seconds: int = Field(default=604_800, ge=300)  # 7 days
     password_reset_ttl_seconds: int = Field(default=1_800, ge=60)  # 30 minutes
+
+    # --- examiner sign-in (PT-041) --------------------------------------
+    #: Short, because it is revoked by being deleted rather than by
+    #: expiring, and the desktop app refreshes silently. Settable so the
+    #: contract conformance test can watch one expire without waiting a
+    #: quarter of an hour.
+    examiner_access_ttl_seconds: int = Field(default=900, ge=1)
+    #: A season. An examiner who ran a contest in July should not have to
+    #: find the sign-in email again in September.
+    examiner_refresh_ttl_days: int = Field(default=30, ge=1, le=365)
     # Enforced in the application, not at the edge. Dropping the load balancer
     # (ADR 0008) dropped Cloud Armor with it, so there is nothing in front of
     # Cloud Run to count requests.

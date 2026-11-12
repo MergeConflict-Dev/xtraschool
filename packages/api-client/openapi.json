@@ -1,18 +1,6 @@
 {
   "components": {
     "schemas": {
-      "Acknowledged": {
-        "description": "A body for endpoints that have nothing to say.\n\n204 would be the usual answer, but it forbids a body and the envelope is\nthe API's one response shape. One empty-ish object everywhere beats two\nshapes a client has to branch on.",
-        "properties": {
-          "ok": {
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "title": "Acknowledged",
-        "type": "object"
-      },
       "Body_import_words": {
         "properties": {
           "file": {
@@ -28,10 +16,40 @@
         "title": "Body_import_words",
         "type": "object"
       },
-      "Envelope_Acknowledged_": {
+      "DeviceIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform"
+        ],
+        "title": "DeviceIn",
+        "type": "object"
+      },
+      "Envelope_DeviceOut_": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/Acknowledged"
+            "$ref": "#/components/schemas/extraschool_api__routers__users__DeviceOut"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -40,7 +58,7 @@
         "required": [
           "data"
         ],
-        "title": "Envelope[Acknowledged]",
+        "title": "Envelope[DeviceOut]",
         "type": "object"
       },
       "Envelope_Health_": {
@@ -73,6 +91,21 @@
         "title": "Envelope[ImportReportOut]",
         "type": "object"
       },
+      "Envelope_MeOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MeOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[MeOut]",
+        "type": "object"
+      },
       "Envelope_Readiness_": {
         "properties": {
           "data": {
@@ -86,6 +119,51 @@
           "data"
         ],
         "title": "Envelope[Readiness]",
+        "type": "object"
+      },
+      "Envelope_RefreshOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RefreshOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[RefreshOut]",
+        "type": "object"
+      },
+      "Envelope_RequestCodeOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RequestCodeOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[RequestCodeOut]",
+        "type": "object"
+      },
+      "Envelope_SessionOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SessionOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[SessionOut]",
         "type": "object"
       },
       "Envelope_SignedIn_": {
@@ -146,6 +224,49 @@
           "data"
         ],
         "title": "Envelope[WordOut]",
+        "type": "object"
+      },
+      "Envelope_list_DeviceOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/extraschool_api__routers__users__DeviceOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[list[DeviceOut]]",
+        "type": "object"
+      },
+      "ExaminerOut": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "ExaminerOut",
         "type": "object"
       },
       "GrantIn": {
@@ -305,6 +426,23 @@
         "title": "LoginIn",
         "type": "object"
       },
+      "MeOut": {
+        "description": "The examiner and the device this token belongs to.\n\nThe device is here because the desktop app shows \"signed in on\nDESKTOP-HALL\" and because an examiner who has been signed out remotely\nshould be able to see which machine the organiser revoked. Found by\nrunning contract.test.ts against this API: the client reads\n`me.device.name`, and an answer without it is a crash on their laptop\nrather than a failing test here.",
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/extraschool_api__routers__examiner_auth__DeviceOut"
+          },
+          "examiner": {
+            "$ref": "#/components/schemas/ExaminerOut"
+          }
+        },
+        "required": [
+          "examiner",
+          "device"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
       "Meta": {
         "description": "Everything about a response that is not the response.",
         "properties": {
@@ -456,6 +594,79 @@
         "title": "Readiness",
         "type": "object"
       },
+      "RefreshIn": {
+        "additionalProperties": false,
+        "properties": {
+          "refresh_token": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Refresh Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "refresh_token"
+        ],
+        "title": "RefreshIn",
+        "type": "object"
+      },
+      "RefreshOut": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "refresh_token": {
+            "title": "Refresh Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "access_token",
+          "refresh_token",
+          "expires_in"
+        ],
+        "title": "RefreshOut",
+        "type": "object"
+      },
+      "RequestCodeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "RequestCodeIn",
+        "type": "object"
+      },
+      "RequestCodeOut": {
+        "description": "The policy, not a report of what happened.\n\nAn address with no account gets the same numbers as one that was just\nsent a code. Anything else \u2014 a different body, a different status, a\nmeasurably different latency \u2014 makes this a way of asking whether a\nparticular teacher has an account here.",
+        "properties": {
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "resend_in": {
+            "title": "Resend In",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expires_in",
+          "resend_in"
+        ],
+        "title": "RequestCodeOut",
+        "type": "object"
+      },
       "ResetConfirmIn": {
         "properties": {
           "new_password": {
@@ -554,6 +765,45 @@
         ],
         "title": "Scope",
         "type": "string"
+      },
+      "SessionOut": {
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "examiner": {
+            "$ref": "#/components/schemas/ExaminerOut"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "refresh_token": {
+            "title": "Refresh Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "examiner",
+          "access_token",
+          "refresh_token",
+          "expires_in"
+        ],
+        "title": "SessionOut",
+        "type": "object"
+      },
+      "SignOutIn": {
+        "additionalProperties": false,
+        "properties": {
+          "everywhere": {
+            "default": false,
+            "title": "Everywhere",
+            "type": "boolean"
+          }
+        },
+        "title": "SignOutIn",
+        "type": "object"
       },
       "SignedIn": {
         "properties": {
@@ -782,6 +1032,32 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "VerifyCodeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceIn"
+          },
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "code",
+          "device"
+        ],
+        "title": "VerifyCodeIn",
+        "type": "object"
+      },
       "WordIn": {
         "additionalProperties": false,
         "properties": {
@@ -960,6 +1236,125 @@
         },
         "title": "WordPatch",
         "type": "object"
+      },
+      "extraschool_api__api__envelope__Envelope_Acknowledged___1": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/extraschool_api__routers__auth__Acknowledged"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[Acknowledged]",
+        "type": "object"
+      },
+      "extraschool_api__api__envelope__Envelope_Acknowledged___2": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/extraschool_api__routers__examiner_auth__Acknowledged"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[Acknowledged]",
+        "type": "object"
+      },
+      "extraschool_api__routers__auth__Acknowledged": {
+        "description": "A body for endpoints that have nothing to say.\n\n204 would be the usual answer, but it forbids a body and the envelope is\nthe API's one response shape. One empty-ish object everywhere beats two\nshapes a client has to branch on.",
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "Acknowledged",
+        "type": "object"
+      },
+      "extraschool_api__routers__examiner_auth__Acknowledged": {
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "Acknowledged",
+        "type": "object"
+      },
+      "extraschool_api__routers__examiner_auth__DeviceOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform"
+        ],
+        "title": "DeviceOut",
+        "type": "object"
+      },
+      "extraschool_api__routers__users__DeviceOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform",
+          "last_seen_at"
+        ],
+        "title": "DeviceOut",
+        "type": "object"
       }
     }
   },
@@ -970,6 +1365,240 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/auth/examiner/me": {
+      "get": {
+        "description": "Not `me`: that name belongs to the portal's /auth/me.\n\nHandler names are operation ids (SH-018), so two called `me` would\ncollapse into one method in the generated client and silently lose the\nother. `dump_openapi.py` refuses the collision rather than letting it\nthrough.",
+        "operationId": "current_examiner",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MeOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The signed-in examiner",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/auth/examiner/otp/request": {
+      "post": {
+        "description": "202 for every outcome. See RequestCodeOut.",
+        "operationId": "request_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RequestCodeOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Email a sign-in code",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/auth/examiner/otp/verify": {
+      "post": {
+        "operationId": "verify_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyCodeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SessionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exchange a code for tokens",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/auth/examiner/refresh": {
+      "post": {
+        "description": "Every refresh kills the token presented.\n\nPresenting a dead one means two copies are in play, so the whole family\nis revoked and the answer is 401 `invalid_token` \u2014 which the client\ntreats as a hard sign-out.",
+        "operationId": "refresh",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RefreshOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rotate the tokens",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/auth/examiner/signout": {
+      "post": {
+        "operationId": "sign_out",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignOutIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___2"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sign out",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
     "/api/auth/login": {
       "post": {
         "operationId": "login",
@@ -1019,7 +1648,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
+                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___1"
                 }
               }
             },
@@ -1115,7 +1744,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
+                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___1"
                 }
               }
             },
@@ -1157,7 +1786,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
+                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___1"
                 }
               }
             },
@@ -1501,6 +2130,104 @@
           }
         },
         "summary": "Edit a user",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{user_id}/devices": {
+      "get": {
+        "description": "Name, operating system and when it was last used.\n\nRevoked devices are included. An organiser working out which laptop went\nmissing needs to see the one they revoked last week as well as the live\nones, and a list that hid it would look like the revoke had deleted it.",
+        "operationId": "list_devices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_DeviceOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "An examiner's devices",
+        "tags": [
+          "users"
+        ]
+      }
+    },
+    "/api/users/{user_id}/devices/{device_id}/revoke": {
+      "post": {
+        "description": "Signs that laptop out, now.\n\nThe tokens are rows rather than signed blobs (security/tokens.py), so\nthis takes effect on the device's next request instead of whenever an\naccess token would have expired. That difference is the whole reason\nthis feature can be promised to somebody whose laptop has been stolen.\n\nThe examiner can sign in again on the same machine with a fresh emailed\ncode: they have proved they hold the mailbox, and the organiser revoked\na session rather than the person.",
+        "operationId": "revoke_device",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DeviceOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke a device",
         "tags": [
           "users"
         ]

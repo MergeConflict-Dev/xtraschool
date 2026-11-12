@@ -23,6 +23,7 @@ from extraschool_api.api.envelope import Envelope, Page, envelope
 from extraschool_api.api.errors import ErrorCode, ProblemError
 from extraschool_api.api.pagination import PageParamsDep
 from extraschool_api.db import SessionDep, SettingsDep
+from extraschool_api.models.examiner import ExaminerDevice  # noqa: F401 - DeviceOut reads it
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.permissions import Permission, Role
@@ -277,3 +278,69 @@ def _refuse_self(principal: Principal, user_id: uuid.UUID, action: str) -> None:
             ErrorCode.CONFLICT,
             f"You cannot {action} your own account. Ask another administrator.",
         )
+
+
+# --- examiner devices (PT-041) ----------------------------------------------
+#
+# Here rather than in a router of their own: a device belongs to a user, an
+# organiser reaches them from that user's row, and a second router would mean
+# a second place to remember to guard.
+
+
+class DeviceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    platform: str
+    last_seen_at: datetime
+    revoked_at: datetime | None = None
+
+
+ManageExaminersDep = Annotated[Principal, Depends(require(Permission.EXAMINERS_MANAGE))]
+
+
+@router.get(
+    "/{user_id}/devices",
+    summary="An examiner's devices",
+    response_model=Envelope[list[DeviceOut]],
+)
+async def list_devices(
+    request: Request, session: SessionDep, _principal: ManageExaminersDep, user_id: uuid.UUID
+) -> Envelope[list[DeviceOut]]:
+    """Name, operating system and when it was last used.
+
+    Revoked devices are included. An organiser working out which laptop went
+    missing needs to see the one they revoked last week as well as the live
+    ones, and a list that hid it would look like the revoke had deleted it.
+    """
+    await service.get_user(session, user_id)  # 404s for an unknown or removed user
+    devices = await service.list_devices(session, user_id)
+    return envelope([DeviceOut.model_validate(d) for d in devices], _rid(request))
+
+
+@router.post(
+    "/{user_id}/devices/{device_id}/revoke",
+    summary="Revoke a device",
+    response_model=Envelope[DeviceOut],
+)
+async def revoke_device(
+    request: Request,
+    session: SessionDep,
+    _principal: ManageExaminersDep,
+    user_id: uuid.UUID,
+    device_id: uuid.UUID,
+) -> Envelope[DeviceOut]:
+    """Signs that laptop out, now.
+
+    The tokens are rows rather than signed blobs (security/tokens.py), so
+    this takes effect on the device's next request instead of whenever an
+    access token would have expired. That difference is the whole reason
+    this feature can be promised to somebody whose laptop has been stolen.
+
+    The examiner can sign in again on the same machine with a fresh emailed
+    code: they have proved they hold the mailbox, and the organiser revoked
+    a session rather than the person.
+    """
+    device = await service.revoke_device(session, user_id, device_id)
+    return envelope(DeviceOut.model_validate(device), _rid(request))

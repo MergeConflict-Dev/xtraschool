@@ -4,15 +4,142 @@
 /* eslint-disable */
 import type { Body_import_words } from '../models/Body_import_words';
 import type { Envelope_ImportReportOut_ } from '../models/Envelope_ImportReportOut_';
+import type { Envelope_MeOut_ } from '../models/Envelope_MeOut_';
+import type { Envelope_RefreshOut_ } from '../models/Envelope_RefreshOut_';
+import type { Envelope_RequestCodeOut_ } from '../models/Envelope_RequestCodeOut_';
+import type { Envelope_SessionOut_ } from '../models/Envelope_SessionOut_';
 import type { Envelope_WordOut_ } from '../models/Envelope_WordOut_';
+import type { extraschool_api__api__envelope__Envelope_Acknowledged___2 } from '../models/extraschool_api__api__envelope__Envelope_Acknowledged___2';
 import type { Page_WordOut_ } from '../models/Page_WordOut_';
+import type { RefreshIn } from '../models/RefreshIn';
+import type { RequestCodeIn } from '../models/RequestCodeIn';
 import type { Scope } from '../models/Scope';
+import type { SignOutIn } from '../models/SignOutIn';
+import type { VerifyCodeIn } from '../models/VerifyCodeIn';
 import type { WordIn } from '../models/WordIn';
 import type { WordPatch } from '../models/WordPatch';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
 export class SpellbeeService {
   constructor(public readonly httpRequest: BaseHttpRequest) {}
+  /**
+   * The signed-in examiner
+   * Not `me`: that name belongs to the portal's /auth/me.
+   *
+   * Handler names are operation ids (SH-018), so two called `me` would
+   * collapse into one method in the generated client and silently lose the
+   * other. `dump_openapi.py` refuses the collision rather than letting it
+   * through.
+   * @returns Envelope_MeOut_ Successful Response
+   * @throws ApiError
+   */
+  public currentExaminer({
+    authorization,
+  }: {
+    authorization?: (string | null),
+  }): CancelablePromise<Envelope_MeOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/auth/examiner/me',
+      headers: {
+        'authorization': authorization,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Email a sign-in code
+   * 202 for every outcome. See RequestCodeOut.
+   * @returns Envelope_RequestCodeOut_ Successful Response
+   * @throws ApiError
+   */
+  public requestCode({
+    requestBody,
+  }: {
+    requestBody: RequestCodeIn,
+  }): CancelablePromise<Envelope_RequestCodeOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/auth/examiner/otp/request',
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Exchange a code for tokens
+   * @returns Envelope_SessionOut_ Successful Response
+   * @throws ApiError
+   */
+  public verifyCode({
+    requestBody,
+  }: {
+    requestBody: VerifyCodeIn,
+  }): CancelablePromise<Envelope_SessionOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/auth/examiner/otp/verify',
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Rotate the tokens
+   * Every refresh kills the token presented.
+   *
+   * Presenting a dead one means two copies are in play, so the whole family
+   * is revoked and the answer is 401 `invalid_token` — which the client
+   * treats as a hard sign-out.
+   * @returns Envelope_RefreshOut_ Successful Response
+   * @throws ApiError
+   */
+  public refresh({
+    requestBody,
+  }: {
+    requestBody: RefreshIn,
+  }): CancelablePromise<Envelope_RefreshOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/auth/examiner/refresh',
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Sign out
+   * @returns extraschool_api__api__envelope__Envelope_Acknowledged___2 Successful Response
+   * @throws ApiError
+   */
+  public signOut({
+    requestBody,
+    authorization,
+  }: {
+    requestBody: SignOutIn,
+    authorization?: (string | null),
+  }): CancelablePromise<extraschool_api__api__envelope__Envelope_Acknowledged___2> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/auth/examiner/signout',
+      headers: {
+        'authorization': authorization,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
   /**
    * List words
    * Cursor-paged by default; numbered when `page` is given.

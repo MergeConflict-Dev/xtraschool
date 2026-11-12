@@ -2,9 +2,9 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
-import type { Acknowledged } from './Acknowledged';
 import type { Meta } from './Meta';
-export type Envelope_Acknowledged_ = {
-  data: Acknowledged;
+import type { SessionOut } from './SessionOut';
+export type Envelope_SessionOut_ = {
+  data: SessionOut;
   meta?: Meta;
 };

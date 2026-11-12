@@ -478,6 +478,49 @@ untested against a real feed.
 The installer also has **no icon** — see `build/README.md`. It carries
 Electron's default one, which is the wrong thing to hand an examiner.
 
+## Checking the portal and this client agree (PT-041)
+
+`src/main/api/contract.ts` is the specification both sides were built
+against. `scripts/fake-portal.mjs` is one implementation of it and the real
+API is the other, and `src/main/api/contract.test.ts` can be pointed at
+either — which is the only way to find out whether they actually agree.
+
+Against the stub, which is what `pnpm test` does:
+
+```bash
+pnpm --filter @extraschool/examiner exec vitest run src/main/api/contract.test.ts
+```
+
+Against the real API. It needs a short access-token lifetime so the suite
+can watch one expire, the mailer's own per-address throttle off so this
+client's throttle is the one being measured, and a mail sink to read codes
+out of — the real portal emails them rather than printing them:
+
+```bash
+# terminal 1
+EXAMINER_ACCESS_TTL_SECONDS=2 EMAIL_RATE_PER_ADDRESS_SECONDS=0 MAIL_SINK_DIR=/tmp/examiner-sink   uv run uvicorn extraschool_api.main:create_app --factory --reload --port 18010
+
+# terminal 2 — the suite signs in as six examiners and one disabled account,
+# so those accounts have to exist first; there is no self-signup.
+CONTRACT_PORTAL_URL=http://127.0.0.1:18010/api CONTRACT_MAIL_SINK=/tmp/examiner-sink   pnpm --filter @extraschool/examiner exec vitest run src/main/api/contract.test.ts
+```
+
+Run on 2026-11-12 against PT-041: **7 of 7 pass.** It found three real
+divergences on the way there, all of which were bugs in the API rather than
+in this client:
+
+- `/auth/examiner/me` returned the examiner but not the device, and this
+  client reads `me.device.name` — a crash on an examiner's laptop, not a
+  failing assertion here.
+- A second code request inside the minute answered 202 instead of 429, so
+  the resend countdown had nothing to count. Fixed by throttling on the
+  address *before* looking it up, which is what lets a 429 be returned
+  without it revealing whether the address has an account.
+- A disabled examiner got no code at all, so they would have sat waiting
+  for an email that was never coming. `contract.ts` puts `account_disabled`
+  at verify, and it is right to: getting that far proves they hold the
+  mailbox, so telling them then reveals nothing to anybody else.
+
 ## What is not built yet
 
 No sync (`EX-004`), no cached audio (`EX-011`), no word list (`EX-006`), no

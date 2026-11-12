@@ -9,6 +9,6 @@
  * the API's one response shape. One empty-ish object everywhere beats two
  * shapes a client has to branch on.
  */
-export type Acknowledged = {
+export type extraschool_api__routers__auth__Acknowledged = {
   ok?: boolean;
 };

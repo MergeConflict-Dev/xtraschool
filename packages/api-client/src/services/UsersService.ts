@@ -2,6 +2,8 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { Envelope_DeviceOut_ } from '../models/Envelope_DeviceOut_';
+import type { Envelope_list_DeviceOut__ } from '../models/Envelope_list_DeviceOut__';
 import type { Envelope_UserDetail_ } from '../models/Envelope_UserDetail_';
 import type { GrantsIn } from '../models/GrantsIn';
 import type { Page_UserDetail_ } from '../models/Page_UserDetail_';
@@ -159,6 +161,66 @@ export class UsersService {
       },
       body: requestBody,
       mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * An examiner's devices
+   * Name, operating system and when it was last used.
+   *
+   * Revoked devices are included. An organiser working out which laptop went
+   * missing needs to see the one they revoked last week as well as the live
+   * ones, and a list that hid it would look like the revoke had deleted it.
+   * @returns Envelope_list_DeviceOut__ Successful Response
+   * @throws ApiError
+   */
+  public listDevices({
+    userId,
+  }: {
+    userId: string,
+  }): CancelablePromise<Envelope_list_DeviceOut__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/users/{user_id}/devices',
+      path: {
+        'user_id': userId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Revoke a device
+   * Signs that laptop out, now.
+   *
+   * The tokens are rows rather than signed blobs (security/tokens.py), so
+   * this takes effect on the device's next request instead of whenever an
+   * access token would have expired. That difference is the whole reason
+   * this feature can be promised to somebody whose laptop has been stolen.
+   *
+   * The examiner can sign in again on the same machine with a fresh emailed
+   * code: they have proved they hold the mailbox, and the organiser revoked
+   * a session rather than the person.
+   * @returns Envelope_DeviceOut_ Successful Response
+   * @throws ApiError
+   */
+  public revokeDevice({
+    userId,
+    deviceId,
+  }: {
+    userId: string,
+    deviceId: string,
+  }): CancelablePromise<Envelope_DeviceOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/users/{user_id}/devices/{device_id}/revoke',
+      path: {
+        'user_id': userId,
+        'device_id': deviceId,
+      },
       errors: {
         422: `Validation Error`,
       },

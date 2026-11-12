@@ -25,15 +25,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import structlog
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.api.pagination import PageParams, PageResult, Sorting, paginate
+from extraschool_api.models.examiner import ExaminerDevice
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.repositories import users as repo
 from extraschool_api.security.permissions import Role
 from extraschool_api.services import auth as auth_service
+from extraschool_api.services import examiner_auth
 from extraschool_api.services.tasks import TaskQueue
 from extraschool_api.settings import Settings
 
@@ -239,3 +242,39 @@ async def replace_grants(
         roles=sorted({g.role.value for g in grants}),
     )
     return user, await repo.grants_for(db, user_id)
+
+
+# --- examiner devices (PT-041) ----------------------------------------------
+
+
+async def list_devices(db: AsyncSession, user_id: uuid.UUID) -> list[ExaminerDevice]:
+    """Newest first: the laptop somebody is asking about is the recent one."""
+    result = await db.execute(
+        select(ExaminerDevice)
+        .where(ExaminerDevice.user_id == user_id)
+        .order_by(ExaminerDevice.last_seen_at.desc())
+    )
+    return list(result.scalars().all())
+
+
+async def revoke_device(
+    db: AsyncSession, user_id: uuid.UUID, device_id: uuid.UUID
+) -> ExaminerDevice:
+    """Revoke one device, and the sessions it holds.
+
+    Scoped to the user in the path rather than looked up by id alone, so a
+    mistyped id cannot sign out somebody else's laptop.
+    """
+    device = (
+        await db.execute(
+            select(ExaminerDevice).where(
+                ExaminerDevice.id == device_id, ExaminerDevice.user_id == user_id
+            )
+        )
+    ).scalar_one_or_none()
+
+    if device is None:
+        raise not_found("That device")
+
+    await examiner_auth.revoke_device(db, device)
+    return device

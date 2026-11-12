@@ -1,4 +1,6 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
+import { readFile, readdir, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
@@ -56,11 +58,30 @@ class MemoryStore implements SessionStore {
 class Portal {
   readonly lines: string[] = []
   url = ''
+  /** Set only when running against the real API; codes come from here. */
+  private sink: string | undefined
   // stdin is 'ignore' below, which is what makes this type and not
   // ChildProcessWithoutNullStreams.
   #process: ChildProcessByStdio<null, Readable, Readable> | undefined
 
   async start(): Promise<void> {
+    // PT-041 landed, so this suite can be run against the real API rather
+    // than the stand-in -- which is the only way to find out whether the two
+    // implementations of the contract actually agree. apps/examiner/README.md
+    // has the command.
+    //
+    // The real API emails the code instead of printing it, so a mail-sink
+    // directory stands in for the mailbox.
+    const real = process.env['CONTRACT_PORTAL_URL']
+    if (real) {
+      this.url = real
+      this.sink = process.env['CONTRACT_MAIL_SINK']
+      if (!this.sink) {
+        throw new Error('CONTRACT_PORTAL_URL needs CONTRACT_MAIL_SINK to read codes from')
+      }
+      return
+    }
+
     // Port 0: the OS picks a free one, so this never collides with whatever
     // else the developer has running.
     const child = spawn(process.execPath, [SCRIPT], {
@@ -82,9 +103,42 @@ class Portal {
     this.url = listening
   }
 
-  /** The code the portal would have emailed, read off its stdout. */
+  /** The code the portal emailed: off its stdout, or out of the mail sink. */
   codeFor(email: string): Promise<string> {
+    if (this.sink) return this.codeFromSink(email)
     return this.waitFor(new RegExp(`code for ${email.replace(/[+.]/g, '\\$&')}: (\\d{6})`))
+  }
+
+  /**
+   * The newest message for this address, and the six digits in it.
+   *
+   * Newest by modification time rather than by filename: the sink numbers
+   * files in the order it wrote them, and a test that signs the same
+   * examiner in twice wants the second code.
+   */
+  private async codeFromSink(email: string, timeoutMs = 10_000): Promise<string> {
+    const dir = this.sink as string
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      // The sink replaces anything outside [A-Za-z0-9@.-_] with an
+      // underscore when it names the file, so `a+b@x` lands as `a_b@x`.
+      const safe = email.replace(/[^A-Za-z0-9@.\-_]/g, '_')
+      const names = (await readdir(dir).catch((): string[] => [])).filter(
+        (name) => name.endsWith('.eml') && name.includes(safe),
+      )
+      let newest: { name: string; at: number } | null = null
+      for (const name of names) {
+        const info = await stat(join(dir, name))
+        if (!newest || info.mtimeMs > newest.at) newest = { name, at: info.mtimeMs }
+      }
+      if (newest) {
+        const body = await readFile(join(dir, newest.name), 'utf8')
+        const match = /\b(\d{6})\b/.exec(body)
+        if (match?.[1]) return match[1]
+      }
+      if (Date.now() > deadline) throw new Error(`No code for ${email} appeared in ${dir}`)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
   }
 
   async waitFor(pattern: RegExp, timeoutMs = 5000): Promise<string> {
@@ -102,6 +156,7 @@ class Portal {
   }
 
   stop(): void {
+    // Undefined when targeting the real API, which this suite does not own.
     this.#process?.kill()
   }
 }

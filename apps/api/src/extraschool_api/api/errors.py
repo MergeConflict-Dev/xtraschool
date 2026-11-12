@@ -54,6 +54,14 @@ class ErrorCode(StrEnum):
     INVALID_TOKEN = "invalid_token"  # noqa: S105 - an error code, not a token
     WEAK_PASSWORD = "weak_password"  # noqa: S105 - an error code, not a password
 
+    # Examiner sign-in (PT-041). Named by
+    # apps/examiner/src/main/api/contract.ts, which the desktop client
+    # switches on -- renaming one of these breaks an app already
+    # installed on somebody's laptop.
+    INVALID_CODE = "invalid_code"
+    CODE_EXPIRED = "code_expired"
+    TOO_MANY_ATTEMPTS = "too_many_attempts"
+
 
 _TITLES = {
     400: "Bad request",

@@ -9,6 +9,12 @@ created.
 from extraschool_api.models.auth import LoginAttempt, PasswordResetToken, Session
 from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
 from extraschool_api.models.email import EmailLog, EmailStatus, EmailSuppression
+from extraschool_api.models.examiner import (
+    ExaminerCodeRequest,
+    ExaminerDevice,
+    ExaminerOtp,
+    ExaminerSession,
+)
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.task_run import TaskRun, TaskStatus
 from extraschool_api.models.user import User
@@ -19,6 +25,10 @@ __all__ = [
     "EmailLog",
     "EmailStatus",
     "EmailSuppression",
+    "ExaminerCodeRequest",
+    "ExaminerDevice",
+    "ExaminerOtp",
+    "ExaminerSession",
     "LoginAttempt",
     "PasswordResetToken",
     "RoleGrant",

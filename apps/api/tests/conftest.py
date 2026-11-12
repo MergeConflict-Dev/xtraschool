@@ -62,8 +62,10 @@ PASSWORD = "correct horse battery staple"
 # a transactional rollback here and survives the service committing, which it
 # does -- a failed login has to commit its attempt row before raising.
 _TABLES = (
-    "users, role_grants, sessions, password_reset_tokens, login_attempts, words, "
-    "task_runs, email_log, email_suppressions"
+    "users, role_grants, examiner_devices, examiner_otp_codes, examiner_sessions, "
+    "examiner_code_requests, "
+    "sessions, password_reset_tokens, login_attempts, words, task_runs, email_log, "
+    "email_suppressions"
 )
 
 

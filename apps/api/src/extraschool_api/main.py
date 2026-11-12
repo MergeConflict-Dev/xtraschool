@@ -19,7 +19,7 @@ from fastapi.routing import APIRoute
 from extraschool_api.api.errors import register_error_handlers
 from extraschool_api.api.middleware import RequestContextMiddleware, configure_logging
 from extraschool_api.db import dispose_engine, init_engine
-from extraschool_api.routers import auth, health, tasks, users, words
+from extraschool_api.routers import auth, examiner_auth, health, tasks, users, words
 
 # Imported for the side effect of registering its @task handler. A handler
 # that nothing imports is a 404 from the queue, which Cloud Tasks reads as
@@ -136,6 +136,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # test should not have to know the API prefix.
     app.include_router(health.router)
     app.include_router(auth.router, prefix=settings.api_prefix)
+    app.include_router(examiner_auth.router, prefix=settings.api_prefix)
     app.include_router(users.router, prefix=settings.api_prefix)
     app.include_router(words.router, prefix=settings.api_prefix)
     # Not in the OpenAPI schema: Cloud Tasks calls this, never a browser.
