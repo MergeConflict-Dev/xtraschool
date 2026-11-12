@@ -1,8 +1,9 @@
 # @extraschool/examiner
 
 The Spell Bee examiner desktop app. **Windows only** — see below, it is not a
-cost decision. `EX-001` builds the shell; the exam itself arrives in `EX-008`
-through `EX-010`.
+cost decision. Sign-in, sync, the word list, the exam engine, the student
+stage and the examiner card are all built; what is left is packaging
+(`EX-013`), testing (`EX-015`, `EX-018`) and the pilot (`EX-016`).
 
 ## Running it
 
@@ -61,8 +62,15 @@ browser globals, which is where the mistakes actually are.
 
 **The examiner overlay has to be its own BrowserWindow.** Not a styled div, not
 a child window. `setContentProtection` ends in `SetWindowDisplayAffinity`,
-which takes an `HWND`, and a div does not have one. `EX-010` adds it; the
-two-window shape is imposed by the OS and is not open to simplification.
+which takes an `HWND`, and a div does not have one. `EX-010` built it in
+`src/main/overlay.ts` with its own renderer entry (`src/renderer/overlay.*`);
+the two-window shape is imposed by the OS and is not open to simplification.
+
+**The card has never been seen on a real screen share.** `EX-010`'s window is
+unit-tested — protection on before first paint, frameless, unfocusable, above
+a full-screen share — but whether Windows actually excludes it from Teams and
+from Zoom is `EX-018`, and that needs a person with both of them open.
+`EX-019` has answered it for one Chromium capture path and nothing else.
 
 **Windows 10 version 2004, build 19041, is a hard floor.** Below it the
 affinity flag silently degrades to `WDA_MONITOR`: the call still returns

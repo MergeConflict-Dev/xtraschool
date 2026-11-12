@@ -19,6 +19,21 @@ const PRELOAD = join(import.meta.dirname, '../preload/index.cjs')
 
 const DEV_SERVER = process.env['ELECTRON_RENDERER_URL']
 
+let stage: BrowserWindow | null = null
+
+/**
+ * The stage, or null before it exists.
+ *
+ * Held here rather than passed around because the overlay (EX-010) needs to
+ * know which display is being shared, and `registerIpc` runs before the
+ * stage is created. Looking it up with `getAllWindows()[0]` would work until
+ * the overlay opened and then start returning whichever window Electron
+ * listed first.
+ */
+export function stageWindow(): BrowserWindow | null {
+  return stage && !stage.isDestroyed() ? stage : null
+}
+
 export function createStageWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
@@ -67,6 +82,11 @@ export function createStageWindow(): BrowserWindow {
     if (details.level === 'warning' || details.level === 'error') {
       console.warn(`[renderer:${details.level}] ${details.message}`)
     }
+  })
+
+  stage = win
+  win.on('closed', () => {
+    if (stage === win) stage = null
   })
 
   if (DEV_SERVER) {

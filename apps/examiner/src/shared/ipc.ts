@@ -11,6 +11,7 @@
 
 import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
 import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
+import type { DisplaySummary, OverlayCard, OverlayState } from './overlay'
 import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState, UploadState } from './sync'
 import type { WordPage, WordQuery } from './words'
 
@@ -117,6 +118,17 @@ export const IpcChannel = {
   examNext: 'exam:next',
   examSwitchLevel: 'exam:switch-level',
   examEnd: 'exam:end',
+
+  // --- the examiner overlay (EX-010). The card the examiner reads from and
+  // the shared screen never shows.
+  overlayState: 'overlay:state',
+  overlayToggle: 'overlay:toggle',
+  overlayDisplays: 'overlay:displays',
+  overlayMove: 'overlay:move',
+  /** main -> overlay renderer. The card's contents, pushed as they change. */
+  overlayCard: 'overlay:card',
+  /** main -> stage renderer, so the stage can say where the card is. */
+  overlayChanged: 'overlay:changed',
 } as const
 
 export type IpcChannel = (typeof IpcChannel)[keyof typeof IpcChannel]
@@ -199,6 +211,17 @@ export interface ExaminerApi {
   nextWord: () => Promise<ExamResult<SessionView>>
   switchLevel: () => Promise<ExamResult<SessionView>>
   endSession: () => Promise<ExamResult<SessionSummary>>
+
+  // --- the examiner overlay (EX-010). The stage drives it; the overlay
+  // renderer only listens.
+  getOverlayState: () => Promise<OverlayState>
+  toggleOverlay: (visible?: boolean) => Promise<OverlayState>
+  listDisplays: () => Promise<DisplaySummary[]>
+  /** Move the card to another display, for an examiner with two screens. */
+  moveOverlay: (displayId: number) => Promise<OverlayState>
+  onOverlayChanged: (listener: (state: OverlayState) => void) => () => void
+  /** Only the overlay window subscribes to this. */
+  onOverlayCard: (listener: (card: OverlayCard) => void) => () => void
 }
 
 declare global {

@@ -1,0 +1,224 @@
+import { join } from 'node:path'
+import { BrowserWindow, screen } from 'electron'
+
+import { IpcChannel } from '../shared/ipc'
+import type { DisplaySummary, OverlayCard, OverlayState } from '../shared/overlay'
+import type { SessionView } from '../shared/exam'
+import { supportsContentProtection } from './platform'
+
+/**
+ * The examiner's card (EX-010).
+ *
+ * This is the feature the product rests on. Examiners run their own Teams or
+ * Zoom call and share their screen; the students see the stage, and the
+ * examiner has to see the word, its spelling and its meaning without any of
+ * that reaching the share.
+ *
+ * It is a separate BrowserWindow and cannot be anything else.
+ * `setContentProtection(true)` ends in `SetWindowDisplayAffinity`, which
+ * takes an HWND. A styled div inside the stage does not have one, so no
+ * amount of CSS can produce this behaviour. The two-window shape is imposed
+ * by the operating system.
+ *
+ * Microsoft is explicit that the API is not a security feature and published
+ * bypasses exist. The threat model is an honest examiner sharing a screen,
+ * not an adversary trying to capture the window, and nothing here should
+ * claim more than that.
+ */
+
+const PRELOAD = join(import.meta.dirname, '../preload/index.cjs')
+const DEV_SERVER = process.env['ELECTRON_RENDERER_URL']
+
+const WIDTH = 460
+const HEIGHT = 300
+/** Clear of the taskbar and of the stage's own chrome. */
+const MARGIN = 28
+
+let overlay: BrowserWindow | null = null
+let lastCard: OverlayCard | null = null
+
+export function overlayState(): OverlayState {
+  const open = overlay !== null && !overlay.isDestroyed()
+  return {
+    open,
+    visible: open && overlay !== null && overlay.isVisible(),
+    protected: supportsContentProtection(),
+    displayId: open && overlay !== null ? screen.getDisplayMatching(overlay.getBounds()).id : null,
+  }
+}
+
+/**
+ * Create the card, or return the one that exists.
+ *
+ * Called when a session starts, not at app launch: a window with no word in
+ * it is a window an examiner can leave lying on a shared screen, and the
+ * only thing it can be doing between sessions is confusing somebody.
+ */
+export function openOverlay(stage: BrowserWindow | null): BrowserWindow {
+  if (overlay && !overlay.isDestroyed()) return overlay
+
+  overlay = new BrowserWindow({
+    width: WIDTH,
+    height: HEIGHT,
+    ...cornerOf(stage),
+    frame: false,
+    transparent: false,
+    backgroundColor: '#11141d',
+    resizable: true,
+    minWidth: 320,
+    minHeight: 200,
+    // Above the stage and above Teams. 'screen-saver' rather than 'normal':
+    // a full-screen share in Teams or Zoom sits above a 'normal' always-on-
+    // top window, which would hide the card behind the very thing it exists
+    // to sit in front of.
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    // Never steals focus. The examiner is typing into the stage or clicking
+    // in Teams; a card that takes focus when it updates would swallow the
+    // next keystroke.
+    focusable: false,
+    show: false,
+    title: 'Examiner card',
+    webPreferences: {
+      preload: PRELOAD,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      backgroundThrottling: false,
+    },
+  })
+
+  overlay.setAlwaysOnTop(true, 'screen-saver')
+
+  // The whole point. Set before the window is ever shown: the flag takes
+  // effect at the next desktop composition, so setting it after a first
+  // paint leaves one frame of the card capturable.
+  overlay.setContentProtection(true)
+
+  // Excluded from the capture of a window as well as of a screen, so that a
+  // Teams "share this window" of the stage cannot pick it up either.
+  overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+
+  const url = DEV_SERVER ? `${DEV_SERVER}/overlay.html` : null
+  if (url) void overlay.loadURL(url)
+  else void overlay.loadFile(join(import.meta.dirname, '../renderer/overlay.html'))
+
+  overlay.once('ready-to-show', () => {
+    if (!overlay || overlay.isDestroyed()) return
+    // showInactive, not show: see `focusable` above.
+    overlay.showInactive()
+    if (lastCard) overlay.webContents.send(IpcChannel.overlayCard, lastCard)
+  })
+
+  overlay.webContents.on('console-message', (details) => {
+    if (details.level === 'warning' || details.level === 'error') {
+      console.warn(`[overlay:${details.level}] ${details.message}`)
+    }
+  })
+
+  overlay.on('closed', () => {
+    overlay = null
+  })
+
+  return overlay
+}
+
+export function closeOverlay(): void {
+  lastCard = null
+  if (overlay && !overlay.isDestroyed()) overlay.close()
+  overlay = null
+}
+
+/** Hide or show the card. `visible` omitted toggles it. */
+export function setOverlayVisible(visible?: boolean): OverlayState {
+  if (!overlay || overlay.isDestroyed()) return overlayState()
+
+  const next = visible ?? !overlay.isVisible()
+  if (next) overlay.showInactive()
+  else overlay.hide()
+
+  return overlayState()
+}
+
+/** Push the card's contents. Cheap enough to call on every change. */
+export function pushCard(session: SessionView | null): void {
+  if (!session) {
+    lastCard = null
+    return
+  }
+
+  lastCard = {
+    current: session.current,
+    level: session.level,
+    seq: session.current?.seq ?? session.asked[session.level].length,
+    asked: { 1: session.asked[1].length, 2: session.asked[2].length },
+    remaining: session.remaining[session.level],
+  }
+
+  if (overlay && !overlay.isDestroyed()) {
+    overlay.webContents.send(IpcChannel.overlayCard, lastCard)
+  }
+}
+
+export function listDisplays(stage: BrowserWindow | null): DisplaySummary[] {
+  const stageDisplay =
+    stage && !stage.isDestroyed() ? screen.getDisplayMatching(stage.getBounds()) : null
+  const primary = screen.getPrimaryDisplay()
+
+  return screen.getAllDisplays().map((display, index) => ({
+    id: display.id,
+    label: `Screen ${index + 1} (${display.size.width}×${display.size.height})`,
+    primary: display.id === primary.id,
+    hasStage: stageDisplay?.id === display.id,
+  }))
+}
+
+/**
+ * Move the card to another display.
+ *
+ * The reason this exists: an examiner with a laptop and a monitor shares one
+ * of them, and the card belongs on the other. Putting it there means that
+ * even if content protection fails — an old build, a driver, a capture path
+ * nobody tested — the word is still not on the screen being shared. It is
+ * the belt to the API's braces, which is worth having for a feature
+ * Microsoft documents as "not a security feature".
+ */
+export function moveOverlayToDisplay(displayId: number): OverlayState {
+  if (!overlay || overlay.isDestroyed()) return overlayState()
+
+  const display = screen.getAllDisplays().find((candidate) => candidate.id === displayId)
+  if (!display) return overlayState()
+
+  const { x, y, width, height } = display.workArea
+  const bounds = overlay.getBounds()
+  overlay.setBounds({
+    x: Math.round(x + width - bounds.width - MARGIN),
+    y: Math.round(y + height - bounds.height - MARGIN),
+    width: bounds.width,
+    height: bounds.height,
+  })
+
+  return overlayState()
+}
+
+/** Bottom-right of whichever screen the stage is on, to start with. */
+function cornerOf(stage: BrowserWindow | null): { x: number; y: number } {
+  const display =
+    stage && !stage.isDestroyed()
+      ? screen.getDisplayMatching(stage.getBounds())
+      : screen.getPrimaryDisplay()
+
+  const { x, y, width, height } = display.workArea
+  return {
+    x: Math.round(x + width - WIDTH - MARGIN),
+    y: Math.round(y + height - HEIGHT - MARGIN),
+  }
+}
+
+/** Testing seam: the module holds one window for the life of the process. */
+export function __resetOverlayForTests(): void {
+  overlay = null
+  lastCard = null
+}

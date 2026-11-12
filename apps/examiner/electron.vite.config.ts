@@ -1,3 +1,5 @@
+import { resolve } from 'node:path'
+
 import react from '@vitejs/plugin-react'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import type { Plugin } from 'vite'
@@ -47,5 +49,17 @@ export default defineConfig({
 
   renderer: {
     plugins: [react(), cspPlugin()],
+    build: {
+      rollupOptions: {
+        // Two entries, two windows. The examiner card (EX-010) is its own
+        // BrowserWindow because setContentProtection needs an HWND, so it
+        // needs its own HTML document and its own React root -- it cannot
+        // be a route inside the stage.
+        input: {
+          index: resolve(import.meta.dirname, 'src/renderer/index.html'),
+          overlay: resolve(import.meta.dirname, 'src/renderer/overlay.html'),
+        },
+      },
+    },
   },
 })

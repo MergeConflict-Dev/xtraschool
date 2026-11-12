@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { Button, toast } from '@extraschool/ui'
 
 import type { AskedWord, Level, SessionSummary, SessionView } from '../../shared/exam'
+import { useOverlay } from '../hooks/useOverlay'
 import { useWordAudio } from '../hooks/useWordAudio'
 
 /**
@@ -41,6 +42,7 @@ export interface StageProps {
 export function Stage({ session, onChange, onEnded }: StageProps) {
   const audio = useWordAudio()
   const speech = audio.speech
+  const overlay = useOverlay()
   const [busy, setBusy] = useState(false)
   const current = session.current
 
@@ -121,6 +123,8 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
             L1 {session.asked[1].length} · L2 {session.asked[2].length}
           </strong>
         </span>
+
+        <OverlayControl overlay={overlay} />
       </header>
 
       <Dots words={askedHere} currentSeq={current?.seq ?? null} />
@@ -205,6 +209,50 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
 }
 
 /** One dot per word asked at this level, the last one lit. */
+/**
+ * Where the examiner's card is (EX-010).
+ *
+ * Two controls and one promise. The promise is the green line: this app's
+ * whole proposition is that the examiner sees the word and the room does
+ * not, so the stage states which of those is actually true right now rather
+ * than leaving the examiner to assume it.
+ *
+ * The display picker is the belt to content protection's braces. An examiner
+ * with two screens shares one of them; putting the card on the other means
+ * the word is off the shared screen whatever the capture API does.
+ */
+function OverlayControl({ overlay }: { overlay: ReturnType<typeof useOverlay> }) {
+  const { state, displays, toggle, moveTo } = overlay
+  if (!state.open) return null
+
+  const elsewhere = displays.filter((display) => !display.hasStage)
+
+  return (
+    <span className="stage__card">
+      <span className="stage__cardState" data-protected={state.protected || undefined}>
+        {state.protected ? 'Card hidden from the share' : 'Card is NOT hidden — do not share'}
+      </span>
+
+      <button type="button" className="stage__cardBtn" onClick={() => toggle()}>
+        {state.visible ? 'Hide card' : 'Show card'} <kbd className="stage__kbd">H</kbd>
+      </button>
+
+      {elsewhere.length > 0 && (
+        <button
+          type="button"
+          className="stage__cardBtn"
+          onClick={() => {
+            const target = elsewhere[0]
+            if (target) moveTo(target.id)
+          }}
+        >
+          Move to other screen
+        </button>
+      )}
+    </span>
+  )
+}
+
 function Dots({ words, currentSeq }: { words: AskedWord[]; currentSeq: number | null }) {
   return (
     <div className="stage__dots" aria-hidden="true">

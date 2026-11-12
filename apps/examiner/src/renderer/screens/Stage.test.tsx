@@ -89,6 +89,23 @@ const examiner = {
   nextWord: vi.fn(),
   switchLevel: vi.fn(),
   endSession: vi.fn(),
+
+  // EX-010. The stage asks after the examiner's card on mount; without
+  // these the component throws before it renders a word.
+  getOverlayState: vi.fn(() =>
+    Promise.resolve({ open: true, visible: true, protected: true, displayId: 1 }),
+  ),
+  toggleOverlay: vi.fn(() =>
+    Promise.resolve({ open: true, visible: false, protected: true, displayId: 1 }),
+  ),
+  listDisplays: vi.fn(() =>
+    Promise.resolve([{ id: 1, label: 'Screen 1', primary: true, hasStage: true }]),
+  ),
+  moveOverlay: vi.fn(() =>
+    Promise.resolve({ open: true, visible: true, protected: true, displayId: 2 }),
+  ),
+  onOverlayChanged: vi.fn(() => () => undefined),
+  onOverlayCard: vi.fn(() => () => undefined),
 } as unknown as ExaminerApi
 
 beforeEach(() => {

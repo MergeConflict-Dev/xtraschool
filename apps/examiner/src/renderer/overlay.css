@@ -1,0 +1,145 @@
+/*
+ * The examiner's card (EX-010).
+ *
+ * Its own stylesheet, not the stage's: this window is 460x300 and sits over
+ * a live screen share, so it is laid out for one glance rather than for a
+ * room. High contrast and large type, because the examiner is reading it out
+ * of the corner of their eye while talking.
+ */
+
+html,
+body,
+#overlay-root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: #11141d;
+  color: #f3f4f6;
+  /* Nothing here is worth selecting, and a drag that starts on text selects
+     it instead of moving the window. */
+  user-select: none;
+  cursor: default;
+  overflow: hidden;
+}
+
+.card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #2b3040;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #171a23, #11141d);
+}
+
+.card__bar {
+  /* The whole bar drags the window. Frameless means there is no title bar to
+     grab, and a card that cannot be moved is a card that ends up over the
+     thing the examiner needs to read. */
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  background: #1b1f2b;
+  border-bottom: 1px solid #2b3040;
+  font-size: 11px;
+  cursor: move;
+}
+
+.card__tag {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #86efac;
+}
+
+.card__counts {
+  color: #8b93a7;
+  font-variant-numeric: tabular-nums;
+}
+
+.card__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 16px 20px;
+  min-height: 0;
+}
+
+.card__word {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  /* A long word must shrink rather than overflow a fixed window. */
+  overflow-wrap: anywhere;
+}
+
+.card__spelling {
+  margin: 8px 0 0;
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #c7d2fe;
+  overflow-wrap: anywhere;
+}
+
+.card__meaning {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #d1d5db;
+  /* Three lines, then clipped: the card is a prompt, and a definition that
+     pushes the word off the top has defeated the point of it. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card__plays {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: #8b93a7;
+}
+
+.card__hint {
+  margin: 0;
+  font-size: 13px;
+  color: #8b93a7;
+}
+
+.card--waiting {
+  align-items: center;
+  justify-content: center;
+}
+
+.card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-top: 1px solid #2b3040;
+  background: #161a24;
+  font-size: 11px;
+  color: #8b93a7;
+  font-variant-numeric: tabular-nums;
+}
+
+.card__kbd {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  padding: 2px 6px;
+  border: 1px solid #2b3040;
+  border-radius: 4px;
+  color: #c7d2fe;
+}

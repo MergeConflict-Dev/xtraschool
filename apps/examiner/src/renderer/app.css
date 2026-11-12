@@ -1163,3 +1163,51 @@
   font-size: 14px;
   line-height: 1.55;
 }
+
+/* ------------------------------------- the examiner card, from the stage */
+
+.stage__card {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/*
+ * The one promise this app makes, stated on the stage.
+ *
+ * Red when content protection is not in force. EX-017 refuses to start a
+ * session in that case, so in a shipped Windows build this should never be
+ * seen -- but "should never" is not a thing to leave unsaid when the
+ * consequence is a word on a shared screen in front of a room of children.
+ */
+.stage__cardState {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fca5a5;
+}
+
+.stage__cardState[data-protected] {
+  color: #86efac;
+}
+
+.stage__cardBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+  color: #d1d5db;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.stage__cardBtn:hover {
+  background: rgb(255 255 255 / 11%);
+  color: #f3f4f6;
+}

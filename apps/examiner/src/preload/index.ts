@@ -15,6 +15,7 @@ import type {
   SyncState,
   UploadState,
 } from '../shared/sync'
+import type { DisplaySummary, OverlayCard, OverlayState } from '../shared/overlay'
 import type { WordPage, WordQuery } from '../shared/words'
 import {
   IpcChannel,
@@ -111,6 +112,38 @@ const api: ExaminerApi = {
   switchLevel: () =>
     ipcRenderer.invoke(IpcChannel.examSwitchLevel) as Promise<ExamResult<SessionView>>,
   endSession: () => ipcRenderer.invoke(IpcChannel.examEnd) as Promise<ExamResult<SessionSummary>>,
+
+  // --- the examiner overlay (EX-010)
+
+  getOverlayState: () => ipcRenderer.invoke(IpcChannel.overlayState) as Promise<OverlayState>,
+
+  toggleOverlay: (visible) =>
+    ipcRenderer.invoke(IpcChannel.overlayToggle, visible) as Promise<OverlayState>,
+
+  listDisplays: () => ipcRenderer.invoke(IpcChannel.overlayDisplays) as Promise<DisplaySummary[]>,
+
+  moveOverlay: (displayId) =>
+    ipcRenderer.invoke(IpcChannel.overlayMove, displayId) as Promise<OverlayState>,
+
+  onOverlayChanged: (listener) => {
+    const handler = (_event: unknown, state: OverlayState) => {
+      listener(state)
+    }
+    ipcRenderer.on(IpcChannel.overlayChanged, handler)
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.overlayChanged, handler)
+    }
+  },
+
+  onOverlayCard: (listener) => {
+    const handler = (_event: unknown, card: OverlayCard) => {
+      listener(card)
+    }
+    ipcRenderer.on(IpcChannel.overlayCard, handler)
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.overlayCard, handler)
+    }
+  },
 }
 
 contextBridge.exposeInMainWorld('examiner', api)

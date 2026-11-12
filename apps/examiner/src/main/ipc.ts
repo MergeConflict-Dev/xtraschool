@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { app, dialog, ipcMain, shell } from 'electron'
 
-import type { Level, Scope, SessionSetup } from '../shared/exam'
+import type { ExamResult, Level, Scope, SessionSetup, SessionView } from '../shared/exam'
 import { IpcChannel, type LogExport, type LogInfo, type StorageStatus } from '../shared/ipc'
 import type { WordQuery } from '../shared/words'
 import type { AuthService } from './auth'
@@ -15,6 +15,16 @@ import { SCHEMA_VERSION } from './db/migrations'
 import type { Logging } from './log'
 import { report } from './log'
 import { appInfo, supportsContentProtection } from './platform'
+import { stageWindow } from './windows'
+import {
+  closeOverlay,
+  listDisplays,
+  moveOverlayToDisplay,
+  openOverlay,
+  overlayState,
+  pushCard,
+  setOverlayVisible,
+} from './overlay'
 import { readAudio } from './audio'
 import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
@@ -78,6 +88,24 @@ function bundleName(): string {
     `extraschool-logs-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` +
     `-${pad(now.getHours())}${pad(now.getMinutes())}.txt`
   )
+}
+
+/**
+ * Keeps the examiner's card in step with the session (EX-010).
+ *
+ * Wrapped around the handlers rather than pushed from inside ExamService:
+ * the engine is pure and tested without Electron, and giving it a window to
+ * talk to would drag BrowserWindow into its test suite.
+ */
+function withCard(result: ExamResult<SessionView>): ExamResult<SessionView> {
+  if (result.ok) pushCard(result.value)
+  return result
+}
+
+/** Tells the stage where the card is, so it can say so. */
+function announceOverlay(): void {
+  const stage = stageWindow()
+  if (stage) stage.webContents.send(IpcChannel.overlayChanged, overlayState())
 }
 
 export function registerIpc({ db, databasePath, auth, exam, logging, sync }: IpcContext): void {
@@ -238,10 +266,43 @@ export function registerIpc({ db, databasePath, auth, exam, logging, sync }: Ipc
         },
       }
     }
-    return exam.start(readSetup(setup))
+    const result = exam.start(readSetup(setup))
+    if (result.ok) {
+      openOverlay(stageWindow())
+      pushCard(result.value)
+      announceOverlay()
+    }
+    return result
   })
-  ipcMain.handle(IpcChannel.examPlay, () => exam.play())
-  ipcMain.handle(IpcChannel.examNext, () => exam.next())
-  ipcMain.handle(IpcChannel.examSwitchLevel, () => exam.switchLevel())
-  ipcMain.handle(IpcChannel.examEnd, () => exam.end())
+  ipcMain.handle(IpcChannel.examPlay, () => withCard(exam.play()))
+  ipcMain.handle(IpcChannel.examNext, () => withCard(exam.next()))
+  ipcMain.handle(IpcChannel.examSwitchLevel, () => withCard(exam.switchLevel()))
+  ipcMain.handle(IpcChannel.examEnd, () => {
+    const result = exam.end()
+    // The card goes with the session. A window left open after the summary
+    // is a window showing the last child's word, on top of everything, until
+    // somebody notices.
+    closeOverlay()
+    announceOverlay()
+    return result
+  })
+
+  // --- the examiner overlay (EX-010)
+
+  ipcMain.handle(IpcChannel.overlayState, () => overlayState())
+
+  ipcMain.handle(IpcChannel.overlayToggle, (_event, visible: unknown) => {
+    const state = setOverlayVisible(typeof visible === 'boolean' ? visible : undefined)
+    announceOverlay()
+    return state
+  })
+
+  ipcMain.handle(IpcChannel.overlayDisplays, () => listDisplays(stageWindow()))
+
+  ipcMain.handle(IpcChannel.overlayMove, (_event, displayId: unknown) => {
+    if (typeof displayId !== 'number') return overlayState()
+    const state = moveOverlayToDisplay(displayId)
+    announceOverlay()
+    return state
+  })
 }
