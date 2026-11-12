@@ -22,24 +22,48 @@
 
 :root {
   /* --- surfaces ----------------------------------------------------- */
-  --page: #f6f7f9;
+  /* "Honey" (docs/honey-style-guide.md): an off-white page rather than a
+     cool grey, so the honey cards sit on something warm. The older names
+     are kept as the single source -- every component already reads them,
+     and a parallel set of names would mean two systems to keep in step. */
+  --page: #f4f3ee;
   --panel: #ffffff;
-  --border: #e5e7eb;
-  --rule: #f1f3f6;
-  --hover: #f1f3ff;
+  --sunk: #fbfaf7;
+  --surface-muted: #f1efe8;
+  --border: #e7e5dd;
+  --rule: #eeece5;
+  --line-input: #dedbd0;
+  --hover: #faf7ec;
 
   /* --- text --------------------------------------------------------- */
-  --text: #111827;
-  --text2: #374151;
-  --muted: #6b7280;
-  --faint: #9ca3af;
+  --text: #1c1b18;
+  --text2: #3a3934;
+  --muted: #57554e;
+  /* The lightest ink that still clears 4.5:1 on white. Nothing below it. */
+  --faint: #6b6a64;
 
   /* --- accent: action and selection --------------------------------- */
-  --acc: #4f46e5;
-  --acch: #4338ca;
-  --accs: #eef2ff;
-  --acci: #3730a3;
-  --aipill: #e0e7ff;
+  /* Primary is dark ink, not indigo. The guide's first "don't" is the old
+     purple, and an accent that is nearly black means the honey is the only
+     colour competing for attention on a page. */
+  --acc: #1c1b18;
+  --acch: #000000;
+  --accs: #f1efe8;
+  --acci: #1c1b18;
+  --aipill: #fff1c2;
+
+  /* --- honey: Spell Bee, and the primary module colour -------------- */
+  --honey: #f6c744;
+  --honey-soft: #fff1c2;
+  --honey-wash: #fff8e1;
+  --honey-line: #f3e6b8;
+  --honey-ink: #5a3e00;
+  --honey-ink-2: #3b2800;
+  --honey-deep: #b07a00;
+
+  /* --- mint: Evaluation --------------------------------------------- */
+  --mint: #9fd8c4;
+  --mint-ink: #0e3b30;
 
   /* --- brand: logo accents, top-priority items ---------------------- */
   --brand: #ea580c;
@@ -65,6 +89,10 @@
   /* --- elevation, DESIGN.md 2.3 ------------------------------------- */
   /* Tier 1 panels carry a border and no shadow, so there is no token. */
   --shadow: 0 1px 2px rgb(16 24 40 / 5%);
+  /* Honey cards sit above the page rather than on it. */
+  --shadow-hero: 0 2px 4px rgb(59 40 0 / 10%), 0 24px 48px -16px rgb(59 40 0 / 30%);
+  --shadow-tile: 0 6px 16px -6px rgb(0 0 0 / 25%);
+  --shadow-cta: 0 6px 14px -6px rgb(59 40 0 / 45%);
   --shadow-hover: 0 4px 12px rgb(16 24 40 / 10%);
   --shadow-popover: 0 12px 32px rgb(16 24 40 / 14%);
   --shadow-slideover: -12px 0 32px -20px rgb(17 24 39 / 25%);
@@ -75,7 +103,9 @@
   /* --- radius, DESIGN.md 2.3 ---------------------------------------- */
   --r-pill: 999px;
   --r-control: 8px;
-  --r-card: 10px;
+  --r-card: 20px;
+  --r-section: 24px;
+  --r-tile: 20px;
   --r-overlay: 16px;
   --r-kbd: 4px;
 
@@ -94,7 +124,10 @@
   --dur-overlay-exit: 180ms;
 
   /* --- type, DESIGN.md 2.2 ------------------------------------------ */
-  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Numbers and headings only. Loaded from @fontsource-variable, not a CDN:
+     the desktop app's CSP is font-src 'self'. */
+  --font-display: 'Space Grotesk Variable', 'Space Grotesk', var(--font-sans);
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
   --font-hand: Caveat, cursive;
 

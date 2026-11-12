@@ -82,3 +82,32 @@ a:hover {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+
+/* Headings are Space Grotesk; everything else is Inter (honey-style-guide
+ * section 2). Set here rather than per screen so a new page is in the right
+ * typeface before anybody styles it. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+h1 {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}

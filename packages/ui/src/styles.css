@@ -15,6 +15,13 @@
  * base sets the ground, components come last.
  */
 
+/* Bundled, not fetched: the desktop app's CSP is font-src 'self', so a
+   Google Fonts <link> would be blocked there. These ship the woff2 into the
+   bundle, which also means the app renders correctly in a school hall with
+   no network. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/space-grotesk';
+
 @import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/button.css';

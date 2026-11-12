@@ -57,3 +57,5 @@ export {
   type Theme,
 } from './theme'
 export { cx } from './internal/cx'
+export { BeeIllustration, EvaluationIllustration } from './components/Illustrations'
+export type { IllustrationProps } from './components/Illustrations'
