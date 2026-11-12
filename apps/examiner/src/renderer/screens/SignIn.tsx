@@ -170,8 +170,8 @@ export function SignIn({ device, reason, onSignedIn }: SignInProps) {
               <div>
                 <h1>Sign in to run a session</h1>
                 <p className="signin__lede">
-                  We will email you a six-digit code. Accounts are created by your organiser in the
-                  portal.
+                  We will email you a six-digit code. If this is your first time, entering your
+                  address is all it takes — the code sets up your account.
                 </p>
               </div>
 

@@ -79,6 +79,13 @@ class Settings(BaseSettings):
     #: A season. An examiner who ran a contest in July should not have to
     #: find the sign-in email again in September.
     examiner_refresh_ttl_days: int = Field(default=30, ge=1, le=365)
+    #: Anybody who can receive mail at an address may become an examiner by
+    #: asking for a code (ADR 0009). This reverses the original "an organiser
+    #: creates every account" rule, so it is a switch rather than a constant:
+    #: turning it off restores that rule without touching a router, and is
+    #: the first thing to try if the word list leaks or the mailbox's daily
+    #: send cap starts being reached.
+    examiner_self_signup: bool = Field(default=True)
     # Enforced in the application, not at the edge. Dropping the load balancer
     # (ADR 0008) dropped Cloud Armor with it, so there is nothing in front of
     # Cloud Run to count requests.

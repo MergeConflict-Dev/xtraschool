@@ -32,6 +32,7 @@ from extraschool_api.models.examiner import (
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.permissions import Role
+from extraschool_api.settings import Settings
 
 BASE = "/api/auth/examiner"
 DEVICE = {"id": "device-abc", "name": "DESKTOP-HALL", "platform": "Windows 10.0.26200"}
@@ -232,6 +233,109 @@ class TestRequestingACode:
         )
         assert response.status_code == 401
         assert response.json()["code"] == "invalid_code"
+
+
+class TestSelfSignup:
+    """Anybody who can read mail at an address may become an examiner (ADR 0009).
+
+    This reverses PT-041's original rule, where an organiser created every
+    account. The 202 is unchanged and still says nothing, but it now means
+    "a code is on its way" for an address that had no account a moment ago.
+    """
+
+    async def test_an_unknown_address_becomes_an_examiner_and_gets_a_code(
+        self,
+        client: AsyncClient,
+        sync_engine: Engine,
+        sent_emails: Callable[[], list[str]],
+    ) -> None:
+        await _request_code(client, "asha.rao@school.in")
+
+        with SyncSession(sync_engine) as db:
+            user = db.query(User).filter(User.email == "asha.rao@school.in").one()
+            roles = {g.role for g in db.query(RoleGrant).filter(RoleGrant.user_id == user.id)}
+
+        assert roles == {Role.EXAMINER}
+        # No password at all, rather than a sentinel something would later
+        # try to verify a sign-in against.
+        assert user.password_hash is None
+        assert user.is_active is True
+        assert user.name == "Asha Rao"
+        assert _code_from(sent_emails())
+
+    async def test_a_self_signed_up_examiner_can_finish_signing_in(
+        self, client: AsyncClient, sent_emails: Callable[[], list[str]]
+    ) -> None:
+        """The point of the feature: no organiser touched this account."""
+        await _request_code(client, "newcomer@school.in")
+        code = _code_from(sent_emails())
+
+        response = await client.post(
+            f"{BASE}/otp/verify",
+            json={"email": "newcomer@school.in", "code": code, "device": DEVICE},
+        )
+
+        assert response.status_code == 200, response.text
+        data = response.json()["data"]
+        assert data["examiner"]["email"] == "newcomer@school.in"
+        assert data["access_token"] and data["refresh_token"]
+
+    async def test_an_existing_portal_account_is_never_escalated(
+        self,
+        client: AsyncClient,
+        sync_engine: Engine,
+        make_user: Callable[..., User],
+        grant: Callable[..., RoleGrant],
+        sent_emails: Callable[[], list[str]],
+    ) -> None:
+        """The one thing self-signup must not do.
+
+        Signing up only ever *creates*. If asking for a code could add the
+        examiner role to an address that already belongs to somebody, a
+        stranger who knows an organiser's work address could hand themselves
+        the word list under that organiser's name.
+        """
+        organiser = make_user(email="organiser3@school.example", name="An Organiser")
+        grant(organiser, Role.ORGANISER)
+
+        await _request_code(client, organiser.email)
+
+        with SyncSession(sync_engine) as db:
+            roles = {g.role for g in db.query(RoleGrant).filter(RoleGrant.user_id == organiser.id)}
+        assert roles == {Role.ORGANISER}
+        assert sent_emails() == []
+
+    async def test_turning_it_off_restores_the_organiser_only_rule(
+        self,
+        client: AsyncClient,
+        settings: Settings,
+        sync_engine: Engine,
+        monkeypatch: pytest.MonkeyPatch,
+        sent_emails: Callable[[], list[str]],
+    ) -> None:
+        """The switch exists so this can be shut off without a deploy."""
+        monkeypatch.setattr(settings, "examiner_self_signup", False)
+
+        await _request_code(client, "stranger@school.in")
+
+        with SyncSession(sync_engine) as db:
+            assert db.query(User).filter(User.email == "stranger@school.in").count() == 0
+        assert sent_emails() == []
+
+    async def test_a_second_request_does_not_create_a_second_account(
+        self, client: AsyncClient, sync_engine: Engine
+    ) -> None:
+        """The address is unique, but the throttle is what is being checked.
+
+        A retry a minute later must find the account made by the first
+        attempt rather than collide with its unique index.
+        """
+        await _request_code(client, "twice@school.in")
+        _allow_another_code(sync_engine)
+        await _request_code(client, "twice@school.in")
+
+        with SyncSession(sync_engine) as db:
+            assert db.query(User).filter(User.email == "twice@school.in").count() == 1
 
 
 class TestVerifying:

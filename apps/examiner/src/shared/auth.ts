@@ -11,7 +11,8 @@
  * file too.
  */
 
-/** The person. Comes from the portal; there is no self-signup. */
+/** The person. Comes from the portal, which creates the account on the
+ *  first code request if the address is unclaimed (ADR 0009). */
 export interface Examiner {
   id: string
   name: string

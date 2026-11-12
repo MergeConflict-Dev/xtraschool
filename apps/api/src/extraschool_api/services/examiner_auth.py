@@ -21,6 +21,7 @@ teacher has an account here.
 
 from __future__ import annotations
 
+import re
 import secrets
 import uuid
 from dataclasses import dataclass
@@ -117,6 +118,52 @@ async def _examiner_by_email(db: AsyncSession, email: str) -> User | None:
     return user if Role.EXAMINER in held else None
 
 
+def _name_from_email(email: str) -> str:
+    """A display name for somebody who never got to type one.
+
+    Self-signup has one field, and adding a second to `RequestCodeIn` would
+    change a contract that an installed desktop app already speaks. So the
+    name is derived here and is frankly a guess: `asha.rao@school.in`
+    becomes "Asha Rao", `s1997@gmail.com` becomes "S1997". It is a label on
+    a device list, not an identity claim, and PT-041's own account screen is
+    where somebody corrects it.
+    """
+    local = email.split("@", 1)[0]
+    words = [w for w in re.split(r"[._\-+]+", local) if w]
+    name = " ".join(w[:1].upper() + w[1:] for w in words)
+    return (name or local)[:200]
+
+
+async def _self_signup(db: AsyncSession, settings: Settings, email: str) -> User | None:
+    """Create an examiner for an address nobody has claimed (ADR 0009).
+
+    **Only ever creates.** If the address already belongs to a user, this
+    returns None and the caller treats it as unknown, because granting the
+    examiner role to an account that exists would let an unauthenticated
+    request escalate it -- an organiser could be turned into an examiner by
+    a stranger who knows their work address. A portal user who also examines
+    still needs that grant from an organiser.
+    """
+    if not settings.examiner_self_signup:
+        return None
+    if await users_repo.get_by_email(db, email) is not None:
+        return None
+
+    user = await users_repo.create(
+        db,
+        email=email,
+        name=_name_from_email(email),
+        # Examiners have no password at all; `User.password_hash` is nullable
+        # for exactly this reason. must_change_password stays false -- there
+        # is nothing to change, and setting it would lock the account out of
+        # the portal's own change-password gate forever.
+        password_hash=None,
+    )
+    await users_repo.replace_grants(db, user.id, [(Role.EXAMINER, None)])
+    log.info("examiner_self_signed_up", email=email, user_id=str(user.id))
+    return user
+
+
 async def request_code(
     db: AsyncSession, settings: Settings, queue: TaskQueue, *, email: str
 ) -> tuple[int, int]:
@@ -161,6 +208,8 @@ async def request_code(
     await db.flush()
 
     user = await _examiner_by_email(db, email)
+    if user is None:
+        user = await _self_signup(db, settings, email)
     if user is None:
         # Committed so the throttle row survives: an unknown address must be
         # rate limited exactly like a known one.
