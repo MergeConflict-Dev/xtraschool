@@ -87,6 +87,8 @@ export const IpcChannel = {
 
   // --- cached audio (EX-011)
   audioGet: 'audio:get',
+  /** Speak a phrase that is not on the word list (EX-017's pre-flight). */
+  audioSay: 'audio:say',
 
   // --- sync (EX-004, EX-005)
   syncState: 'sync:state',
@@ -163,6 +165,12 @@ export interface ExaminerApi {
    * its hash and has been dropped so the next sync fetches it again.
    */
   getWordAudio: (wordId: string) => Promise<{ bytes: Uint8Array; hash: string } | null>
+  /**
+   * Speak arbitrary text. Only the pre-flight uses this, and only with
+   * PREFLIGHT_PHRASE: a word from the list read aloud while the examiner
+   * is already sharing is exam content given away.
+   */
+  sayPhrase: (text: string) => Promise<{ bytes: Uint8Array; hash: string } | null>
 
   // --- sync (EX-004). The engine lives in main, beside the database it
   // writes to; the renderer starts it and watches.

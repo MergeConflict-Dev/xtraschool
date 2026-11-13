@@ -58,7 +58,7 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
   /** Plays the word, and tells the engine only once it is actually audible. */
   const play = useCallback(() => {
     if (!current) return
-    audio.play(current.wordId, current.word, {
+    audio.play(current.wordId, {
       onStart: () => {
         void window.examiner.playWord().then((result) => {
           if (result.ok) onChange(result.value)

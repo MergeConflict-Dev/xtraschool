@@ -59,7 +59,17 @@ export interface WordAudio {
   /** Playback speed, 0.6-1.2. A spelling word is often wanted slower. */
   rate: number
   setRate: (value: number) => void
-  play: (wordId: string, text: string, handlers?: { onStart?: () => void }) => void
+  play: (wordId: string, handlers?: { onStart?: () => void }) => void
+  /**
+   * Speak a phrase that is not on the word list, for the pre-flight.
+   *
+   * Separate from `play` because it is a different question: that one
+   * asks main for a word it knows about, this one asks it to say
+   * something. The two were briefly the same call with a `text`
+   * argument nothing read, and the pre-flight's sound check silently
+   * never worked as a result.
+   */
+  say: (text: string, handlers?: { onStart?: () => void }) => void
   /** Fetch a word's recording before it is needed. Safe to call repeatedly. */
   preload: (wordId: string) => void
   cancel: () => void
@@ -169,41 +179,55 @@ export function useWordAudio(): WordAudio {
     }
   }, [])
 
-  const fetchInto = useCallback(async (wordId: string): Promise<Loaded | null> => {
-    const existing = cache.current.get(wordId)
-    if (existing) return existing
-    if (inFlight.current.has(wordId)) return null
-    inFlight.current.add(wordId)
+  /**
+   * One cache, two sources.
+   *
+   * `ask` rather than always calling `getWordAudio`, because the pre-flight
+   * needs a phrase that is not a word on the list and that handler can only
+   * answer for ids it can look up. Everything downstream — the blob, the
+   * revoke, the in-flight guard — is identical, so only the question differs.
+   */
+  const fetchInto = useCallback(
+    async (
+      key: string,
+      ask: () => Promise<{ bytes: Uint8Array; hash: string } | null>,
+    ): Promise<Loaded | null> => {
+      const existing = cache.current.get(key)
+      if (existing) return existing
+      if (inFlight.current.has(key)) return null
+      inFlight.current.add(key)
 
-    try {
-      const found = await window.examiner.getWordAudio(wordId)
-      if (!found) {
-        console.warn(`[audio] ${wordId}: main has no audio for this word`)
+      try {
+        const found = await ask()
+        if (!found) {
+          console.warn(`[audio] ${key}: main returned no audio`)
+          return null
+        }
+
+        // Copied into a fresh Uint8Array: what arrives over the bridge is a
+        // view onto a buffer the structured clone owns, and Blob is happier
+        // with something it can hold.
+        const bytes = new Uint8Array(found.bytes)
+        const blob = new Blob([bytes], { type: mediaType(bytes) })
+        const loaded: Loaded = { url: URL.createObjectURL(blob), hash: found.hash }
+
+        const stale = cache.current.get(key)
+        if (stale) URL.revokeObjectURL(stale.url)
+        cache.current.set(key, loaded)
+        return loaded
+      } catch (err) {
+        console.warn(`[audio] ${key}: main could not supply audio: ${String(err)}`)
         return null
+      } finally {
+        inFlight.current.delete(key)
       }
-
-      // Copied into a fresh Uint8Array: what arrives over the bridge is a
-      // view onto a buffer the structured clone owns, and Blob is happier
-      // with something it can hold.
-      const bytes = new Uint8Array(found.bytes)
-      const blob = new Blob([bytes], { type: mediaType(bytes) })
-      const loaded: Loaded = { url: URL.createObjectURL(blob), hash: found.hash }
-
-      const stale = cache.current.get(wordId)
-      if (stale) URL.revokeObjectURL(stale.url)
-      cache.current.set(wordId, loaded)
-      return loaded
-    } catch (err) {
-      console.warn(`[audio] ${wordId}: main could not supply audio: ${String(err)}`)
-      return null
-    } finally {
-      inFlight.current.delete(wordId)
-    }
-  }, [])
+    },
+    [],
+  )
 
   const preload = useCallback(
     (wordId: string) => {
-      void fetchInto(wordId)
+      void fetchInto(wordId, () => window.examiner.getWordAudio(wordId))
     },
     [fetchInto],
   )
@@ -217,54 +241,79 @@ export function useWordAudio(): WordAudio {
     setRecordingPlaying(false)
   }, [])
 
-  const play = useCallback<WordAudio['play']>(
-    (wordId, _text, handlers) => {
-      cancel()
-
+  /**
+   * Put a loaded clip into the one audio element and start it.
+   *
+   * Shared by `play` and `say` so the two cannot drift: the play counting,
+   * the rate, and the error handling are the same question however the
+   * audio was obtained.
+   */
+  const startLoaded = useCallback(
+    (key: string, loaded: Loaded | null, handlers?: { onStart?: () => void }) => {
       // There is no second voice. Every word is spoken by Piper, so a
       // failure is silence and a logged reason rather than the same word in
-      // a different accent -- which is what hid the first bug for two
-      // rounds of fixes.
+      // a different accent.
       const giveUp = (why: string) => {
-        console.warn(`[audio] ${wordId}: no audio (${why})`)
+        console.warn(`[audio] ${key}: no audio (${why})`)
         setUsingRecording(false)
       }
 
-      void fetchInto(wordId).then((loaded) => {
-        const audio = element.current
-        if (!loaded || !audio) {
-          giveUp(loaded ? 'no audio element' : 'main returned nothing')
-          return
-        }
+      const audio = element.current
+      if (!loaded || !audio) {
+        giveUp(loaded ? 'no audio element' : 'main returned nothing')
+        return
+      }
 
-        setUsingRecording(true)
-        audio.src = loaded.url
-        // Time-stretched, not pitch-shifted: preservesPitch keeps it the
-        // same voice, only slower. Doing it here rather than re-synthesising
-        // at a different length_scale means the speed can change mid-session
-        // and the cache does not multiply by every speed ever chosen.
-        audio.preservesPitch = true
-        audio.playbackRate = rate.current
-        audio.onplaying = () => {
-          setRecordingPlaying(true)
-          // Counted here rather than on request: a play that produced no
-          // sound is not a play, and the engine's asked/not-asked rule
-          // rests on this being honest.
-          handlers?.onStart?.()
-        }
-        audio.onended = () => setRecordingPlaying(false)
-        audio.onerror = () => {
-          // Main has already checked the file's hash, so this is a codec
-          // problem rather than a corrupt file.
-          giveUp(`element error: ${audio.error?.code ?? 'unknown'}`)
-        }
+      setUsingRecording(true)
+      audio.src = loaded.url
+      // Time-stretched, not pitch-shifted: preservesPitch keeps it the same
+      // voice, only slower. Doing it here rather than re-synthesising at a
+      // different length_scale means the speed can change mid-session and
+      // the cache does not multiply by every speed ever chosen.
+      audio.preservesPitch = true
+      audio.playbackRate = rate.current
+      audio.onplaying = () => {
+        setRecordingPlaying(true)
+        // Counted here rather than on request: a play that produced no
+        // sound is not a play, and the engine's asked/not-asked rule rests
+        // on this being honest. It is also what makes the pre-flight's tick
+        // mean something.
+        handlers?.onStart?.()
+      }
+      audio.onended = () => setRecordingPlaying(false)
+      audio.onerror = () => {
+        // Main has already checked the file's hash, so this is a codec
+        // problem rather than a corrupt file.
+        giveUp(`element error: ${audio.error?.code ?? 'unknown'}`)
+      }
 
-        void audio.play().catch((err: unknown) => {
-          giveUp(`play() rejected: ${String(err)}`)
-        })
+      void audio.play().catch((err: unknown) => {
+        giveUp(`play() rejected: ${String(err)}`)
       })
     },
-    [cancel, fetchInto],
+    [],
+  )
+
+  const play = useCallback<WordAudio['play']>(
+    (wordId, handlers) => {
+      cancel()
+      void fetchInto(wordId, () => window.examiner.getWordAudio(wordId)).then((loaded) =>
+        startLoaded(wordId, loaded, handlers),
+      )
+    },
+    [cancel, fetchInto, startLoaded],
+  )
+
+  const say = useCallback<WordAudio['say']>(
+    (text, handlers) => {
+      cancel()
+      // Prefixed so a phrase can never collide with a word id in the cache.
+      const key = `phrase:${text}`
+      void fetchInto(key, () => window.examiner.sayPhrase(text)).then((loaded) =>
+        startLoaded(key, loaded, handlers),
+      )
+    },
+    [cancel, fetchInto, startLoaded],
   )
 
   const setRate = useCallback((next: number) => {
@@ -287,6 +336,7 @@ export function useWordAudio(): WordAudio {
     rate: rateState,
     setRate,
     play,
+    say,
     preload,
     cancel,
   }

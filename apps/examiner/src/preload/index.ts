@@ -54,6 +54,12 @@ const api: ExaminerApi = {
       hash: string
     } | null>,
 
+  sayPhrase: (text) =>
+    ipcRenderer.invoke(IpcChannel.audioSay, text) as Promise<{
+      bytes: Uint8Array
+      hash: string
+    } | null>,
+
   getSyncState: () => ipcRenderer.invoke(IpcChannel.syncState) as Promise<SyncState>,
   syncNow: () => ipcRenderer.invoke(IpcChannel.syncNow) as Promise<SyncOutcome>,
   checkForUpdates: () =>

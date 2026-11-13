@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button, Card } from '@extraschool/ui'
 
 import type { AppInfo } from '../../shared/ipc'
+import { PREFLIGHT_PHRASE } from '../../shared/tts'
 import { useWordAudio } from '../hooks/useWordAudio'
 
 /**
@@ -33,7 +34,15 @@ export interface PreFlightProps {
 }
 
 /** A word worth hearing: long enough to tell whether the output is right. */
-const TEST_WORD = 'magnificent'
+/**
+ * Not a word from the list, and not an id.
+ *
+ * It used to call `play('preflight-test', TEST_WORD)`, which asked main for
+ * a word with that id — there is none, so the check could never tick on any
+ * machine. The text argument it passed had done nothing since Piper replaced
+ * the system voice.
+ */
+const TEST_WORD = PREFLIGHT_PHRASE
 
 export function PreFlight({ info, onStart, onBack }: PreFlightProps) {
   const audio = useWordAudio()
@@ -102,7 +111,7 @@ export function PreFlight({ info, onStart, onBack }: PreFlightProps) {
                 size="sm"
                 variant="secondary"
                 onClick={() => {
-                  audio.play('preflight-test', TEST_WORD, { onStart: () => setHeard(true) })
+                  audio.say(TEST_WORD, { onStart: () => setHeard(true) })
                 }}
               >
                 Play a test word

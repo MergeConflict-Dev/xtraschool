@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { closeDatabase, openDatabase, type Database } from '../db'
 import type { Piper } from './piper'
-import { readOrSpeak } from './speak'
+import { readOrSpeak, speakPhrase } from './speak'
 
 /**
  * Speaking a word into the cache the sync engine already owns.
@@ -120,5 +120,85 @@ describe('readOrSpeak', () => {
     // a row that points at nothing.
     const row = db.prepare(`SELECT count(*) AS n FROM audio`).get() as { n: number }
     expect(row.n).toBe(0)
+  })
+})
+
+describe('speakPhrase', () => {
+  /**
+   * The pre-flight's sound check (EX-017).
+   *
+   * It exists because `readOrSpeak` cannot answer for it: that takes a word
+   * id and looks it up, and the phrase belongs to no word. The pre-flight
+   * used to call it anyway, with an id of 'preflight-test', so the check
+   * could never tick on any machine — found by running the app rather than
+   * by any test, because the screen's double answered whatever it was
+   * asked.
+   */
+  it('speaks a phrase that is not on the word list', async () => {
+    const { piper, say } = stubPiper()
+
+    const spoken = await speakPhrase(piper, dir, 'magnificent')
+
+    expect(spoken).not.toBeNull()
+    expect(say).toHaveBeenCalledWith('magnificent')
+    expect(spoken?.bytes.byteLength).toBeGreaterThan(0)
+  })
+
+  it('does not need the word to exist', async () => {
+    // The whole point: no row is added, and none is looked for.
+    const { piper } = stubPiper()
+    await expect(speakPhrase(piper, dir, 'nothing here has this')).resolves.not.toBeNull()
+  })
+
+  it('speaks once and serves the rest from disk', async () => {
+    const { piper, say } = stubPiper()
+
+    await speakPhrase(piper, dir, 'magnificent')
+    await speakPhrase(piper, dir, 'magnificent')
+    await speakPhrase(piper, dir, 'magnificent')
+
+    // Pressing the pre-flight's play button four times is one synthesis.
+    expect(say).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps phrases out of the audio table', async () => {
+    // `audio.word_id` is a foreign key into `words`; a phrase has no word
+    // to point at, which is why this path writes a file and nothing else.
+    const { piper } = stubPiper()
+    await speakPhrase(piper, dir, 'magnificent')
+
+    const rows = db.prepare(`SELECT COUNT(*) AS n FROM audio`).get() as { n: number }
+    expect(rows.n).toBe(0)
+  })
+
+  it('reports no audio when Piper is missing, rather than throwing', async () => {
+    // Which is the state of a checkout that has not run fetch:piper, and
+    // the state the pre-flight exists to make visible.
+    const piper = { available: false, say: vi.fn() } as unknown as Piper
+
+    await expect(speakPhrase(piper, dir, 'magnificent')).resolves.toBeNull()
+  })
+
+  it.each([
+    ['', 'empty'],
+    ['   ', 'only spaces'],
+    [42, 'not a string'],
+    [null, 'null'],
+    ['x'.repeat(200), 'too long'],
+  ])('refuses %s text (%s)', async (text, _why) => {
+    const { piper, say } = stubPiper()
+
+    await expect(speakPhrase(piper, dir, text)).resolves.toBeNull()
+    expect(say).not.toHaveBeenCalled()
+  })
+
+  it('flattens a newline rather than letting it end the phrase early', async () => {
+    // Piper reads one line from stdin. A newline would speak half of this
+    // and leave the rest to be read as the next request.
+    const { piper, say } = stubPiper()
+
+    await speakPhrase(piper, dir, 'one\ntwo')
+
+    expect(say).toHaveBeenCalledWith('one two')
   })
 })

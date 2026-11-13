@@ -72,7 +72,7 @@ function Probe() {
     <div>
       <span data-testid="recording">{String(audio.usingRecording)}</span>
       <span data-testid="speaking">{String(audio.speaking)}</span>
-      <button onClick={() => audio.play('w-1', 'atlas', { onStart: () => started.push('w-1') })}>
+      <button onClick={() => audio.play('w-1', { onStart: () => started.push('w-1') })}>
         play
       </button>
       <button onClick={() => audio.preload('w-2')}>preload</button>

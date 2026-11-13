@@ -14,15 +14,18 @@
  * the call that used to warm a download now warms a synthesis.
  *
  * **Failure is always "no audio".** A missing binary, a wedged process, a
- * word that will not speak — every path returns null and the renderer uses
- * the system voice. A thrown error here would surface on the stage with a
- * child waiting, and a wrong accent is better than a dead button.
+ * word that will not speak — every path returns null and the renderer logs
+ * a reason. There is no second voice to fall back to: Piper speaks every
+ * word or nothing does, which is why EX-017's pre-flight has to be able to
+ * prove the path works before a session starts. A thrown error here would
+ * surface on the stage with a child waiting.
  */
 
 import { createHash } from 'node:crypto'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { cleanPhrase } from '../../shared/tts'
 import type { Database } from '../db'
 import { readAudio, type CachedAudio } from '../audio'
 import type { Piper } from './piper'
@@ -99,6 +102,71 @@ export async function readOrSpeak(
     return { bytes, hash: digest }
   } catch (err) {
     console.warn(`[tts] ${row.word}: could not store the spoken word: ${String(err)}`)
+    return null
+  }
+}
+
+/** Where spoken phrases live, away from the words the sync engine owns. */
+const PHRASE_DIR = 'phrases'
+
+/**
+ * Speak a phrase that is not a word on the list (EX-017's pre-flight).
+ *
+ * Separate from `readOrSpeak` because the two are asked different
+ * questions. That one is given a word id and consults the `audio` table,
+ * whose primary key is a foreign key into `words` — there is nowhere in it
+ * to put a clip that belongs to no word, which is exactly why passing a
+ * made-up id to it could never work.
+ *
+ * Cached on disk by the hash of the text, so pressing the pre-flight's play
+ * button four times synthesises once. No database row: nothing else needs
+ * to find these, and a table whose rows nothing cleans up is a table that
+ * grows forever.
+ */
+export async function speakPhrase(
+  piper: Piper,
+  directory: string,
+  text: unknown,
+): Promise<CachedAudio | null> {
+  const phrase = cleanPhrase(text)
+  if (phrase === null) {
+    console.warn('[tts] phrase refused: empty, too long, or not a string')
+    return null
+  }
+
+  const key = createHash('sha256').update(phrase).digest('hex')
+  const folder = join(directory, PHRASE_DIR)
+  const target = join(folder, `${key.slice(0, 16)}.wav`)
+
+  // Already spoken once on this machine.
+  try {
+    return { bytes: await readFile(target), hash: key }
+  } catch {
+    // Not cached yet, which is the normal first time.
+  }
+
+  if (!piper.available) {
+    console.warn(`[tts] "${phrase}": Piper is not installed; run fetch:piper`)
+    return null
+  }
+
+  const spoken = await piper.say(phrase)
+  if (!spoken) {
+    console.warn(`[tts] "${phrase}": Piper produced nothing`)
+    return null
+  }
+
+  try {
+    const bytes = await readFile(spoken)
+    await mkdir(folder, { recursive: true })
+    // Written beside and renamed, like every other write here: a
+    // half-written file that something already points at plays as silence.
+    const temp = `${target}.part`
+    await writeFile(temp, bytes)
+    await rename(temp, target)
+    return { bytes, hash: key }
+  } catch (err) {
+    console.warn(`[tts] "${phrase}": could not cache the clip`, err)
     return null
   }
 }

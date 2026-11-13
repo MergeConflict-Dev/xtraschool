@@ -5,7 +5,7 @@ import { app, dialog, ipcMain, shell } from 'electron'
 
 import { AppStateKey, readFlag, writeFlag } from './db/app-state'
 import type { Piper } from './tts/piper'
-import { readOrSpeak } from './tts/speak'
+import { readOrSpeak, speakPhrase } from './tts/speak'
 import { CLASSES } from '../shared/exam'
 import type {
   ClassNumber,
@@ -170,6 +170,13 @@ export function registerIpc({
   // download.
   ipcMain.handle(IpcChannel.audioGet, async (_event, wordId: unknown) =>
     typeof wordId === 'string' ? await readOrSpeak(db, piper, sync.audioDir, wordId) : null,
+  )
+
+  // The pre-flight's sound check. It cannot go through audio:get, which
+  // takes a word id and looks it up: there is no row for a phrase that
+  // belongs to no word, so that call could only ever return null.
+  ipcMain.handle(IpcChannel.audioSay, async (_event, text: unknown) =>
+    speakPhrase(piper, sync.audioDir, text),
   )
 
   // --- sync (EX-004, EX-005)

@@ -53,7 +53,7 @@ class FakeAudio {
   pause = () => {}
 }
 
-const examiner = { getWordAudio: vi.fn() } as unknown as ExaminerApi
+const examiner = { getWordAudio: vi.fn(), sayPhrase: vi.fn() } as unknown as ExaminerApi
 
 function info(overrides: Partial<AppInfo> = {}): AppInfo {
   return {
@@ -92,12 +92,18 @@ beforeEach(() => {
   // through an <audio> element rather than from the synthesiser.
   vi.stubGlobal('Audio', FakeAudio)
 
-  // The test word is spoken by Piper like any other, so it needs audio:
-  // with none there is nothing to hear and the sound check cannot tick.
-  vi.mocked(examiner.getWordAudio).mockResolvedValue({
+  // The test word goes through `sayPhrase`, not `getWordAudio`. That
+  // distinction is the whole bug this double now pins down: the pre-flight
+  // used to ask for a word with the id 'preflight-test', and because this
+  // mock answered anything it was asked, the check passed here and could
+  // never tick on a real machine.
+  vi.mocked(examiner.sayPhrase).mockResolvedValue({
     bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
     hash: 'a'.repeat(64),
   })
+  // Deliberately honest: there is no word on any machine with that id, so
+  // anything that goes back to asking for one fails here too.
+  vi.mocked(examiner.getWordAudio).mockResolvedValue(null)
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
 
