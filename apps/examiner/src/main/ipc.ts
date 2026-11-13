@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { app, dialog, ipcMain, shell } from 'electron'
 
 import { AppStateKey, readFlag, writeFlag } from './db/app-state'
+import type { Piper } from './tts/piper'
+import { readOrSpeak } from './tts/speak'
 import { CLASSES } from '../shared/exam'
 import type {
   ClassNumber,
@@ -37,7 +39,6 @@ import {
   pushCard,
   setOverlayVisible,
 } from './overlay'
-import { readAudio } from './audio'
 import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
 
@@ -56,6 +57,7 @@ export interface IpcContext {
   readonly exam: ExamService
   readonly logging: Logging
   readonly sync: SyncService
+  readonly piper: Piper
 }
 
 const SCOPES: readonly Scope[] = ['national', 'state', 'both']
@@ -124,7 +126,15 @@ function announceOverlay(): void {
   if (stage) stage.webContents.send(IpcChannel.overlayChanged, overlayState())
 }
 
-export function registerIpc({ db, databasePath, auth, exam, logging, sync }: IpcContext): void {
+export function registerIpc({
+  db,
+  databasePath,
+  auth,
+  exam,
+  logging,
+  sync,
+  piper,
+}: IpcContext): void {
   ipcMain.handle(IpcChannel.appInfo, () => appInfo())
 
   // --- the session upload (EX-012)
@@ -153,8 +163,13 @@ export function registerIpc({ db, databasePath, auth, exam, logging, sync }: Ipc
   )
 
   // --- cached audio (EX-011)
-  ipcMain.handle(IpcChannel.audioGet, (_event, wordId: unknown) =>
-    typeof wordId === 'string' ? readAudio(db, sync.audioDir, wordId) : null,
+  // Reads the cache, and speaks the word into it if it is not there yet.
+  // The renderer already calls this for the word on screen and, through
+  // `preload`, for the next one -- so prefetching the next word's audio is
+  // the prefetch that already existed, now warming a synthesis instead of a
+  // download.
+  ipcMain.handle(IpcChannel.audioGet, async (_event, wordId: unknown) =>
+    typeof wordId === 'string' ? await readOrSpeak(db, piper, sync.audioDir, wordId) : null,
   )
 
   // --- sync (EX-004, EX-005)

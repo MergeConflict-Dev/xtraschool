@@ -2,7 +2,7 @@
   "name": "@extraschool/examiner",
   "version": "0.0.0",
   "author": "Merge Conflict Studios",
-  "description": "Spell Bee examiner desktop app \u2014 Windows only",
+  "description": "Spell Bee examiner desktop app — Windows only",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
@@ -16,7 +16,8 @@
     "test:e2e": "playwright test",
     "package": "pnpm run build && electron-builder --win --publish never",
     "portal:fake": "node scripts/fake-portal.mjs",
-    "seed:words": "node scripts/seed-words.mjs"
+    "seed:words": "node scripts/seed-words.mjs",
+    "fetch:piper": "node scripts/fetch-piper.mjs"
   },
   "dependencies": {
     "@extraschool/api-client": "workspace:*",
@@ -48,6 +49,7 @@
     "electron-updater": "A runtime dependency, not a dev one: externalizeDepsPlugin leaves `dependencies` out of the main bundle, so it is resolved from node_modules inside the packaged app. react and vite are devDependencies because the renderer is bundled and nothing loads them at runtime.",
     "seed:words": "Dev only. EX-004 fills the words table from the portal and is blocked on PT-042; until then this is the only way to get a word onto the machine.",
     "portal:fake": "The stand-in for PT-041's endpoints, for development only. It is not part of the app and nothing bundles it.",
-    "scripts": "Every script goes through scripts/dev.mjs, which strips ELECTRON_RUN_AS_NODE. VSCode's extension host sets it, and with it set electron.exe starts as plain Node and the app dies with an error that names nothing useful."
+    "scripts": "Every script goes through scripts/dev.mjs, which strips ELECTRON_RUN_AS_NODE. VSCode's extension host sets it, and with it set electron.exe starts as plain Node and the app dies with an error that names nothing useful.",
+    "fetch:piper": "Downloads the Piper binary and the en_GB-alan-medium voice into resources/piper/, which is gitignored. Idempotent, so it is safe to run before dev or a package build. The binary is pinned to 2023.11.14-2, the last release with a standalone executable; see the script's header."
   }
 }

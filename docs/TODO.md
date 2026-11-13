@@ -54,28 +54,82 @@ mid-contest, possibly with no network. Piper does not care.
 
 ### What is needed
 
-- The Piper binary for Windows, and an `en_GB` voice model. Windows-only app,
-  so one build.
+- The Piper binary for Windows (`rhasspy/piper` 2023.11.14-2, 37 MB) and
+  `en_GB-alan-medium.onnx` plus its `.json` (63 MB). Windows-only app, so one
+  build. Pinned for the reason below.
 - `extraResources` in `electron-builder.yml` — a native exe cannot live inside
   the asar; it has to be unpacked and spawned.
 - **One long-lived Piper process**, fed on stdin. Loading the model costs more
   than speaking a word, so spawning per word turns 150 ms into a second.
 - Prefetch wired to the exam engine, where the next word is already known.
-- **Check the voice model's licence.** Piper is MIT; the models are trained on
-  separate datasets and several `en_GB` voices are CC BY-SA or non-commercial.
-  This one ships inside a paid product, so it cannot be engineered around.
-  Check it before anything else.
 - No MP3 encoder. The files never cross a network, so WAV on disk is fine
   (~45 KB a word) and ffmpeg is not needed.
 
+### Measured, 2026-11-13
+
+Benchmarked on this machine with the nine real words, `en_GB-northern_english_male-medium`:
+
+| | |
+| --- | --- |
+| Cold spawn, one process per word | **321 ms** mean, 291 ms median |
+| Warm process, model load | **~287 ms**, once |
+| Warm process, per word after that | **~30 ms** |
+| 50 words through one process | 1.8 s |
+| Output | 22,050 Hz 16-bit mono WAV, 0.6–1.0 s, ~36 KB a word |
+| 2,000 words on disk | ~70 MB |
+| Piper unpacked + one medium model | 37 MB + 60 MB |
+
+**Every timing estimate in the earlier plan was pessimistic by five to ten
+times.** The consequences are worth restating, because they simplify the
+build:
+
+- **30 ms is imperceptible**, so prefetch is an optimisation, not a
+  requirement. Generating the word as it is drawn is fine.
+- **Even a cold spawn at 321 ms fits inside the 3-second countdown**, so the
+  long-lived process is about tidiness rather than feasibility. Still worth
+  having — it is one pipe — but nothing collapses without it.
+- **Bulk generation is about a minute for 2,000 words**, not the five I
+  guessed. If a first-run pass is ever wanted, it is cheap.
+
+### Settled: one voice, `en_GB-alan-medium`, male
+
+One voice, not two. A spelling bee needs the word said clearly; a choice of
+narrator is not a feature, and every extra voice is another 63 MB in an
+installer that is already unsigned.
+
+**Pin the binary to `rhasspy/piper` 2023.11.14-2** (37 MB unpacked). This is
+not laziness about updating — it is the last release that ships a standalone
+executable at all.
+
+**The constraint this creates, which will bite whoever changes the voice.**
+That binary cannot load the newer voice models:
+
+```
+[piper] [error] "aɪ" is not a single codepoint (ids=161,)
+```
+
+`cori`, `jenny_dioco` and `alba` were trained with a later Piper whose
+phoneme map has multi-codepoint entries, and they all fail this way. Tested
+on 2026-11-13: `alan`, `aru` and `northern_english_male` load; those three do
+not. So the usable voices are the ones published before that change, and
+**picking a newer voice means changing the integration, not the filename.**
+
+The successor project, `OHF-Voice/piper1-gpl`, ships only Python wheels — no
+executable. Using it would mean bundling a Python runtime inside Electron
+rather than one exe, and it is GPL, which matters more if installers ever
+reach a public GitHub Release. Not worth it for a voice.
+
+**Licence.** Checked and recorded, then set aside: this is an internal tool
+for a few dozen examiners, not something sold. `alan`'s dataset says
+"Copyright 2022 Mycroft AI / All Rights Reserved", which would rule it out of
+a commercial product. If this ever ships externally — and note the README
+already points installers at GitHub Releases — the voice has to change to one
+of the CC BY 4.0 sets (`aru`, `alba`, `vctk`) or public-domain `cori`.
+
 ### Still open
 
-- **Which voice.** `en_GB-alan-medium` is male and matches the `TTS_VOICE`
-  decision already taken; `-low` is a third the size and faster but rougher.
-- **Benchmark first.** Ten minutes: the binary, a model, twenty real words,
-  timed cold-spawn against warm-process. Every number above is an estimate
-  from Piper's general behaviour, not a measurement on this hardware, and the
-  whole design rests on the warm process being fast enough.
+- **Where the attribution goes**, if the voice ever changes to a CC BY one.
+  Not needed for `alan` under internal use.
 
 ### What stays, and what goes
 

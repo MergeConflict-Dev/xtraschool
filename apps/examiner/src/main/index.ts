@@ -8,6 +8,7 @@ import { createAuthService } from './auth'
 import { closeDatabase, openDatabase, SchemaTooNewError, type Database } from './db'
 import { ExamService } from './exam'
 import { registerIpc } from './ipc'
+import { Piper, VOICE } from './tts/piper'
 import { installLogging } from './log'
 import { SyncService } from './sync'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
@@ -137,7 +138,31 @@ if (!app.requestSingleInstanceLock()) {
       // examiner about to run a session does not need to know.
       void sync.uploadPending()
 
-      registerIpc({ db, databasePath, auth, exam, logging, sync })
+      // In a packaged app the voice sits in resources/piper beside the
+      // asar; in dev it is the folder the fetch script writes to.
+      const piper = new Piper({
+        resources: app.isPackaged
+          ? join(process.resourcesPath, 'piper')
+          : join(import.meta.dirname, '..', '..', 'resources', 'piper'),
+        audioDir: sync.audioDir,
+      })
+
+      if (!piper.available) {
+        // Silence here would be a laptop quietly reading British words in
+        // an American accent for a whole season. In dev it usually means
+        // `pnpm fetch:piper` has not been run; in a packaged build it means
+        // extraResources did not ship.
+        console.warn(
+          '[tts] Piper is not available, so words will be read by the system voice. ' +
+            'Run `pnpm --filter @extraschool/examiner fetch:piper` to install it.',
+        )
+      } else {
+        console.warn(`[tts] speaking with ${VOICE}`)
+      }
+
+      app.once('will-quit', () => piper.stop())
+
+      registerIpc({ db, databasePath, auth, exam, logging, sync, piper })
       createStageWindow()
       startUpdater()
 

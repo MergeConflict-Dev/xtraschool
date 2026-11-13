@@ -30,6 +30,28 @@ class FakeUtterance {
 }
 
 let spoken: FakeUtterance[]
+/** Blob urls the pre-flight actually played. */
+let played: string[]
+
+/** The test word goes through Piper like any other, so it plays through an
+ *  `<audio>` element rather than the synthesiser. */
+class FakeAudio {
+  src = ''
+  preload = ''
+  currentTime = 0
+  playbackRate = 1
+  preservesPitch = false
+  onplaying: (() => void) | null = null
+  onended: (() => void) | null = null
+  onerror: (() => void) | null = null
+
+  play = () => {
+    played.push(this.src)
+    this.onplaying?.()
+    return Promise.resolve()
+  }
+  pause = () => {}
+}
 
 const examiner = { getWordAudio: vi.fn() } as unknown as ExaminerApi
 
@@ -50,6 +72,8 @@ function info(overrides: Partial<AppInfo> = {}): AppInfo {
 beforeEach(() => {
   vi.unstubAllGlobals()
   spoken = []
+  played = []
+  vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:word', revokeObjectURL: vi.fn() })
   vi.stubGlobal('speechSynthesis', {
     getVoices: () => [],
     speak: (utterance: FakeUtterance) => {
@@ -61,21 +85,19 @@ beforeEach(() => {
     removeEventListener: vi.fn(),
   })
   vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
-  vi.stubGlobal(
-    'Audio',
-    class {
-      src = ''
-      preload = ''
-      currentTime = 0
-      onplaying: (() => void) | null = null
-      onended: (() => void) | null = null
-      onerror: (() => void) | null = null
-      play = () => Promise.resolve()
-      pause = () => {}
-    },
-  )
+  // The sound check ticks on `onplaying`, not on the click: a button that
+  // ticks itself when nothing came out is the check failing silently. The
+  // stub therefore has to say that sound began, which the old one never
+  // did -- it only mattered once the word started coming from Piper
+  // through an <audio> element rather than from the synthesiser.
+  vi.stubGlobal('Audio', FakeAudio)
 
-  vi.mocked(examiner.getWordAudio).mockResolvedValue(null)
+  // The test word is spoken by Piper like any other, so it needs audio:
+  // with none there is nothing to hear and the sound check cannot tick.
+  vi.mocked(examiner.getWordAudio).mockResolvedValue({
+    bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+    hash: 'a'.repeat(64),
+  })
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
 
@@ -145,8 +167,12 @@ describe('PreFlight', () => {
       mount()
       await user.click(screen.getByRole('button', { name: 'Play a test word' }))
 
-      expect(spoken.map((u) => u.text)).toEqual(['magnificent'])
+      // The tick is awaited first: playing now goes through an async fetch
+      // from main, so asserting immediately after the click races it.
       expect(await screen.findByText(/1 of 3 checked/)).toBeInTheDocument()
+      // The renderer plays bytes now, not text, so that it played at all is
+      // what the sound check can observe.
+      expect(played).toHaveLength(1)
     })
 
     it('never blocks the start', async () => {

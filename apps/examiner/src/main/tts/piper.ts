@@ -1,0 +1,190 @@
+/**
+ * Speaking a word on this machine (PT-039's replacement).
+ *
+ * The portal never records audio. Piper runs here, on the laptop, so every
+ * student hears the same voice whatever Windows has installed — which is the
+ * whole point: the fallback is `speechSynthesis`, and on a stock Windows
+ * install that is Microsoft David reading British words in an American
+ * accent.
+ *
+ * **One process, kept alive.** Measured on 2026-11-13: loading the model
+ * costs ~287 ms and speaking a word costs ~30 ms after that. Spawning per
+ * word would pay the load every time and turn 30 ms into 320. The process
+ * reads one line of text per word on stdin and writes a file per line.
+ *
+ * It is still only 320 ms cold, which is inside the stage's three-second
+ * countdown, so nothing here is load-bearing for correctness — a cold start
+ * in the worst case is slower, not broken. That is deliberate: this is an
+ * optimisation around a fallback, and it must never be the reason a word
+ * fails to play. Every error path ends in "no audio", and the renderer then
+ * speaks with the system voice.
+ */
+
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+
+/** Mirrors the voice in resources/. Part of the cache key, see `keyFor`. */
+export const VOICE = 'en_GB-alan-medium'
+
+export interface PiperPaths {
+  /** The directory holding `piper/piper.exe` and the .onnx model. */
+  resources: string
+  /** Where finished .wav files are written. The sync cache's directory. */
+  audioDir: string
+}
+
+/**
+ * What a word's audio is keyed on.
+ *
+ * The text **and** the voice. Keying on text alone was the flaw in the
+ * original Cloud TTS design: changing the voice regenerated nothing, so a
+ * list ended up half in one voice and half in another with nothing on screen
+ * explaining it. Here a voice change simply misses the cache.
+ */
+export function keyFor(text: string): string {
+  return createHash('sha256').update(`${VOICE}\n${text}`).digest('hex').slice(0, 32)
+}
+
+export class Piper {
+  readonly #paths: PiperPaths
+  #process: ChildProcessWithoutNullStreams | null = null
+  /** Resolves when the current line has produced its file. */
+  #queue: Promise<void> = Promise.resolve()
+  #unavailable = false
+
+  constructor(paths: PiperPaths) {
+    this.#paths = paths
+  }
+
+  get exe(): string {
+    return join(this.#paths.resources, 'piper', 'piper.exe')
+  }
+
+  get model(): string {
+    return join(this.#paths.resources, `${VOICE}.onnx`)
+  }
+
+  /**
+   * False when the binary or the model is missing, which is the normal state
+   * of a checkout that has not run `pnpm fetch:piper`. Callers fall back to
+   * the system voice rather than failing.
+   */
+  get available(): boolean {
+    if (this.#unavailable) return false
+    return existsSync(this.exe) && existsSync(this.model)
+  }
+
+  /**
+   * Speak `text` and return the path of the .wav, or null if Piper is not
+   * usable. Calls are serialised: one process, one stdin, one line at a time.
+   */
+  async say(text: string): Promise<string | null> {
+    const trimmed = text.trim()
+    if (!trimmed || !this.available) return null
+
+    const name = `${keyFor(trimmed)}.wav`
+    const target = join(this.#paths.audioDir, name)
+    if (existsSync(target)) return target
+
+    const run = this.#queue.then(() => this.#speak(trimmed, name, target))
+    // Kept unrejected so one failure does not poison every later call.
+    this.#queue = run.then(
+      () => undefined,
+      () => undefined,
+    )
+    return run
+  }
+
+  async #speak(text: string, name: string, target: string): Promise<string | null> {
+    await mkdir(this.#paths.audioDir, { recursive: true })
+
+    const child = this.#spawn()
+    if (!child) return null
+
+    return await new Promise<string | null>((resolve) => {
+      let settled = false
+      const done = (value: string | null) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve(value)
+      }
+
+      // A word is 30 ms of work. Five seconds means the process is wedged,
+      // and a stuck pipe must not hold up the stage: give up, kill it, let
+      // the next call start a fresh one.
+      const timer = setTimeout(() => {
+        this.#kill()
+        done(null)
+      }, 5_000)
+
+      const onLine = (chunk: Buffer) => {
+        // piper prints the output path per line it finishes.
+        if (!chunk.toString().includes(name)) return
+        child.stdout.off('data', onLine)
+        done(existsSync(target) ? target : null)
+      }
+
+      child.stdout.on('data', onLine)
+      child.once('error', () => done(null))
+      child.once('exit', () => done(existsSync(target) ? target : null))
+
+      // JSON, so a word containing a newline cannot be read as two words.
+      child.stdin.write(`${JSON.stringify({ text, output_file: target })}\n`)
+    })
+  }
+
+  #spawn(): ChildProcessWithoutNullStreams | null {
+    if (this.#process && !this.#process.killed) return this.#process
+    if (!this.available) return null
+
+    try {
+      const child = spawn(
+        this.exe,
+        ['--model', this.model, '--json-input', '--output_dir', this.#paths.audioDir],
+        { windowsHide: true },
+      )
+      child.once('exit', () => {
+        if (this.#process === child) this.#process = null
+      })
+      child.once('error', () => {
+        // A binary that will not start will not start on the next word
+        // either. Stop trying, so the stage is not stalled once per word.
+        this.#unavailable = true
+        this.#process = null
+      })
+      // Piper is chatty on stderr at info level; the app's own log is
+      // elsewhere and this would drown it.
+      child.stderr.resume()
+      this.#process = child
+      return child
+    } catch {
+      this.#unavailable = true
+      return null
+    }
+  }
+
+  #kill() {
+    this.#process?.kill()
+    this.#process = null
+  }
+
+  /** Called when the app quits. A live child would outlive the window. */
+  stop(): void {
+    this.#kill()
+  }
+
+  /** Remove a cached file. Used when a word's text changes in the portal. */
+  async forget(text: string): Promise<void> {
+    await rm(join(this.#paths.audioDir, `${keyFor(text)}.wav`), { force: true })
+  }
+
+  /** The bytes of a cached word, for the renderer to play. */
+  async read(text: string): Promise<Buffer | null> {
+    const path = join(this.#paths.audioDir, `${keyFor(text)}.wav`)
+    return existsSync(path) ? await readFile(path) : null
+  }
+}

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '../test-setup'
 
 import type { ExaminerApi } from '../../shared/ipc'
-import { useWordAudio } from './useWordAudio'
+import { DEFAULT_RATE, useWordAudio } from './useWordAudio'
 
 /**
  * Playing a word (EX-011).
@@ -38,6 +38,9 @@ class FakeAudio {
   src = ''
   preload = ''
   currentTime = 0
+  /** The speed control writes these; a real element has them. */
+  playbackRate = 1
+  preservesPitch = false
   onplaying: (() => void) | null = null
   onended: (() => void) | null = null
   onerror: (() => void) | null = null
@@ -83,6 +86,7 @@ let started: string[]
  *  eslint reads `URL.revokeObjectURL` as an unbound method, and it is
  *  right that detaching one is usually a mistake. */
 let revoke: ReturnType<typeof vi.fn>
+let blobTypes: string[]
 
 beforeEach(() => {
   vi.unstubAllGlobals()
@@ -104,9 +108,13 @@ beforeEach(() => {
   vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
   vi.stubGlobal('Audio', FakeAudio)
   revoke = vi.fn()
+  blobTypes = []
   vi.stubGlobal('URL', {
     ...URL,
-    createObjectURL: vi.fn(() => 'blob:fake-url'),
+    createObjectURL: vi.fn((blob: Blob) => {
+      blobTypes.push(blob.type)
+      return 'blob:fake-url'
+    }),
     revokeObjectURL: revoke,
   })
 
@@ -114,7 +122,77 @@ beforeEach(() => {
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
 
-const recording = () => ({ bytes: new Uint8Array([1, 2, 3]), hash: 'a'.repeat(64) })
+/** An MP3, as the portal used to send. */
+const recording = () => ({ bytes: new Uint8Array([0xff, 0xfb, 0x90, 0x00]), hash: 'a'.repeat(64) })
+
+/** A WAV, as Piper speaks locally. 'RIFF' then anything. */
+const spokenWav = () => ({
+  bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4]),
+  hash: 'b'.repeat(64),
+})
+
+describe('waking the output device', () => {
+  // Windows powers an idle audio endpoint down and Chromium opens a stream
+  // only on first play, so the start of the first word of a session gets
+  // clipped -- worst on Bluetooth. The pre-flight's test word used to hide
+  // this by accident until that checklist became a once-only screen.
+  function stubAudioContext() {
+    const started = vi.fn()
+    const connect = vi.fn(function (this: unknown, to: unknown) {
+      return to
+    })
+    const destination = { kind: 'destination' }
+    const context = {
+      state: 'running',
+      sampleRate: 48000,
+      resume: vi.fn(() => Promise.resolve()),
+      close: vi.fn(() => Promise.resolve()),
+      destination,
+      createBuffer: vi.fn(() => ({})),
+      createBufferSource: vi.fn(() => ({ buffer: null, connect, start: started, onended: null })),
+      createGain: vi.fn(() => ({ gain: { value: 1 }, connect })),
+    }
+    // A plain function, not an arrow: the code calls `new AudioContext()`,
+    // and an arrow function has no [[Construct]], so a stub written that way
+    // throws rather than warming anything.
+    vi.stubGlobal(
+      'AudioContext',
+      vi.fn(function () {
+        return context
+      }),
+    )
+    return { context, started }
+  }
+
+  it('plays a moment of near-silence when the stage opens', async () => {
+    const { context, started } = stubAudioContext()
+    render(<Probe />)
+    await act(async () => {})
+
+    expect(started).toHaveBeenCalled()
+    // Near-silent, not silent: some drivers treat a wholly silent stream as
+    // idle and never wake, which would make the whole thing pointless.
+    const gain = context.createGain.mock.results[0]!.value as { gain: { value: number } }
+    expect(gain.gain.value).toBeGreaterThan(0)
+    expect(gain.gain.value).toBeLessThan(0.01)
+  })
+
+  it('resumes a context an autoplay policy left suspended', async () => {
+    const { context } = stubAudioContext()
+    context.state = 'suspended'
+    render(<Probe />)
+    await act(async () => {})
+
+    // A suspended context opens no device at all, so skipping this would
+    // make the warm-up a no-op exactly where it is needed.
+    expect(context.resume).toHaveBeenCalled()
+  })
+
+  it('carries on when the browser has no audio context', () => {
+    vi.stubGlobal('AudioContext', undefined)
+    expect(() => render(<Probe />)).not.toThrow()
+  })
+})
 
 describe('useWordAudio', () => {
   describe('with a recording', () => {
@@ -130,6 +208,31 @@ describe('useWordAudio', () => {
 
       expect(played).toEqual(['blob:fake-url'])
       expect(spoken).toEqual([])
+    })
+
+    it('declares a locally spoken word as wav, not mpeg', async () => {
+      // Regression. The type was hardcoded to audio/mpeg from when every
+      // recording came from the portal. Piper speaks WAV, and a blob
+      // declaring RIFF bytes as MPEG does not decode: the element errors,
+      // the system voice takes over, and the screen still says it is
+      // playing the saved recording. Silent, and wrong in the one place
+      // nobody doubts.
+      vi.mocked(examiner.getWordAudio).mockResolvedValue(spokenWav())
+      const user = userEvent.setup()
+      render(<Probe />)
+      await user.click(screen.getByText('play'))
+      await act(async () => {})
+
+      expect(blobTypes).toEqual(['audio/wav'])
+    })
+
+    it('still declares a portal mp3 as mpeg', async () => {
+      const user = userEvent.setup()
+      render(<Probe />)
+      await user.click(screen.getByText('play'))
+      await act(async () => {})
+
+      expect(blobTypes).toEqual(['audio/mpeg'])
     })
 
     it('says it is using a recording', async () => {
@@ -175,7 +278,11 @@ describe('useWordAudio', () => {
       expect(examiner.getWordAudio).toHaveBeenCalledWith('w-2')
     })
 
-    it('falls back when the file will not decode', async () => {
+    it('stays silent when the file will not decode', async () => {
+      // There is no second voice. A word that will not play is silence and
+      // a logged reason -- the fallback is what hid the first bug, where a
+      // failed recording was read by Microsoft David while the screen said
+      // it was playing the recording.
       const user = userEvent.setup()
       render(<Probe />)
       await act(async () => {})
@@ -185,8 +292,20 @@ describe('useWordAudio', () => {
       await user.click(screen.getByText('play'))
       await act(async () => {})
 
-      expect(spoken.map((u) => u.text)).toEqual(['atlas'])
+      expect(spoken).toEqual([])
       expect(screen.getByTestId('recording').textContent).toBe('false')
+    })
+
+    it('plays at the chosen speed, with the pitch left alone', async () => {
+      // Time-stretched, not pitch-shifted: slower has to be the same voice,
+      // or it is a different person saying the word.
+      const user = userEvent.setup()
+      render(<Probe />)
+      await user.click(screen.getByText('play'))
+      await act(async () => {})
+
+      expect(audioInstances[0]!.preservesPitch).toBe(true)
+      expect(audioInstances[0]!.playbackRate).toBe(DEFAULT_RATE)
     })
 
     it('reuses one audio element rather than leaking a decoder per word', async () => {
@@ -213,33 +332,34 @@ describe('useWordAudio', () => {
   })
 
   describe('without a recording', () => {
-    it('uses the synthesiser', async () => {
-      // The path every machine takes on the morning of its first contest.
+    it('stays silent rather than reading it in another voice', async () => {
       const user = userEvent.setup()
       render(<Probe />)
       await user.click(screen.getByText('play'))
       await act(async () => {})
 
-      expect(spoken.map((u) => u.text)).toEqual(['atlas'])
+      expect(spoken).toEqual([])
       expect(played).toEqual([])
       expect(screen.getByTestId('recording').textContent).toBe('false')
     })
 
-    it('still counts the play when the voice starts', async () => {
+    it('does not count a play that made no sound', async () => {
+      // The engine's rule that an unheard word was never asked. With no
+      // audio there is nothing to hear, so nothing to count.
       const user = userEvent.setup()
       render(<Probe />)
       await user.click(screen.getByText('play'))
       await act(async () => {})
-      expect(started).toEqual(['w-1'])
+      expect(started).toEqual([])
     })
 
-    it('uses the synthesiser when main throws', async () => {
+    it('stays silent when main throws', async () => {
       vi.mocked(examiner.getWordAudio).mockRejectedValue(new Error('gone'))
       const user = userEvent.setup()
       render(<Probe />)
       await user.click(screen.getByText('play'))
       await act(async () => {})
-      expect(spoken.map((u) => u.text)).toEqual(['atlas'])
+      expect(spoken).toEqual([])
     })
   })
 })

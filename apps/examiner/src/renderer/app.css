@@ -377,23 +377,217 @@
   opacity: 0.6;
 }
 
-/* ----------------------------------------------------------- who is signed in */
+/* ---------------------------------------------------------- appearance switch
+ * Light or dark as a track with a sliding knob, to the left of the avatar.
+ * Both icons are drawn on the track and the knob covers the one in force,
+ * so the state is readable without opening anything -- which the menu line
+ * it replaced ("Dark appearance") never was.
+ */
 
-.shell__who {
+.shell__theme {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 64px;
+  height: 32px;
+  flex: none;
+  padding: 0 8px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.shell__theme:hover {
+  border-color: var(--honey-deep);
+}
+
+.shell__theme-icon {
+  position: relative;
+  z-index: 1;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--muted);
+}
+
+.shell__theme-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--honey);
+  box-shadow: 0 1px 3px rgb(16 24 40 / 25%);
+  transition: transform 140ms ease;
+}
+
+.shell__theme[aria-checked='true'] .shell__theme-knob {
+  /* 64 - 24 - 3 - 3 = 34. Moved rather than re-laid-out, so the two icons
+     stay exactly where they are as it slides. */
+  transform: translateX(34px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell__theme-knob {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------- account menu
+ * The name, the email, the computer, the appearance, Diagnostics and both
+ * ways out, all behind the avatar. Shaped like the portal's `.es-account`
+ * on purpose: the same people use both apps.
+ */
+
+.shell__account {
+  position: relative;
+  flex: none;
+}
+
+.shell__account-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 8px 4px 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.shell__account-button:hover,
+.shell__account-button[aria-expanded='true'] {
+  background: var(--page);
+  border-color: var(--border);
+}
+
+.shell__avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  /* Honey rather than the neutral --accs the portal uses: this is the one
+     piece of the examiner's chrome that is about a person, and it is the
+     only round thing in the bar. */
+  background: var(--honey);
+  color: var(--honey-ink-2);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.shell__avatar--lg {
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
+}
+
+.shell__account-who {
   display: flex;
   flex-direction: column;
   line-height: 1.25;
-  text-align: right;
+  min-width: 0;
 }
 
-.shell__who strong {
+.shell__account-name {
   font-size: 13px;
   font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
 }
 
-.shell__who span {
-  font-size: 11.5px;
+.shell__account-sub {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--muted);
+}
+
+.shell__account-chevron {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.shell__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  width: 272px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-popover);
+}
+
+.shell__menu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.shell__menu-id {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.shell__menu-id strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.shell__menu-id span {
+  font-size: 12px;
+  color: var(--muted);
+  /* Addresses are long and the menu is narrow; wrapping anywhere beats a
+     truncated address an examiner is reading back over the phone. */
+  word-break: break-all;
+}
+
+.shell__menu-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+.shell__menu-facts dt {
+  color: var(--muted);
+}
+
+.shell__menu-facts dd {
+  margin: 0;
+  color: var(--text2);
+  text-align: right;
+  word-break: break-word;
+}
+
+/* Holds the one action. The rule above it separates "who you are" from
+   "leave", which is the only decision this menu asks for. */
+.shell__menu-out {
+  display: flex;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
 }
 
 /* ----------------------------------------------------------------- stage
@@ -466,18 +660,6 @@
   background: var(--panel);
   font-weight: 600;
   color: var(--text2);
-}
-
-.stage__asked {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.stage__asked strong {
-  font-size: 15px;
-  color: var(--text);
 }
 
 .stage__dots {
@@ -686,10 +868,125 @@
   color: var(--muted);
 }
 
+/* ----------------------------------------------------------- scoreboard
+ * The two level tallies, bottom left. This was one grey line at the top of
+ * the screen reading "Asked L1 3 - L2 0", which is unreadable at a glance
+ * from behind a desk -- and a glance is all an examiner can spare while a
+ * child is spelling. Big figures, one box per level, the live one filled.
+ */
+
+.stage__score {
+  display: flex;
+  gap: 12px;
+}
+
+.stage__scoreBox {
+  display: grid;
+  /* Fixed, so the box does not resize when the count passes 9 and shove the
+     other one sideways mid-session. */
+  min-width: 118px;
+  gap: 2px;
+  padding: 10px 16px;
+  border: 1px solid var(--line-input);
+  border-radius: var(--r-card);
+  background: var(--panel);
+  text-align: center;
+}
+
+/* The level being asked now. Filled rather than outlined, the same way the
+   bar's level pill is: one glance has to answer "which level are we on". */
+.stage__scoreBox[data-live] {
+  border-color: var(--honey-deep);
+  background: var(--honey-wash);
+}
+
+.stage__scoreLabel {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stage__scoreBox[data-live] .stage__scoreLabel {
+  color: var(--honey-deep);
+}
+
+.stage__scoreValue {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  /* Tabular, so 1 and 9 occupy the same width and the figure does not jump
+     left and right as the session goes on. */
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.stage__scoreBox[data-live] .stage__scoreValue {
+  color: var(--honey-ink-2);
+}
+
+.stage__scoreUnit {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .stage__voice {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Speed, where the voice picker used to be. One voice now, so the only
+   thing left to adjust is how fast it says the word. */
+.stage__speed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text2);
+}
+
+.stage__speed input[type='range'] {
+  width: 140px;
+  accent-color: var(--honey-deep);
+  cursor: pointer;
+}
+
+.stage__speed output {
+  /* Fixed width and tabular figures: 0.75 and 1.00 are different widths in
+     a proportional face, and the row twitched on every step. */
+  width: 5ch;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.stage__reset {
+  padding: 4px 10px;
+  border: 1px solid var(--line-input);
+  border-radius: var(--r-control);
+  background: var(--panel);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.stage__reset:hover {
+  background: var(--hover);
+}
+
+/* Holds its space rather than unmounting, so the footer does not jump. */
+.stage__reset[data-idle] {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .stage__voice select {
@@ -1096,6 +1393,30 @@
 .words__progress {
   font-size: 13px;
   color: var(--muted);
+}
+
+/* Support's way in, not an examiner's. Quiet on purpose: it is read out
+   over the phone perhaps twice a season, and it used to occupy a line in
+   the account menu next to Sign out. */
+.words__diagnostics {
+  margin: 20px 0 0;
+  text-align: center;
+}
+
+.words__diagnostics button {
+  padding: 4px 8px;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.words__diagnostics button:hover {
+  color: var(--text2);
 }
 
 .words__next {

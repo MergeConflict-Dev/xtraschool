@@ -4,7 +4,7 @@ import { Button, toast } from '@extraschool/ui'
 
 import type { AskedWord, Level, SessionSummary, SessionView } from '../../shared/exam'
 import { useOverlay } from '../hooks/useOverlay'
-import { useWordAudio } from '../hooks/useWordAudio'
+import { DEFAULT_RATE, MAX_RATE, MIN_RATE, useWordAudio } from '../hooks/useWordAudio'
 
 /**
  * What the student sees (DESIGN.md 4.5).
@@ -41,7 +41,6 @@ export interface StageProps {
 
 export function Stage({ session, onChange, onEnded }: StageProps) {
   const audio = useWordAudio()
-  const speech = audio.speech
   const overlay = useOverlay()
   const [busy, setBusy] = useState(false)
   const current = session.current
@@ -117,13 +116,6 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
         <span className={`stage__level stage__level--${session.level}`}>Level {session.level}</span>
         <span className="stage__scope">{SCOPE_LABEL[session.scope]}</span>
         <span className="stage__count">Word {askedHere.length}</span>
-        <span className="stage__asked">
-          <span>Asked</span>
-          <strong>
-            L1 {session.asked[1].length} · L2 {session.asked[2].length}
-          </strong>
-        </span>
-
         <OverlayControl overlay={overlay} />
       </header>
 
@@ -164,46 +156,66 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
       </div>
 
       <footer className="stage__foot">
-        <span>
-          Level {session.level} · <strong>{askedHere.length}</strong>{' '}
-          {askedHere.length === 1 ? 'word' : 'words'} so far
-        </span>
+        {/* The running totals, as a scoreboard rather than a sentence.
+            They were "Asked L1 3 · L2 0" in 13px grey at the top of the
+            screen: an examiner glancing up mid-session could not read it,
+            and it is the one number they are tracking. Both levels are
+            always shown, because the question is usually "how many have we
+            done altogether", not "how many at this level". */}
+        <div className="stage__score">
+          <ScoreBox level={1} asked={session.asked[1].length} live={session.level === 1} />
+          <ScoreBox level={2} asked={session.asked[2].length} live={session.level === 2} />
+        </div>
 
-        {audio.usingRecording ? (
-          // No voice picker: there is nothing to pick. Said out loud anyway,
-          // because "which voice is this child hearing" is the question the
-          // picker existed to answer, and it still deserves an answer.
-          <span className="stage__voice">Playing the recorded voice</span>
-        ) : (
-          <label className="stage__voice">
-            <span>Voice</span>
-            <select
-              value={speech.voiceName ?? ''}
-              disabled={speech.voices.length === 0}
-              onChange={(event) => {
-                speech.setVoiceName(event.target.value)
-              }}
-            >
-              {speech.voices.length === 0 ? (
-                <option value="">No voices installed</option>
-              ) : (
-                speech.voices.map((voice) => (
-                  <option key={voice.name} value={voice.name}>
-                    {voice.name}
-                  </option>
-                ))
-              )}
-            </select>
-          </label>
-        )}
+        {/* Speed, not voice. There is one voice now -- Piper's -- so the
+            picker had nothing to pick from. Speed is the control an
+            examiner actually reaches for: a child who missed a word wants
+            it slower, not said by somebody else. */}
+        <label className="stage__speed">
+          <span>Speed</span>
+          <input
+            type="range"
+            min={MIN_RATE}
+            max={MAX_RATE}
+            step={0.05}
+            value={audio.rate}
+            onChange={(event) => audio.setRate(Number(event.target.value))}
+            aria-label="Speed of the spoken word"
+          />
+          <output>{audio.rate.toFixed(2)}×</output>
+          {/* Always rendered, hidden when there is nothing to reset. Mounting
+              and unmounting it changed the row's width on every drag, which
+              shoved the rest of the footer about — on a screen somebody is
+              sharing to a room. */}
+          <button
+            type="button"
+            className="stage__reset"
+            data-idle={audio.rate === DEFAULT_RATE || undefined}
+            tabIndex={audio.rate === DEFAULT_RATE ? -1 : 0}
+            aria-hidden={audio.rate === DEFAULT_RATE || undefined}
+            onClick={() => audio.setRate(DEFAULT_RATE)}
+          >
+            Reset
+          </button>
+        </label>
       </footer>
+    </div>
+  )
+}
 
-      {!audio.usingRecording && speech.voices.length > 0 && !speech.britishAvailable && (
-        <p className="stage__notice">
-          No recording for this word, and this computer has no British voice installed, so it is
-          read in an American accent. Sync to fetch the recording.
-        </p>
-      )}
+/**
+ * One level's tally, sized to be read from across a room.
+ *
+ * `live` marks the level the session is on. Both boxes stay on screen
+ * either way: switching to Level 2 does not make the Level 1 count stop
+ * mattering, and a box that vanished would read as a count reset.
+ */
+function ScoreBox({ level, asked, live }: { level: Level; asked: number; live: boolean }) {
+  return (
+    <div className="stage__scoreBox" data-live={live || undefined}>
+      <span className="stage__scoreLabel">Level {level}</span>
+      <strong className="stage__scoreValue">{asked}</strong>
+      <span className="stage__scoreUnit">{asked === 1 ? 'word asked' : 'words asked'}</span>
     </div>
   )
 }

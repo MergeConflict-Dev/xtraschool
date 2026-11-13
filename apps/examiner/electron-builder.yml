@@ -38,6 +38,20 @@ files:
 # launch test is what catches that, so do not delete it.
 npmRebuild: false
 
+# Piper and its voice, fetched by scripts/fetch-piper.mjs into resources/.
+# extraResources, not files: these are a native executable and a 63 MB model,
+# and anything inside the asar has to be unpacked before it can be spawned.
+# They land in process.resourcesPath/piper, which main/tts/piper.ts resolves.
+#
+# The build fails loudly if they are missing rather than shipping an
+# installer whose every word falls back to the system voice -- a defect an
+# examiner would only find in front of a room.
+extraResources:
+  - from: resources/piper
+    to: piper
+    filter:
+      - "**/*"
+
 win:
   target:
     - target: nsis

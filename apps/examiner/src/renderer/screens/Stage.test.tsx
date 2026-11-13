@@ -31,9 +31,42 @@ class FakeUtterance {
 let spoken: FakeUtterance[]
 let cancelled: number
 
+/**
+ * The stage speaks through Piper now, so these go through an `<audio>`
+ * element rather than the synthesiser. The stub starts immediately, which
+ * is what the play count hangs on: a word is counted when sound begins,
+ * not when it is asked for.
+ */
+class FakeAudio {
+  src = ''
+  preload = ''
+  currentTime = 0
+  playbackRate = 1
+  preservesPitch = false
+  onplaying: (() => void) | null = null
+  onended: (() => void) | null = null
+  onerror: (() => void) | null = null
+
+  play = () => {
+    spokenWords.push(this.src)
+    this.onplaying?.()
+    return Promise.resolve()
+  }
+  pause = () => {
+    cancelled += 1
+  }
+}
+
+/** Blob urls the stage actually played. */
+let spokenWords: string[]
+
 function installSpeech() {
   spoken = []
+  spokenWords = []
   cancelled = 0
+
+  vi.stubGlobal('Audio', FakeAudio)
+  vi.stubGlobal('URL', { ...URL, createObjectURL: () => 'blob:word', revokeObjectURL: vi.fn() })
 
   const synth = {
     getVoices: () => [],
@@ -86,6 +119,11 @@ function view(overrides: Partial<SessionView> = {}): SessionView {
 }
 
 const examiner = {
+  // Every word has audio: these tests are about the countdown and the keys,
+  // not about what happens when Piper fails.
+  getWordAudio: vi.fn((wordId: string) =>
+    Promise.resolve({ bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]), hash: wordId }),
+  ),
   playWord: vi.fn(),
   nextWord: vi.fn(),
   switchLevel: vi.fn(),
@@ -150,7 +188,7 @@ describe('Stage', () => {
       mount()
 
       expect(screen.getByText(/Word will be played in/)).toHaveTextContent('3')
-      expect(spoken).toHaveLength(0)
+      expect(spokenWords).toHaveLength(0)
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000)
@@ -161,12 +199,14 @@ describe('Stage', () => {
         await vi.advanceTimersByTimeAsync(1000)
       })
       expect(screen.getByText(/Word will be played in/)).toHaveTextContent('1')
-      expect(spoken).toHaveLength(0)
+      expect(spokenWords).toHaveLength(0)
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000)
       })
-      expect(spoken.map((u) => u.text)).toEqual(['alpha'])
+      // The renderer plays bytes, not text, so what it said is no longer
+      // visible from here -- that it played once is the point.
+      expect(spokenWords).toHaveLength(1)
     })
 
     it('plays once, not once per render', async () => {
@@ -179,7 +219,7 @@ describe('Stage', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(10_000)
       })
-      expect(spoken).toHaveLength(1)
+      expect(spokenWords).toHaveLength(1)
     })
 
     it('counts the play only when the sound actually starts', async () => {
@@ -193,7 +233,7 @@ describe('Stage', () => {
     it('starts again from three for the next word', async () => {
       const { rerender } = render(<Stage session={view()} onChange={vi.fn()} onEnded={vi.fn()} />)
       await runCountdown()
-      expect(spoken).toHaveLength(1)
+      expect(spokenWords).toHaveLength(1)
 
       // A new word arrives as a new seq, which is what remounts the turn and
       // puts the countdown back to three without anything resetting it.
@@ -202,7 +242,7 @@ describe('Stage', () => {
       expect(screen.getByText(/Word will be played in/)).toHaveTextContent('3')
 
       await runCountdown()
-      expect(spoken.map((u) => u.text)).toEqual(['alpha', 'bravo'])
+      expect(spokenWords).toHaveLength(2)
     })
   })
 
@@ -213,7 +253,9 @@ describe('Stage', () => {
 
       await user.click(screen.getByRole('button', { name: /play the word/i }))
 
-      expect(spoken.map((u) => u.text)).toEqual(['alpha'])
+      // The renderer plays bytes, not text, so what it said is no longer
+      // visible from here -- that it played once is the point.
+      expect(spokenWords).toHaveLength(1)
       // jsdom does not load the stylesheet, so the attribute the CSS hangs
       // off is what there is to assert on.
       expect(screen.getByText(/Word will be played in/)).toHaveAttribute('data-hidden')
@@ -226,11 +268,11 @@ describe('Stage', () => {
       mount()
 
       await user.keyboard(' ')
-      expect(spoken).toHaveLength(1)
+      expect(spokenWords).toHaveLength(1)
 
       await user.click(screen.getByRole('button', { name: /play the word/i }))
       await user.keyboard(' ')
-      expect(spoken).toHaveLength(3)
+      expect(spokenWords).toHaveLength(3)
     })
 
     it('cancels whatever is speaking before starting again', async () => {

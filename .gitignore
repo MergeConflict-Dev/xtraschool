@@ -76,3 +76,8 @@ apps/examiner/release/
 # Playwright's failure traces (EX-015). Useful locally, never committed.
 apps/examiner/test-results/
 apps/examiner/playwright-report/
+
+# Piper's binary and voice model, fetched by apps/examiner/scripts/fetch-piper.mjs.
+# 85 MB that never changes: committing it would make every clone pay for it
+# forever, and git would keep it after a version bump.
+apps/examiner/resources/piper/
