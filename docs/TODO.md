@@ -8,9 +8,9 @@ fit a spreadsheet cell.
 
 ## Word audio — Piper on the examiner's laptop, generated as it is needed
 
-**Supersedes the PT-039 design in DEVELOPMENT.md section 3.7.** That section
-still describes Cloud TTS writing MP3s to GCS and sync delivering signed URLs.
-None of that is being built. Write the ADR before the code.
+**Supersedes the PT-039 design in DEVELOPMENT.md section 3.7**, which has
+now been rewritten to say so. Recorded as **ADR 0010**; this section is the
+working detail behind it and the benchmarks it was decided on.
 
 ### The decision
 
@@ -139,8 +139,10 @@ sync `audio` phase are no longer needed on the sync path. `words.audio_key`
 and `audio_hash` stay null; the sync contract keeps `audio_url` and
 `audio_hash` because an installed app already speaks that shape.
 
-Keep the Windows-voice fallback. A slow or failed generation should speak in
-the wrong accent rather than stall in front of a room.
+~~Keep the Windows-voice fallback.~~ **Not what was built.** The code removed
+the system voice entirely — `useSpeech` is no longer reachable — so a failed
+generation is silence, not a wrong accent. ADR 0010 records the trade and
+why EX-017's pre-flight is what makes it safe.
 
 ---
 

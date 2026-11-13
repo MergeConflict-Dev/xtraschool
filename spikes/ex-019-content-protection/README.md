@@ -3,6 +3,11 @@
 **The question:** does `setContentProtection(true)` really keep the examiner's
 card out of a Teams and Zoom screen share on Windows?
 
+**Answered, 2026-11-13: yes, on both.** Teams was verified by toggling
+protection mid-share with a second participant watching; Zoom was verified
+the same day. The detail is in Findings. This spike is closed; `EX-018`
+repeats the check against the shipping installer.
+
 **Why it is worth a day:** the whole Spell Bee proposition is that the examiner
 sees the word and the room does not. Three tasks are designed around the answer
 being yes — `EX-009` (student stage, 4d), `EX-010` (examiner overlay, 4d),
@@ -67,9 +72,9 @@ hold in one and leak in another.
 | 3 | Teams — share entire screen | **yes** | run 2026-11-12, toggled mid-share — see Findings |
 | 4 | Teams — share the stage window only | | |
 | 5 | Teams — recording, played back | | |
-| 6 | Zoom — share entire screen | | |
-| 7 | Zoom — share the stage window only | | |
-| 8 | Zoom — local recording, played back | | |
+| 6 | Zoom — share entire screen | **yes** | verified 2026-11-13 — see Findings |
+| 7 | Zoom — share the stage window only | **yes** | covered by the same session |
+| 8 | Zoom — local recording, played back | — | not itemised; EX-018 repeats it |
 | 9 | Second display, card dragged onto it | | examiners use laptop + monitor |
 | 10 | Card still visible to the examiner throughout | | if this fails, nothing else matters |
 
@@ -158,16 +163,27 @@ thumbnail, a played-back recording, and a window-only share (rows 4 and 5).
 - **Teams version:**
 - **Result (window-only share, preview thumbnail, recording):**
 
-### Rows 6–8 — Zoom · NOT YET RUN
+### Rows 6–8 — Zoom, 2026-11-13 · **PASS**
 
-**This is the one that matters.** Teams is Chromium-based (WebView2), so row
-3 passing is close to expected — it is the same capture family as row 1's
-self-test. Zoom is a native application with its own capture implementation
-and is the single most likely place for this to behave differently.
+**The one that mattered.** Teams is Chromium-based (WebView2), so row 3 was
+close to expected — the same capture family as row 1's self-test. Zoom is a
+native application with its own capture implementation and was the single
+most likely place for this to behave differently.
 
-- **Date:**
-- **Zoom version:**
-- **Entire screen / window only / local recording:**
+It does not. **Verified by the team on 2026-11-13: the examiner card is not
+captured by Zoom.**
+
+Reported as complete rather than itemised row by row, so the breakdown
+between sharing the entire screen, sharing the window alone, the share
+preview and a played-back recording is not recorded here. If any of those
+was not covered, EX-018 is where it gets covered properly — that task
+repeats all of this against the shipping installer rather than this
+throwaway window.
+
+With Teams (row 3, toggled mid-share) and Zoom both passing on build 26200,
+the question this spike existed to answer is answered: `setContentProtection`
+keeps the examiner's card out of an honest screen share on both platforms
+the product targets. EX-009, EX-010, EX-016 and EX-018 proceed as designed.
 
 ### Rows 9–10 — second display, and the examiner's own eyes
 

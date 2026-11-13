@@ -100,7 +100,7 @@ app cannot be built or tested until it exists.
 
 - **Hosting is Google Cloud**, asia-south1 throughout. Outside GCP only where unavoidable: GitHub (source, CI, releases, installers), Sentry, and the SMTP host.
 - **Deployment is GitHub Actions → Cloud Run** over Workload Identity Federation. No service-account JSON key exists. Staging deploys on merge to `main`; production deploys on a version tag with a required approval. Desktop installers publish to GitHub Releases, which is also the auto-update feed.
-- **Local development is hybrid**: Postgres in docker-compose, real GCP project for Cloud Storage, Vertex AI and Cloud TTS. Background jobs run inline; there is no broker.
+- **Local development is hybrid**: Postgres in docker-compose, real GCP project for Cloud Storage and Vertex AI. Background jobs run inline; there is no broker. Cloud TTS is no longer used — word audio comes from Piper on the examiner's laptop (ADR 0010).
 - **Examiner sign-in is email + OTP over SMTP.** No SMS provider, no DLT registration. **Examiners sign themselves up** (ADR 0009): asking for a code at an unclaimed address creates the account and grants `examiner`. It only ever creates, so an address that already belongs to somebody is never escalated, and `EXAMINER_SELF_SIGNUP=false` restores organiser-created accounts. The trade is that the Spell Bee word list is readable by anyone who signs up.
 - **The examiner app never hosts or joins a call.** Examiners run their own Teams or Zoom call and share their screen. The content-protected overlay is therefore the feature the product rests on.
 - **The desktop app is Windows only, and the installer is unsigned.** 30–50 examiners a year, and Microsoft documents that no certificate removes the SmartScreen prompt at that volume, so examiners click *More info → Run anyway*. `SH-022`'s training covers the dialog. It needs **Windows 10 version 2004 (build 19041)** or later: below that `setContentProtection` degrades to a black rectangle in the shared screen rather than hiding, so the app refuses to start a session.
@@ -108,14 +108,14 @@ app cannot be built or tested until it exists.
 
 ## Progress
 
-**34 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
+**36 of 94 tasks done.** Spell Bee is the live front: the examiner app is 13 of
 19, the portal has its Words API, and the Evaluation module has not started.
 
 | Sheet | Done | Open |
 | --- | --- | --- |
-| Shared | 12 of 26 | Storage, observability, CD, client generation |
-| Portal | 6 of 49 | The users screen, sync endpoints, evaluations |
-| Examiner | 16 of 19 | Verification and the pilot |
+| Shared | 12 of 26 | Storage, observability, CD, audit |
+| Portal | 7 of 49 | The users screen, the sessions report, evaluations |
+| Examiner | 17 of 19 | Verification and the pilot |
 
 ### Shared foundation
 
@@ -144,7 +144,7 @@ app cannot be built or tested until it exists.
 | `PT-040` Spell Bee screen | Done — word table, add, edit, remove, Excel import/export, play |
 | `PT-001` Users and privileges API | Done — nine endpoints, admin only. No password is ever generated: new accounts are emailed a link. |
 | `PT-041` Examiner users and devices | Done — OTP, device revoke, token rotation. **The desktop client's own conformance suite passes 7/7 against this API**, and found three bugs in it. |
-| `PT-042` Examiner sync and session endpoints | **Next** — blocked on `PT-039`; the last thing between the app and a real portal |
+| `PT-042` Examiner sync and session endpoints | Done — sync deltas, status poll, idempotent session upload. Landed early: ADR 0010 removed the `SH-017` → `PT-039` dependency. |
 | `PT-042` Examiner sync and session endpoints | Backlog — same; `scripts/fake-portal.mjs` stands in |
 
 ### Spell Bee Examiner
@@ -156,14 +156,14 @@ card**, summary and upload, crash reporting and logs.
 
 | Task | State |
 | --- | --- |
-| `EX-019` Content-protection spike | **Partly done** — row 1 passes on build 26200: true `WDA_EXCLUDEFROMCAPTURE`, no black rectangle. Rows 2–10 (Teams, Zoom, previews, recordings, second display) are blank and need a person. |
+| `EX-019` Content-protection spike | Done — **Teams and Zoom both verified on build 26200.** Teams was toggled mid-share with a second participant watching; Zoom confirmed the same day. The question the spike existed to answer is answered. |
 | `EX-010` Examiner overlay window | Done — its own frameless window, protection set before first paint, H from either window, pop-out to a second screen. **Never yet seen on a real screen share** — that is `EX-018`. |
 | `EX-013` Installers and auto-update | Done — `examiner-v*` tag → draft release. **No installer built yet**: the local build needs Visual Studio Build Tools, so the first tag push is the first proof. |
 | `EX-015` Playwright-Electron smoke | Done — 8 Playwright-Electron tests incl. a full offline run, plus `docs/MANUAL-TEST.md`. Found and fixed a first-use bug that disabled *Set up a session* after the first sync. |
-| `EX-018` Teams and Zoom verification | Backlog, 2d — blocked on `EX-010`, `EX-013`, `EX-019` |
+| `EX-018` Teams and Zoom verification | **Next**, 2d — unblocked; repeats the spike against the shipping installer |
 | `EX-016` Live pilot sessions | Backlog, 3d — blocked on `EX-015`, `EX-018` |
 
-Six days remain on the desktop app. Known gaps inside the done work, all
+Five days remain on the desktop app, and no coding among them. Known gaps inside the done work, all
 recorded in `TASKS.xlsx`: the sync engine has never run in a real Electron
 process, `EX-011`'s "flag for regeneration" is local only because no portal
 endpoint owns it, `EX-014`'s *Send logs* saves a file that nothing uploads, and

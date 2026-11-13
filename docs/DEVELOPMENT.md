@@ -210,7 +210,27 @@ Workers: concurrency configured per run; spend cap per folder pauses the queue; 
 Provider interface `ScorerProvider.flag(image) / score(image, rubric, context, references)`. Production Gemini on Vertex (asia-south1), tiers `flag` (Flash-Lite), `score` (Flash), `rescore` (Pro). Images resized to 1024 px, prompt prefix cached, structured JSON output with schema validation, temperature 0, model string and prompt hash pinned on the rubric version, raw reply stored. Handwriting: per-passage transcription + local word diff → accuracy; drawing: references of the same class included. Fake provider for local/test.
 
 ### 3.7 Text-to-speech
-On word create/update, `generate_word_audio` calls Google Cloud TTS (`en-GB-Neural2-B`, the British male, speaking rate 0.85) and stores `words/{id}/{hash}.mp3` in GCS; the word row keeps `audio_key` and `audio_hash`. **The hash is of the text, not of the text and the voice**, so changing `TTS_VOICE` does not by itself regenerate anything already generated — clips keep the voice they were made with until something forces a rebuild. Decide the voice before the first run, or make the hash cover it. Examiner sync delivers signed URLs; the desktop app downloads and caches the files so every student hears the same voice offline. Browser `speechSynthesis` is a fallback only.
+**Superseded by ADR 0010.** Word audio is not generated in the portal and not
+stored in Cloud Storage. The desktop app bundles Piper and synthesises each
+word on the laptop as a session needs it, caching into the `audio` table it
+already owns — so the exam runs with no network, no signed URLs and no TTS
+key on fifty machines. `PT-039` is not being built, and `SH-017` is therefore
+not on the desktop app's path.
+
+One voice, `en_GB-alan-medium`, with the binary pinned to `rhasspy/piper`
+2023.11.14-2: it is the last release shipping a standalone executable, and it
+cannot load models trained with a later Piper. Changing the voice means
+changing the integration, not the filename. `alan`'s dataset is "All Rights
+Reserved" and fine for an internal tool, not for a product.
+
+The portal's admin screen keeps browser `speechSynthesis` as a preview for
+whoever is typing the list. The desktop app has **no fallback voice**: Piper
+speaks every word or nothing does, which is why EX-017's pre-flight sound
+check has to keep working.
+
+`words.audio_key` and `audio_hash` stay null, and the sync contract keeps
+`audio_url` and `audio_hash` because an installed app already speaks that
+shape.
 
 ### 3.8 Transactional email (SMTP)
 
