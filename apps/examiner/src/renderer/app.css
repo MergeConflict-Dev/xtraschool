@@ -163,7 +163,8 @@
 .signin__brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  margin-bottom: 22px;
 }
 
 .signin__brand div {

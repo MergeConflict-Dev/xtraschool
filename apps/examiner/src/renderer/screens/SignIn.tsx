@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 
-import { Button, Input, toast } from '@extraschool/ui'
+import { BeeIllustration, Button, Input, toast } from '@extraschool/ui'
 
+import logoUrl from '../../../../../assets/logo-wordmark.png'
 import type { AuthError, AuthState, Device, SignedOutReason } from '../../shared/auth'
 import { OtpInput } from '../components/OtpInput'
 
@@ -152,9 +153,20 @@ export function SignIn({ device, reason, onSignedIn }: SignInProps) {
       <div className="signin__form">
         <form onSubmit={onSubmit} noValidate>
           <div className="signin__brand">
-            <span className="shell__mark" aria-hidden="true" />
+            {/* The same lockup as the top bar. This block had an empty mark
+                and the name as text, so the first screen anybody sees showed
+                neither the bee nor the wordmark. */}
+            <span className="shell__mark">
+              <BeeIllustration size={30} />
+            </span>
             <div>
-              <strong>ExtraSchool</strong>
+              <img
+                className="shell__logo"
+                src={logoUrl}
+                alt="ExtraSchool"
+                width={520}
+                height={95}
+              />
               <span>Spell Bee · Examiner app</span>
             </div>
           </div>
