@@ -13,11 +13,22 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import quote
 
-from pydantic import Field, PostgresDsn, ValidationInfo, field_validator
+from pydantic import (
+    Field,
+    PostgresDsn,
+    TypeAdapter,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "staging", "production"]
+
+#: Validates an assembled Cloud SQL DSN the same way the field itself would.
+_PG_DSN = TypeAdapter(PostgresDsn)
 
 
 class Settings(BaseSettings):
@@ -35,7 +46,22 @@ class Settings(BaseSettings):
     secret_key: str = Field(min_length=16)
 
     # --- database -------------------------------------------------------
-    database_url: PostgresDsn
+    #: Set directly in development, where it points at docker-compose. On
+    #: Cloud Run it is assembled from the four db_* values below instead, so
+    #: it is optional here and `_require_a_database` enforces that one of the
+    #: two arrived.
+    database_url: PostgresDsn | None = None
+    #: project:region:instance, as Cloud SQL names an instance. Cloud Run
+    #: mounts that instance's socket at /cloudsql/<connection_name>.
+    db_connection_name: str = ""
+    #: Defaults match infra/terraform/env/data.tf, which creates both.
+    db_user: str = "extraschool"
+    db_name: str = "extraschool"
+    #: A Secret Manager reference on Cloud Run, which is the point of
+    #: assembling the URL here rather than passing a whole one: a DSN set as
+    #: an environment variable would carry the password in the service
+    #: definition, readable by anyone holding run.services.get.
+    db_password: str = ""
     db_pool_size: int = Field(default=5, ge=1, le=20)
     db_max_overflow: int = Field(default=5, ge=0, le=20)
     # Cloud SQL micro allows few connections and Cloud Run can start many
@@ -148,6 +174,51 @@ class Settings(BaseSettings):
             )
         return v
 
+    @model_validator(mode="after")
+    def _require_a_database(self) -> Settings:
+        """One of the two ways of naming a database has to have been used.
+
+        Refusing at import is the whole point: a container that starts
+        without a database and discovers it on the first request fails during
+        a session rather than during a deploy.
+        """
+        if self.database_url is not None:
+            return self
+        if not self.db_connection_name:
+            raise ValueError(
+                "No database configured. Set DATABASE_URL, or set "
+                "DB_CONNECTION_NAME (with DB_USER, DB_NAME and DB_PASSWORD) "
+                "to reach Cloud SQL over its socket."
+            )
+        self.database_url = _PG_DSN.validate_python(self.cloud_sql_url)
+        return self
+
+    @property
+    def cloud_sql_url(self) -> str:
+        """A DSN for the Unix socket Cloud Run mounts for the instance.
+
+        `localhost` is a placeholder rather than a destination, and both
+        halves of that are load-bearing. PostgresDsn rejects a URL with an
+        empty host, so something has to occupy that position; SQLAlchemy then
+        discards it in favour of the `host` query parameter, which libpq
+        reads as a socket directory because it begins with a slash.
+
+        The obvious alternative -- putting the socket path in the host
+        position, percent-encoded -- is a trap. It passes validation and then
+        fails to connect, because SQLAlchemy hands the host to psycopg still
+        encoded, and libpq goes looking for a machine named
+        `%2Fcloudsql%2F...`. Verified both ways before choosing this one.
+        """
+        # The generated password is alphanumeric (random_password has
+        # special = false), so this quotes nothing today. It is here so that
+        # a hand-set password with an @ or a / in it cannot silently produce
+        # a URL that parses as something else entirely.
+        password = quote(self.db_password, safe="")
+        return (
+            f"postgresql://{self.db_user}:{password}@localhost"
+            f"/{self.db_name}?host=/cloudsql/{self.db_connection_name}"
+        )
+
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
@@ -164,6 +235,8 @@ class Settings(BaseSettings):
     @property
     def sqlalchemy_url(self) -> str:
         """SQLAlchemy wants the driver in the scheme; psycopg does not."""
+        if self.database_url is None:  # pragma: no cover - the validator refuses this
+            raise RuntimeError("database_url is unset; _require_a_database should have refused.")
         url = str(self.database_url)
         if url.startswith("postgresql://"):
             return url.replace("postgresql://", "postgresql+psycopg://", 1)

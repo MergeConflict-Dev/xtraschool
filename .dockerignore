@@ -1,0 +1,60 @@
+# What the Docker daemon must not be asked to read.
+#
+# The build context is the repository root, because the API is a uv workspace
+# member that imports extraschool-core from packages/. Without this file that
+# context includes node_modules, two virtualenvs, the Electron build output
+# and ~100 MB of bundled Piper voice -- none of which any image uses, all of
+# which is copied over the daemon socket before the first instruction runs.
+
+# Dependency trees, restored inside the image from lockfiles instead.
+node_modules/
+**/node_modules/
+.venv/
+**/.venv/
+.pnpm-store/
+
+# Build output.
+dist/
+**/dist/
+build/
+**/build/
+out/
+**/out/
+**/.vite/
+**/*.tsbuildinfo
+
+# The desktop app: never part of a server image, and the largest thing here.
+apps/examiner/
+
+# Python caches.
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+
+# Local state and secrets. A .env copied into an image would override the
+# environment Cloud Run sets, and would ship a developer's credentials.
+.env
+.env.*
+!.env.example
+mail-sink/
+*.sqlite
+*.sqlite3
+
+# Version control and CI.
+.git/
+.github/
+.gitignore
+
+# Terraform, including state that holds the database password.
+infra/terraform/**/.terraform/
+infra/terraform/**/*.tfstate
+infra/terraform/**/*.tfstate.*
+
+# Scratch areas that are deliberately not part of any build.
+prototype/
+spikes/
+docs/

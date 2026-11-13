@@ -1,0 +1,195 @@
+# Continuous deployment (SH-023).
+#
+# Merge to main deploys staging. A v* tag deploys production, and those jobs
+# name the `production` GitHub Environment, which carries a required
+# reviewer -- the gate is GitHub's, not a condition written in this file.
+#
+# No service-account key is involved anywhere (ADR 0004). Each job exchanges
+# its GitHub OIDC token for short-lived Google credentials through Workload
+# Identity Federation, and the trust is pinned to this repository on the
+# Google side. Staging's deploy identity is further restricted to
+# refs/heads/main and production's to the production environment, so a job
+# running anywhere else cannot assume either.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+# Deploys queue rather than overwrite one another, and a run in flight is
+# never cancelled: the migration job and the traffic shift are not steps to
+# interrupt half way.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  PROJECT_ID: xtraschool-513706
+  PROJECT_NUMBER: "866045239944"
+  REGION: asia-south1
+  REGISTRY: asia-south1-docker.pkg.dev
+  NODE_VERSION: "22.18.0"
+
+jobs:
+  # ------------------------------------------------------------------ plan
+  plan:
+    name: Which environment
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      environment: ${{ steps.pick.outputs.environment }}
+      prefix: ${{ steps.pick.outputs.prefix }}
+      site: ${{ steps.pick.outputs.site }}
+    steps:
+      - name: A tag means production, main means staging
+        id: pick
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            environment=production
+          else
+            environment=staging
+          fi
+          {
+            echo "environment=${environment}"
+            echo "prefix=es-${environment}"
+            echo "site=${PROJECT_ID}-${environment}"
+          } >> "$GITHUB_OUTPUT"
+          echo "::notice::Deploying ${environment} from ${GITHUB_REF}"
+
+  # ----------------------------------------------------------------- image
+  image:
+    name: Build and push the api image
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Named here so the OIDC token carries the `environment` claim that
+    # production's principalSet requires. Without it a production deploy
+    # cannot federate at all, which is the intended failure.
+    environment: ${{ needs.plan.outputs.environment }}
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: google-github-actions/auth@v3.0.0
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: ${{ needs.plan.outputs.prefix }}-deploy@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v3.0.1
+
+      - name: Let docker speak to Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGISTRY }} --quiet
+
+      - uses: docker/setup-buildx-action@v3.11.1
+
+      - name: Build and push
+        id: push
+        run: |
+          set -euo pipefail
+          repo="${REGISTRY}/${PROJECT_ID}/containers/api"
+
+          # The commit tag is for a human reading the registry. What gets
+          # deployed is the digest below: a tag can be moved afterwards, and
+          # "which build is live" should not be a question with two answers.
+          docker buildx build \
+            --file apps/api/Dockerfile \
+            --tag "${repo}:${GITHUB_SHA}" \
+            --cache-from "type=registry,ref=${repo}:buildcache" \
+            --cache-to "type=registry,ref=${repo}:buildcache,mode=max" \
+            --metadata-file metadata.json \
+            --push \
+            .
+
+          digest="$(jq -r '."containerimage.digest"' metadata.json)"
+          test -n "${digest}" && test "${digest}" != "null"
+          echo "image=${repo}@${digest}" >> "$GITHUB_OUTPUT"
+          echo "::notice::Pushed ${repo}@${digest}"
+
+  # --------------------------------------------------------------- release
+  release:
+    name: Migrate, then deploy
+    needs: [plan, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ needs.plan.outputs.environment }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: google-github-actions/auth@v3.0.0
+        with:
+          project_id: ${{ env.PROJECT_ID }}
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: ${{ needs.plan.outputs.prefix }}-deploy@${{ env.PROJECT_ID }}.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v3.0.1
+
+      # Migrations run to completion before anything serves the new code, and
+      # the job exits non-zero if they fail, which stops the deploy here with
+      # the old revision still taking traffic.
+      #
+      # Not on service startup: Cloud Run starts instances concurrently, so
+      # they would race for the same lock, and a failure would surface as a
+      # revision that never goes healthy rather than as a step that failed.
+      - name: Alembic, as a Cloud Run Job
+        run: |
+          set -euo pipefail
+          job="${{ needs.plan.outputs.prefix }}-migrate"
+          gcloud run jobs update "${job}" \
+            --image "${{ needs.image.outputs.image }}" \
+            --region "${REGION}" --project "${PROJECT_ID}" --quiet
+          gcloud run jobs execute "${job}" \
+            --region "${REGION}" --project "${PROJECT_ID}" --wait --quiet
+
+      # `services update`, not `run deploy`: this changes the image and
+      # nothing else. Scaling, secrets and the Cloud SQL socket belong to
+      # Terraform, and a deploy should not be able to quietly rewrite them.
+      - name: Deploy the api
+        run: |
+          set -euo pipefail
+          gcloud run services update "${{ needs.plan.outputs.prefix }}-api" \
+            --image "${{ needs.image.outputs.image }}" \
+            --region "${REGION}" --project "${PROJECT_ID}" --quiet
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # No API URL is baked in. The portal calls /api on its own origin and
+      # Firebase Hosting rewrites that to Cloud Run (ADR 0008), which is what
+      # keeps the session cookie first-party.
+      - name: Build the portal
+        run: pnpm --filter @extraschool/web build
+
+      # firebase-tools picks up the federated credentials the auth step wrote,
+      # so there is no FIREBASE_TOKEN secret either.
+      - name: Deploy the portal
+        working-directory: apps/web
+        run: |
+          set -euo pipefail
+          npx --yes firebase-tools@14.24.0 deploy \
+            --only "hosting:${{ needs.plan.outputs.site }}" \
+            --project "${PROJECT_ID}" \
+            --non-interactive
+
+      - name: Where it landed
+        run: |
+          set -euo pipefail
+          api_url="$(gcloud run services describe "${{ needs.plan.outputs.prefix }}-api" \
+            --region "${REGION}" --project "${PROJECT_ID}" --format='value(status.url)')"
+          echo "::notice::Portal https://${{ needs.plan.outputs.site }}.web.app"
+          echo "::notice::API ${api_url}"

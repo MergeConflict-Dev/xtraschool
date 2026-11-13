@@ -43,6 +43,12 @@ gcp-credentials*.json
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+# ...except these two, which hold no secrets -- an environment name, the
+# staging flags and a disk tier. Ignoring them is the usual default and it
+# was wrong here: they are the record of what is switched on in each
+# environment, and with them untracked that record lived on one laptop.
+!infra/terraform/env/staging.tfvars
+!infra/terraform/env/production.tfvars
 .terraform.lock.hcl
 
 # Local data

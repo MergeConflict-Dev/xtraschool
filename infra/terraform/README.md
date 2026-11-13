@@ -116,7 +116,7 @@ scramble.
 | Stage | Flag | When |
 | --- | --- | --- |
 | 1 | *(always)* | APIs, registry, WIF, service accounts, buckets, secrets, budget |
-| 2 | `enable_data`, `enable_runtime` | first staging deploy, `SH-023` |
+| 2 | `enable_data`, `enable_runtime` | **on for staging** since `SH-023`; still off for production |
 | 3 | *(none needed)* | release, week 12–14 — production `env/` apply, no new services |
 
 There is no `enable_edge`. The load balancer, Cloud Armor and Cloud DNS that
@@ -152,6 +152,29 @@ which carries a required reviewer.
 
 If you ever find yourself about to run `gcloud iam service-accounts keys create`,
 something has gone wrong. Ask instead why the workload cannot federate.
+
+## The API is invocable without credentials, on purpose
+
+Firebase Hosting's rewrite reaches Cloud Run as an **anonymous caller**. It
+presents no identity and there is no way to make it present one — Firebase's
+own setup guide says to allow unauthenticated invocations for exactly this
+case. So `enable_runtime` sets `invoker_iam_disabled = true` on the service.
+
+Two things follow, and neither is obvious from the resource:
+
+- **This is not `allUsers`.** It has the same effect, but the project sits
+  under an organization whose `iam.allowedPolicyMemberDomains` policy permits
+  a single customer id, so an `allUsers` IAM binding is refused outright.
+  Disabling the invoker check is the only route that works here.
+- **The application is the security boundary**, not the platform. Every route
+  requires a session, and the login throttles are in `settings.py` rather than
+  at the edge, because ADR 0008 dropped the load balancer and took Cloud Armor
+  with it. If that ever stops being enough, the answer is a load balancer in
+  front at $21.90/month, not an IAM change.
+
+The alternative — Hosting serving the SPA on one origin while the browser
+calls Cloud Run on another — breaks the `SameSite=Lax` session cookie, which
+is the same reason `vite.config.ts` proxies `/api` in development.
 
 ## Secrets
 

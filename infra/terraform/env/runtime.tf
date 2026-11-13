@@ -54,9 +54,23 @@ resource "google_cloud_run_v2_service" "api" {
 
   deletion_protection = var.environment == "production"
 
-  # Only Firebase Hosting's rewrite and Cloud Tasks reach this service, both
-  # of which authenticate. It is not on the public internet.
+  # Reachable from the internet, because Firebase Hosting's rewrite arrives
+  # as an anonymous caller and there is no way to make it do otherwise.
+  # Cloud Tasks does authenticate, with an OIDC token.
   ingress = "INGRESS_TRAFFIC_ALL"
+
+  # Skip the IAM check on invocation rather than granting roles/run.invoker to
+  # allUsers. The two are equivalent in effect, and this one is the only one
+  # available: this project sits under an organization whose
+  # iam.allowedPolicyMemberDomains policy permits exactly one customer id, so
+  # an allUsers binding is refused outright. Checked before writing this, not
+  # discovered during an apply.
+  #
+  # What protects the service is the application. Every route requires a
+  # session, and the login throttles in settings.py live in the application
+  # rather than at the edge precisely because ADR 0008 dropped the load
+  # balancer and Cloud Armor with it.
+  invoker_iam_disabled = true
 
   template {
     service_account = google_service_account.api.email
@@ -127,11 +141,30 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.enable_runtime ? google_service_account.tasks[0].email : ""
       }
 
+      # The application assembles its own DSN from these rather than being
+      # handed a whole DATABASE_URL, so that the password stays a Secret
+      # Manager reference below. A URL passed as a plain environment variable
+      # would carry the password in the service definition, where anyone with
+      # run.services.get could read it.
       dynamic "env" {
         for_each = var.enable_data ? [1] : []
         content {
           name  = "DB_CONNECTION_NAME"
           value = google_sql_database_instance.pg[0].connection_name
+        }
+      }
+      dynamic "env" {
+        for_each = var.enable_data ? [1] : []
+        content {
+          name  = "DB_NAME"
+          value = google_sql_database.app[0].name
+        }
+      }
+      dynamic "env" {
+        for_each = var.enable_data ? [1] : []
+        content {
+          name  = "DB_USER"
+          value = google_sql_user.app[0].name
         }
       }
 
@@ -157,6 +190,18 @@ resource "google_cloud_run_v2_service" "api" {
             secret  = google_secret_manager_secret.db_password.secret_id
             version = "latest"
           }
+        }
+      }
+
+      # Declaring the volume is not enough -- it has to be mounted, or the
+      # socket never appears in the container and DB_CONNECTION_NAME points
+      # at a path that does not exist. In the v1 API the Cloud SQL annotation
+      # did both, which is why this is easy to leave out.
+      dynamic "volume_mounts" {
+        for_each = var.enable_data ? [1] : []
+        content {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
         }
       }
     }
@@ -185,6 +230,125 @@ resource "google_cloud_run_v2_service" "api" {
   }
 }
 
+# ------------------------------------------------------------- migrations
+
+# Alembic, as a job rather than as something the service does on startup.
+#
+# Startup migration is the usual shortcut and it is wrong on Cloud Run: the
+# platform starts instances concurrently, so N containers would race to take
+# the same lock, and a failed migration would surface as a revision that will
+# not go healthy rather than as a step that failed. As a job it runs once,
+# finishes before traffic shifts, and its exit code stops the deploy.
+#
+# The image is the same one the service runs -- CI passes the identical digest
+# to both -- so a migration can never be from a different build than the code
+# that expects it.
+resource "google_cloud_run_v2_job" "migrate" {
+  count = var.enable_runtime && var.enable_data ? 1 : 0
+
+  project  = var.project_id
+  name     = "${local.prefix}-migrate"
+  location = var.region
+
+  deletion_protection = false
+
+  template {
+    template {
+      service_account = google_service_account.api.email
+
+      # One attempt. A migration that failed will fail again the same way,
+      # and a retry only widens the window in which half of it has been
+      # applied. The deploy stops and a person looks.
+      max_retries = 0
+      timeout     = "900s"
+
+      containers {
+        image   = var.api_image
+        command = ["alembic"]
+        args    = ["upgrade", "head"]
+
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+
+        env {
+          name  = "ENVIRONMENT"
+          value = var.environment
+        }
+        env {
+          name  = "DB_CONNECTION_NAME"
+          value = google_sql_database_instance.pg[0].connection_name
+        }
+        env {
+          name  = "DB_NAME"
+          value = google_sql_database.app[0].name
+        }
+        env {
+          name  = "DB_USER"
+          value = google_sql_user.app[0].name
+        }
+        env {
+          name = "DB_PASSWORD"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.db_password.secret_id
+              version = "latest"
+            }
+          }
+        }
+        # Not used by any migration, but Settings validates at import and
+        # refuses to build without one. Better that than making the
+        # application's own guard conditional on who is importing it.
+        env {
+          name = "SECRET_KEY"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.app["secret-key"].secret_id
+              version = "latest"
+            }
+          }
+        }
+
+        volume_mounts {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
+      }
+
+      volumes {
+        name = "cloudsql"
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.pg[0].connection_name]
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    # As with the service: Terraform owns the job, CI owns the image in it.
+    ignore_changes = [
+      template[0].template[0].containers[0].image,
+      client,
+      client_version,
+    ]
+  }
+}
+
+# Update the job's image and run it. roles/run.developer carries run.jobs.run
+# and the executions permissions, scoped to this one job.
+resource "google_cloud_run_v2_job_iam_member" "deploy_migrate" {
+  count = var.enable_runtime && var.enable_data ? 1 : 0
+
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_job.migrate[0].name
+  role     = "roles/run.developer"
+  member   = "serviceAccount:${google_service_account.deploy.email}"
+}
+
 # Deploy revisions to this one service. Scoped to the service, so a staging
 # deploy cannot touch production even though they share a project.
 resource "google_cloud_run_v2_service_iam_member" "deploy" {
@@ -208,17 +372,20 @@ resource "google_cloud_run_v2_service_iam_member" "tasks_invoke" {
   member   = "serviceAccount:${google_service_account.tasks[0].email}"
 }
 
-# Firebase Hosting's rewrite calls the service on behalf of a browser, so the
-# Firebase service agent needs to invoke it too.
-resource "google_cloud_run_v2_service_iam_member" "firebase_invoke" {
-  count = var.enable_runtime ? 1 : 0
-
-  project  = var.project_id
-  location = var.region
-  name     = google_cloud_run_v2_service.api[0].name
-  role     = "roles/run.invoker"
-  member   = "serviceAccount:firebase-app-hosting-compute@${var.project_id}.iam.gserviceaccount.com"
-}
+# There is deliberately no invoker grant for Firebase Hosting here.
+#
+# One used to name firebase-app-hosting-compute@, which was wrong twice over:
+# that is the service agent for Firebase *App* Hosting, a different product,
+# and Firebase Hosting's rewrite does not present an identity at all.
+# Firebase's own setup guide tells you to answer yes to "allow unauthenticated
+# invocations" for exactly this reason. Left as it was, every call the portal
+# made through /api would have come back 403 on the first deploy.
+#
+# invoker_iam_disabled on the service above replaces it. The alternative --
+# Hosting serving the SPA from one origin while the browser calls Cloud Run on
+# another -- breaks the SameSite=Lax session cookie the portal depends on,
+# which is the same reason vite.config.ts proxies /api in development. One
+# origin is the design; a publicly invocable API is its price.
 
 # The queue builds its OIDC tokens as this account, so it must be able to
 # impersonate itself — the same pattern as signing GCS URLs without a key.
@@ -236,4 +403,15 @@ output "api_url" {
 
 output "task_queue" {
   value = var.enable_runtime ? google_cloud_tasks_queue.default[0].id : null
+}
+
+# The names CI deploys to. Emitted rather than reconstructed in the workflow,
+# so renaming an environment does not silently leave a deploy pointing at a
+# service that no longer exists.
+output "api_service" {
+  value = var.enable_runtime ? google_cloud_run_v2_service.api[0].name : null
+}
+
+output "migrate_job" {
+  value = var.enable_runtime && var.enable_data ? google_cloud_run_v2_job.migrate[0].name : null
 }
