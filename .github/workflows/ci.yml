@@ -143,6 +143,16 @@ jobs:
       - name: Typecheck the e2e suite
         run: pnpm --filter @extraschool/examiner exec tsc --noEmit -p e2e/tsconfig.json
 
+      # Piper's binary and voice, 98 MB that never change for a given pin.
+      # The build step fetches them if they are absent, so this only decides
+      # whether that fetch costs a download or nothing. Keyed on the script,
+      # because that is where the versions and the digests live.
+      - name: Cache Piper
+        uses: actions/cache@v4.2.3
+        with:
+          path: apps/examiner/resources/piper
+          key: piper-${{ runner.os }}-${{ hashFiles('apps/examiner/scripts/fetch-piper.mjs') }}
+
       - name: Build the app
         run: pnpm --filter @extraschool/examiner build
 

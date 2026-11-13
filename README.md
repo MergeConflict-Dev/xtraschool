@@ -23,6 +23,24 @@ make check          # everything CI runs
 | `uv run alembic upgrade head` | Apply migrations |
 | `make dev-check` | Verify Postgres, task queue, GCP config and mail settings |
 
+### The examiner app downloads its voice on first run
+
+The Spell Bee Examiner speaks every word with [Piper](https://github.com/rhasspy/piper),
+running on the laptop rather than in the cloud. Its binary and the
+`en_GB-alan-medium` voice are 98 MB that never change, so they are fetched into
+`apps/examiner/resources/piper/` rather than committed — a repository carrying
+them would make every clone pay for them forever.
+
+`pnpm --filter @extraschool/examiner dev` (and `build`) fetch them if they are
+missing, so there is nothing to remember. To do it ahead of time:
+
+```bash
+pnpm --filter @extraschool/examiner fetch:piper
+```
+
+There is no fallback voice. Without these files the app runs but says nothing,
+which is why the fetch is part of `dev` and `build` rather than a setup step.
+
 ### Local ports are deliberately unusual
 
 Postgres is on **15432**, bound to `127.0.0.1` only.
