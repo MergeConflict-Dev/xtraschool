@@ -52,6 +52,16 @@ interface Props {
   newWords: { pending: number; refresh: () => void }
   /** Bumped when a sync started elsewhere changed the rows on screen. */
   reloadToken?: number
+  /**
+   * The diagnostics screen, if there is one to show.
+   *
+   * Here rather than in the account menu, which is where it used to be: an
+   * examiner never needs it, and it was taking up a line beside Sign out.
+   * It still has to be reachable, because it is what somebody on the phone
+   * to support is asked to read out, so it sits quietly at the end of the
+   * screen they are already looking at.
+   */
+  onDiagnostics?: () => void
 }
 
 function whenSynced(iso: string | null): string {
@@ -63,7 +73,14 @@ function whenSynced(iso: string | null): string {
   return then.toLocaleString()
 }
 
-export function WordList({ counts, onSetUpSession, sync, newWords, reloadToken = 0 }: Props) {
+export function WordList({
+  counts,
+  onSetUpSession,
+  sync,
+  newWords,
+  reloadToken = 0,
+  onDiagnostics,
+}: Props) {
   const [page, setPage] = useState<WordPage | null>(null)
   const [q, setQ] = useState('')
   const [level, setLevel] = useState<Level | 'all'>('all')
@@ -332,6 +349,14 @@ export function WordList({ counts, onSetUpSession, sync, newWords, reloadToken =
           />
         )}
       </Card>
+
+      {onDiagnostics && (
+        <p className="words__diagnostics">
+          <button type="button" onClick={onDiagnostics}>
+            Diagnostics
+          </button>
+        </p>
+      )}
     </main>
   )
 }

@@ -21,6 +21,8 @@ import type {
 } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
 import { Diagnostics } from './components/Diagnostics'
+import { ProfileMenu } from './components/ProfileMenu'
+import { ThemeSwitch } from './components/ThemeSwitch'
 import logoUrl from '../../../../assets/logo-wordmark.png'
 import { PreFlight } from './screens/PreFlight'
 import { useNewWords } from './hooks/useNewWords'
@@ -251,32 +253,24 @@ export function App() {
             {newWords.pending > 0 && !sync.syncing ? `Sync ${newWords.pending} new` : 'Sync words'}
           </Button>
 
-          <div className="shell__who">
-            <strong>{auth.examiner.name}</strong>
-            <span>{auth.examiner.email}</span>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          >
-            {theme === 'dark' ? 'Light' : 'Dark'}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setView(view === 'diagnostics' ? 'words' : 'diagnostics')}
-          >
-            {view === 'diagnostics' ? 'Words' : 'Diagnostics'}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            loading={signingOut}
-            onClick={() => void signOut(false)}
-          >
-            Sign out
-          </Button>
+          {/* Out in the bar rather than inside the menu: appearance is
+              flipped by the hour as the light in a hall changes, and a
+              switch shows which one you are in as well as offering the
+              other. A menu line reading "Dark appearance" did neither. */}
+          <ThemeSwitch
+            dark={theme === 'dark'}
+            onToggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          />
+
+          {/* Everything about the person, behind one control. The bar had
+              five things in it and only one of them -- Sync -- is touched
+              during a session. */}
+          <ProfileMenu
+            examiner={auth.examiner}
+            device={auth.device}
+            onSignOut={() => void signOut(false)}
+            signingOut={signingOut}
+          />
         </div>
       </header>
 
@@ -319,6 +313,7 @@ export function App() {
               sync={sync}
               newWords={newWords}
               reloadToken={syncTick}
+              onDiagnostics={() => setView('diagnostics')}
             />
           )}
 
