@@ -21,6 +21,7 @@ import type {
 } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
 import { Diagnostics } from './components/Diagnostics'
+import logoUrl from '../../../../assets/logo-wordmark.png'
 import { PreFlight } from './screens/PreFlight'
 import { useNewWords } from './hooks/useNewWords'
 import { useSync } from './hooks/useSync'
@@ -221,11 +222,14 @@ export function App() {
       <header className="shell__bar">
         <div className="shell__brand">
           <span className="shell__mark">
-            <BeeIllustration size={28} />
+            <BeeIllustration size={30} />
           </span>
           <div>
-            <strong>Spell Bee Examiner</strong>
-            <span>ExtraSchool</span>
+            {/* The wordmark carries the brand; the line under it says which
+                app this is. The two were the other way round, which made
+                every ExtraSchool app look like a different product. */}
+            <img className="shell__logo" src={logoUrl} alt="ExtraSchool" width={520} height={95} />
+            <span>Spell Bee · Examiner app</span>
           </div>
         </div>
 

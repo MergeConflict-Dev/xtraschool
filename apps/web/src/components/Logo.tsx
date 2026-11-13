@@ -1,4 +1,4 @@
-import logoUrl from '../../../../assets/logo.png'
+import logoUrl from '../../../../assets/logo-wordmark.png'
 
 /**
  * The ExtraSchool wordmark (DESIGN.md 6).
@@ -6,23 +6,22 @@ import logoUrl from '../../../../assets/logo.png'
  * Imported from `assets/` rather than copied into `public/`, so there is one
  * file and it cannot go stale. Vite fingerprints it into the build.
  *
- * NOTE: `assets/logo.png` is a WebP file with a .png extension. Browsers
- * sniff the bytes, so it renders, and the import works — but anything that
- * trusts the extension (an icon pipeline, electron-builder, Pillow) will
- * refuse it. Worth renaming at some point; not worth breaking every existing
- * reference for today.
+ * **This is the dark-text variant.** The artwork as supplied has "Extra" in
+ * orange and "School!" in white, for dark backgrounds — on this off-white
+ * page it read as "Extra" followed by nothing. `logo-wordmark-reverse.png`
+ * is the original, for anywhere dark enough to carry it.
  *
- * `width` and `height` are the intrinsic 217 × 51, scaled by CSS. Without
- * them the header reflows when the image arrives, which on a cold load is
- * the first thing anybody sees the page do.
+ * `width` and `height` are the intrinsic size, scaled by CSS. Without them
+ * the header reflows when the image arrives, which on a cold load is the
+ * first thing anybody sees the page do.
  */
 export function Logo({ size = 'sign-in' }: { size?: 'header' | 'sign-in' }) {
   return (
     <img
       src={logoUrl}
       alt="ExtraSchool"
-      width={217}
-      height={51}
+      width={520}
+      height={95}
       className={size === 'header' ? 'es-logo es-logo--header' : 'es-logo'}
     />
   )
