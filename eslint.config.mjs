@@ -87,12 +87,20 @@ export default tseslint.config(
     files: [
       '**/*.config.{js,mjs,cjs,ts,mts}',
       '*.{js,mjs,cjs}',
-      'apps/*/scripts/*.mjs',
-      'infra/scripts/*.mjs',
+      'apps/*/scripts/*.{mjs,cjs}',
+      'infra/scripts/*.{mjs,cjs}',
     ],
     extends: [tseslint.configs.disableTypeChecked],
     languageOptions: {
       globals: { ...globals.node },
+    },
+    rules: {
+      // A .cjs file in this list is CommonJS on purpose, not by accident:
+      // Electron never resolves `app.whenReady()` in an ESM main script, so
+      // scripts/make-icon.cjs has to use require. Forbidding it there would
+      // only invite somebody to "fix" it back into a script that exits 0
+      // having silently done nothing.
+      '@typescript-eslint/no-require-imports': 'off',
     },
   },
 

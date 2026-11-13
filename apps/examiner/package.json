@@ -2,7 +2,7 @@
   "name": "@extraschool/examiner",
   "version": "0.0.0",
   "author": "Merge Conflict Studios",
-  "description": "Spell Bee examiner desktop app — Windows only",
+  "description": "Spell Bee examiner desktop app \u2014 Windows only",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
@@ -17,7 +17,8 @@
     "package": "pnpm run build && electron-builder --win --publish never",
     "portal:fake": "node scripts/fake-portal.mjs",
     "seed:words": "node scripts/seed-words.mjs",
-    "fetch:piper": "node scripts/fetch-piper.mjs"
+    "fetch:piper": "node scripts/fetch-piper.mjs",
+    "make:icon": "electron scripts/make-icon.cjs"
   },
   "dependencies": {
     "@extraschool/api-client": "workspace:*",

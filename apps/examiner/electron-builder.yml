@@ -13,11 +13,9 @@ directories:
   output: release
   buildResources: build
 
-# NOTE: build/ has no icon in it. The installer and the app therefore carry
-# Electron's default one, which is the wrong thing to hand an examiner.
-# assets/logo.png cannot be used as it stands: it is a WebP file with a .png
-# extension, and electron-builder reads the extension. It needs a real
-# 256x256 .ico at build/icon.ico.
+# build/icon.ico is generated from assets/icon.png by `make:icon`, using
+# Electron's own nativeImage -- see build/README.md. electron-builder finds
+# it by convention from directories.buildResources above.
 
 files:
   - out/**
