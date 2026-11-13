@@ -46,13 +46,29 @@ resource "google_sql_database_instance" "pg" {
     }
 
     ip_configuration {
-      # No public IP. Cloud Run connects over the Cloud SQL socket, which does
-      # not need one, and nothing else should be reaching this database.
-      ipv4_enabled = false
-
-      # Without a VPC there is no private network to attach to either; the
-      # socket path is the only route in. Local development uses
+      # A public IP, which this block used to refuse and Cloud SQL refuses to
+      # exist without:
+      #
+      #   Error 400: At least one of Public IP or Private IP or PSC
+      #   connectivity must be enabled.
+      #
+      # The premise it was written on -- that the Cloud SQL socket needs no
+      # address -- had it the wrong way round. /cloudsql is a Unix socket
+      # *inside the container*; behind it the connector dials the instance,
+      # and with no VPC in the picture it dials the public IP. Private IP is
+      # the alternative, and it requires Direct VPC egress or a Serverless
+      # VPC Access connector -- the VPC that ADR 0007 removed to save ~$32 a
+      # month.
+      #
+      # An address is not an open door. `authorized_networks` is deliberately
+      # absent, so no network may open a TCP connection to this instance at
+      # all: the only route in is the Cloud SQL connector, which proves who
+      # it is with IAM and is encrypted by ssl_mode below. Adding a
+      # 0.0.0.0/0 entry here is the change that would make this dangerous,
+      # and nothing needs one -- local development runs against
       # docker-compose, not this instance.
+      ipv4_enabled = true
+
       ssl_mode = "ENCRYPTED_ONLY"
     }
 
@@ -74,7 +90,16 @@ resource "google_sql_database_instance" "pg" {
     #
     #   gcloud sql instances patch es-production-pg --activation-policy NEVER
     #
-    ignore_changes = [settings[0].activation_policy]
+    # ipv4_enabled is here for the same reason and is part of the same act: a
+    # public IPv4 bills about $0.01/hour *while the instance is stopped*, so
+    # leaving it on out of season would cost more than the stopped instance
+    # does. Releasing it hands back a different address on the next start,
+    # which costs nothing here — the connector dials the instance by its
+    # connection name and never by address.
+    ignore_changes = [
+      settings[0].activation_policy,
+      settings[0].ip_configuration[0].ipv4_enabled,
+    ]
   }
 }
 

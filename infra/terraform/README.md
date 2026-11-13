@@ -128,11 +128,24 @@ stage 3 once contained were deleted when the portal moved to Firebase Hosting
 This is the single biggest lever on the annual bill, and it is one command:
 
 ```bash
+# stop: ~$11/mo -> ~$2/mo. Both flags, not just the first — see below.
 gcloud sql instances patch es-production-pg --activation-policy NEVER \
-  --project=xtraschool-513706     # stop:  ~$11/mo -> ~$2/mo
+  --no-assign-ip --project=xtraschool-513706
+
+# start, a few weeks before the event
 gcloud sql instances patch es-production-pg --activation-policy ALWAYS \
-  --project=xtraschool-513706     # start, a few weeks before the event
+  --assign-ip --project=xtraschool-513706
 ```
+
+**`--no-assign-ip` is not optional.** A public IPv4 bills roughly
+**$0.01/hour while the instance is stopped** — about $7/month, which is more
+than the stopped instance itself and would quietly undo most of this saving.
+The address has to exist at all because the Cloud SQL connector dials the
+instance over it; private IP would need the VPC that ADR 0007 removed.
+
+Restarting hands back a *different* address, and that costs nothing here:
+Cloud Run connects by instance connection name, never by address. Both
+settings are in `ignore_changes`, so neither reads as drift.
 
 A stopped instance keeps its data and its storage bill, refuses connections, and
 stays stopped until started — it is not restarted automatically. Any maintenance
