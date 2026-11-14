@@ -1403,6 +1403,14 @@
       "WordCountsOut": {
         "description": "What the cards above the word table show.",
         "properties": {
+          "class_numbers": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Class Numbers",
+            "type": "array"
+          },
           "classes": {
             "title": "Classes",
             "type": "integer"

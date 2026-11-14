@@ -118,7 +118,13 @@ class TestStats:
         await add(client, "candle", level=2, meaning="A wax light.", class_number=2)
 
         body = (await client.get(f"{WORDS}/stats")).json()["data"]
-        assert body == {"total": 3, "level_1": 1, "level_2": 2, "classes": 2}
+        assert body == {
+            "total": 3,
+            "level_1": 1,
+            "level_2": 2,
+            "classes": 2,
+            "class_numbers": [1, 2],
+        }
 
     async def test_the_filters_narrow_the_counts(
         self, client: AsyncClient, signed_in: User
@@ -128,7 +134,13 @@ class TestStats:
         await add(client, "candle", level=2, meaning="A wax light.", class_number=2)
 
         body = (await client.get(f"{WORDS}/stats", params={"class_number": 1})).json()["data"]
-        assert body == {"total": 2, "level_1": 1, "level_2": 1, "classes": 1}
+        assert body == {
+            "total": 2,
+            "level_1": 1,
+            "level_2": 1,
+            "classes": 1,
+            "class_numbers": [1],
+        }
 
     async def test_search_narrows_them_too(self, client: AsyncClient, signed_in: User) -> None:
         await add(client, "atlas", level=1, class_number=1)
@@ -152,12 +164,20 @@ class TestStats:
         body = (await client.get(f"{WORDS}/stats")).json()["data"]
         assert body["total"] == 2
         assert body["classes"] == 1
+        # The unclassed word contributes no button to the Class filter.
+        assert body["class_numbers"] == [5]
 
     async def test_counts_nothing_on_an_empty_list(
         self, client: AsyncClient, signed_in: User
     ) -> None:
         body = (await client.get(f"{WORDS}/stats")).json()["data"]
-        assert body == {"total": 0, "level_1": 0, "level_2": 0, "classes": 0}
+        assert body == {
+            "total": 0,
+            "level_1": 0,
+            "level_2": 0,
+            "classes": 0,
+            "class_numbers": [],
+        }
 
     async def test_a_withdrawn_word_is_not_counted(
         self, client: AsyncClient, signed_in: User

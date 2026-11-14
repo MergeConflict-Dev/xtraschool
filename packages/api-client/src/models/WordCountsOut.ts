@@ -6,6 +6,7 @@
  * What the cards above the word table show.
  */
 export type WordCountsOut = {
+  class_numbers?: Array<number>;
   classes: number;
   level_1: number;
   level_2: number;

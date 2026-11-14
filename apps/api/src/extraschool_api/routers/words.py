@@ -235,6 +235,9 @@ class WordCountsOut(BaseModel):
     #: Distinct classes among the matching words. Words with no class are
     #: counted in `total` but are not a class of their own.
     classes: int
+    #: Which classes those are, ascending. The filter bar builds its Class
+    #: buttons from this rather than from 1..12, most of which hold nothing.
+    class_numbers: list[int] = []
 
 
 @router.get(

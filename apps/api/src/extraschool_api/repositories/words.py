@@ -123,7 +123,7 @@ async def counts(
     class_number: int | None = None,
     scope: Scope | None = None,
     updated_since: datetime | None = None,
-) -> dict[str, int]:
+) -> dict[str, object]:
     """How many words match, split by level, and how many classes they span.
 
     Built on `listing`, so the numbers are the same filter the table is
@@ -154,11 +154,25 @@ async def counts(
     ).select_from(inner)
 
     row = (await session.execute(stmt)).one()
+
+    # The classes themselves, not only how many. The filter bar builds its
+    # Class buttons from this, so a portal holding Class 1 and Class 2 shows
+    # two buttons rather than twelve, eleven of which find nothing.
+    present = (
+        await session.execute(
+            select(inner.c.class_number)
+            .where(inner.c.class_number.is_not(None))
+            .distinct()
+            .order_by(inner.c.class_number)
+        )
+    ).scalars()
+
     return {
         "total": row.total,
         "level_1": row.level_1,
         "level_2": row.level_2,
         "classes": row.classes,
+        "class_numbers": list(present),
     }
 
 

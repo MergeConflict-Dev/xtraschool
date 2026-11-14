@@ -235,7 +235,7 @@ async def word_counts(
     class_number: int | None = None,
     scope: Any = None,
     updated_since: datetime | None = None,
-) -> dict[str, int]:
+) -> dict[str, object]:
     """The totals above the table, for the filters the table is showing.
 
     A thin pass-through, and deliberately not computed in the browser from
