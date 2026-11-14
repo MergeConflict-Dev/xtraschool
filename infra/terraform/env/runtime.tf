@@ -99,6 +99,26 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "ENVIRONMENT"
         value = var.environment
       }
+      # Firebase Hosting forwards exactly one cookie to a Cloud Run rewrite,
+      # and it must be named `__session`. Every other cookie is stripped from
+      # the request before the backend sees it.
+      #
+      # This is not a preference, it is the price of ADR 0008: the portal
+      # calls /api on its own origin and Hosting proxies it, which is what
+      # keeps the cookie first-party. With the default `es_session`, sign-in
+      # appeared to work -- Set-Cookie travels back to the browser fine --
+      # and then every authenticated read returned 401, because the cookie
+      # could not travel the other way. A signed-in portal showing no data.
+      #
+      # Only the session cookie needs this. The CSRF cookie is never read
+      # server-side: `_check_csrf` compares the X-CSRF-Token *header* against
+      # the token on the session row, and headers are forwarded untouched.
+      #
+      # Local development keeps `es_session`, since nothing proxies there.
+      env {
+        name  = "SESSION_COOKIE_NAME"
+        value = "__session"
+      }
       env {
         name  = "GCS_BUCKET"
         value = google_storage_bucket.media.name

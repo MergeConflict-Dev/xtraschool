@@ -68,11 +68,24 @@ def set_session_cookies(response: Response, settings: Settings, *, token: str, c
     Lax does not constrain a sibling subdomain, and browsers have changed
     their minds about SameSite defaults before.
 
-    When a custom domain lands, rename these to `__Host-es_session` and
-    `__Host-es_csrf` via SESSION_COOKIE_NAME / CSRF_COOKIE_NAME. That prefix
-    is a browser-enforced promise of Secure + Path=/ + no Domain, so a
-    compromised sibling subdomain cannot plant one. It cannot be the default
-    here because it requires Secure and local development is plain http.
+    **Deployed, the session cookie is named `__session`,** set through
+    SESSION_COOKIE_NAME in infra/terraform/env/runtime.tf. Firebase Hosting
+    forwards exactly one cookie to a Cloud Run rewrite and that is its name;
+    everything else is stripped from the request before the backend sees it.
+    With the default name, sign-in looked like it worked -- Set-Cookie
+    travels back to the browser fine -- and then every authenticated read
+    answered 401, because the cookie could not travel the other way.
+
+    Only this one needs the name. The CSRF cookie is never read here:
+    `_check_csrf` compares the X-CSRF-Token *header* against the token on the
+    session row, and Hosting forwards headers untouched. So it keeps its own
+    name and is simply not sent to the server, which costs nothing.
+
+    `__Host-` prefixes are therefore **not** available while the portal is
+    served this way, however much their guarantee is wanted: the prefix and
+    `__session` are two different fixed names for one cookie. They become
+    possible only if the API ever moves off the Hosting rewrite onto its own
+    domain, which would be a reversal of ADR 0008 rather than a tidy-up.
     """
     secure = settings.cookie_secure
     response.set_cookie(
