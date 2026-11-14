@@ -27,9 +27,32 @@ function cspPlugin(): Plugin {
   }
 }
 
+/**
+ * The portal address, fixed at build time.
+ *
+ * A packaged app has no sensible default to fall back on -- it is installed
+ * on a machine nobody configures, so if the address is not inside the
+ * installer there is nowhere else for it to come from. This is the "bakes
+ * the real address in at package time" that src/main/config.ts refers to.
+ *
+ * Read at build time from the same variable that overrides it at runtime, so
+ * there is one name to remember:
+ *
+ *   EXAMINER_PORTAL_URL=https://... pnpm --filter @extraschool/examiner package
+ *
+ * Left unset, this stays empty and a packaged build behaves exactly as it did
+ * before: every call fails with NotConfiguredError and a message that says
+ * so, which is still better than a placeholder that fails like a network
+ * fault and costs somebody an afternoon on their wifi.
+ */
+const BAKED_PORTAL_URL = JSON.stringify(process.env.EXAMINER_PORTAL_URL?.trim() ?? '')
+
 export default defineConfig({
   main: {
     plugins: [externalizeDepsPlugin()],
+    define: {
+      __BAKED_PORTAL_URL__: BAKED_PORTAL_URL,
+    },
   },
 
   preload: {

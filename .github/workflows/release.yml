@@ -65,14 +65,33 @@ jobs:
           else CHANNEL=latest
           fi
 
+          # Where this build will look for the portal. A packaged app is
+          # installed on a machine nobody configures, so an installer built
+          # without this works right up until somebody tries to sign in.
+          #
+          # A prerelease may fall back to staging, because that is what a
+          # prerelease is for. A `latest` build may not: shipping one that
+          # quietly points real examiners at staging is worse than not
+          # shipping, so it stops here and says what to set.
+          PORTAL="${{ vars.EXAMINER_PORTAL_URL }}"
+          if [ -z "${PORTAL// }" ]; then
+            if [ "$CHANNEL" = "latest" ]; then
+              echo "::error::No portal address. Set the EXAMINER_PORTAL_URL repository variable (Settings -> Secrets and variables -> Actions -> Variables) to the production portal before tagging a release build."
+              exit 1
+            fi
+            PORTAL="https://xtraschool-513706-staging.web.app"
+            echo "::warning::No EXAMINER_PORTAL_URL variable set; this $CHANNEL build points at staging ($PORTAL)."
+          fi
+
           {
             echo "tag=$TAG"
             echo "version=$VERSION"
             echo "channel=$CHANNEL"
+            echo "portal=$PORTAL"
             echo "prerelease=$([[ "$CHANNEL" == latest ]] && echo false || echo true)"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Building $VERSION on the $CHANNEL channel"
+          echo "Building $VERSION on the $CHANNEL channel, against $PORTAL"
 
       - uses: pnpm/action-setup@v6.1.1
 
@@ -114,8 +133,14 @@ jobs:
           path: apps/examiner/resources/piper
           key: piper-${{ runner.os }}-${{ hashFiles('apps/examiner/scripts/fetch-piper.mjs') }}
 
+      # EXAMINER_PORTAL_URL is read here, not by electron-builder: the
+      # address is fixed into the main bundle by electron.vite.config.ts, so
+      # it has to be present for *this* step or the installer carries an
+      # empty one.
       - name: Build the renderer and main bundles
         run: pnpm --filter @extraschool/examiner build
+        env:
+          EXAMINER_PORTAL_URL: ${{ steps.meta.outputs.portal }}
 
       - name: Release notes from the tag
         id: notes
@@ -187,6 +212,8 @@ jobs:
           echo "### Examiner ${{ steps.meta.outputs.version }} is built" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "The GitHub release is a **draft**. Nothing updates until it is published." >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Portal: \`${{ steps.meta.outputs.portal }}\`" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "1. Install it on a Windows machine and sign in." >> "$GITHUB_STEP_SUMMARY"
           echo "2. Run EX-018 against it: share the screen in Teams and in Zoom and confirm the examiner's card never appears." >> "$GITHUB_STEP_SUMMARY"
