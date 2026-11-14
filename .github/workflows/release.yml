@@ -176,16 +176,22 @@ jobs:
         # Draft, so a person decides when a build becomes the update feed for
         # every installed copy. The repo's deployment rule is the same one:
         # production goes out on a tag, behind an approval.
+        #
+        # Every argument here has to stay free of spaces. This runs on the
+        # Windows default shell, where an unquoted `-c.foo=two words` splits
+        # into two arguments and electron-builder rejects the second as an
+        # unknown positional. The release name used to be set here and did
+        # exactly that; it is set below instead, in bash, alongside the notes
+        # and the prerelease flag -- one step that owns how the release reads.
         run: >-
           pnpm --filter @extraschool/examiner exec electron-builder
           --win
           --publish always
           -c.publish.channel=${{ steps.meta.outputs.channel }}
-          -c.releaseInfo.releaseName=Examiner ${{ steps.meta.outputs.version }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Describe the release body
+      - name: Title and describe the release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -193,6 +199,7 @@ jobs:
         run: |
           set -euo pipefail
           gh release edit "${{ steps.meta.outputs.tag }}" \
+            --title "Examiner ${{ steps.meta.outputs.version }}" \
             --notes "$BODY" \
             --prerelease=${{ steps.meta.outputs.prerelease }}
 
