@@ -9,18 +9,22 @@ OpenAPI schema, which keeps it out of the generated TypeScript client -- no
 browser should ever call it, and a method on the client is an invitation.
 The underscore in the path says the same thing to a human reading a log.
 
-Three independent things stop anyone else invoking it:
+Two things stop anyone else invoking it, and the check in this module is
+the one that matters:
 
-1. Cloud Run requires an authenticated caller. The service is not public;
-   only Firebase Hosting's rewrite and the Cloud Tasks service account hold
-   `run.invoker`.
-2. The OIDC token is verified here as well -- signature, issuer, audience --
-   and the email in it must be the service account Terraform created for the
-   queue. Belt and braces, because step 1 is IAM configuration that lives in
-   a different repository state and can be loosened by accident.
-3. The task name must be registered. An unknown name is a 404, which Cloud
+1. The OIDC token is verified here -- signature, issuer, audience -- and the
+   email in it must be the service account Terraform created for the queue.
+2. The task name must be registered. An unknown name is a 404, which Cloud
    Tasks treats as permanent and stops retrying, rather than a 500 it would
    hammer for an hour.
+
+There used to be a third, and it is worth saying plainly that it is gone:
+Cloud Run no longer rejects an unauthenticated caller. Firebase Hosting's
+rewrite reaches the service anonymously and cannot be made to do otherwise,
+so SH-023 set `invoker_iam_disabled` on the service and the platform now
+admits anyone. That deliberate change is exactly the "loosened by accident"
+case this module was written to survive, which is why the token is checked
+here rather than trusted from the deployment.
 
 Status codes here are a retry policy, so they are chosen rather than
 defaulted:

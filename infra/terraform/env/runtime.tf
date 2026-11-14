@@ -103,9 +103,19 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "GCS_BUCKET"
         value = google_storage_bucket.media.name
       }
+      # The Cloud Tasks client refuses to construct unless all four of these
+      # are set, and it is built per request -- so a missing one is not a
+      # degraded queue, it is a 500 on every endpoint that sends mail, with
+      # the service still passing its health checks. GOOGLE_CLOUD_PROJECT and
+      # TASK_HANDLER_BASE_URL were missing from the first deploy and every
+      # OTP request failed that way.
       env {
         name  = "TASK_QUEUE_BACKEND"
         value = "cloudtasks"
+      }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = var.project_id
       }
       env {
         name  = "CLOUD_TASKS_QUEUE"
@@ -114,6 +124,15 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "CLOUD_TASKS_LOCATION"
         value = var.region
+      }
+
+      # Both the callback URL and the OIDC audience -- see local.api_base_url
+      # for why it is composed rather than read off the service. The audience
+      # is what stops a token minted for some other service being replayed
+      # here; empty, the handler skips that check entirely.
+      env {
+        name  = "TASK_HANDLER_BASE_URL"
+        value = local.api_base_url
       }
 
       # SH-024. Without these the application falls back to the .eml sink and

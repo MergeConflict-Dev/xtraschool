@@ -218,10 +218,13 @@ class CloudTasksQueue:
                     TASK_KEY_HEADER: chosen,
                 },
                 "body": json.dumps(body).encode(),
-                # Cloud Run requires an authenticated caller and the handler
-                # checks the token again. The audience is the service's own
-                # URL, which is what makes a token minted for some other
-                # service useless here.
+                # The handler verifies this token itself; Cloud Run does
+                # not, since the service admits anonymous callers so that
+                # Firebase Hosting's rewrite can reach it. The audience is
+                # the service's own URL, which is what makes a token minted
+                # for some other service useless here -- and it is only
+                # enforced when TASK_HANDLER_BASE_URL is set, which is the
+                # same setting that builds the url above.
                 "oidc_token": {
                     "service_account_email": settings.cloud_tasks_service_account,
                     "audience": settings.task_handler_base_url,

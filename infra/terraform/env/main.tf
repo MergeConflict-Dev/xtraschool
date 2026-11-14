@@ -41,6 +41,12 @@ provider "google-beta" {
   region  = var.region
 }
 
+# The project *number*, which is not the project id and cannot be derived
+# from it. Cloud Run's deterministic hostname is built from it below.
+data "google_project" "this" {
+  project_id = var.project_id
+}
+
 data "terraform_remote_state" "platform" {
   backend = "gcs"
   config = {
@@ -58,6 +64,20 @@ locals {
     var.hosting_site_id != "" ? var.hosting_site_id : null,
     "${var.project_id}-${var.environment}",
   )
+
+  # Where Cloud Tasks calls back to run a job, and the OIDC audience the
+  # handler then requires the token to carry.
+  #
+  # This cannot be google_cloud_run_v2_service.api.uri. The service reads the
+  # value as its own environment variable, so referencing the attribute would
+  # make the resource depend on itself and Terraform would refuse the graph.
+  #
+  # Cloud Run serves every service on two hostnames: the older
+  # <service>-<hash>-<region-code>.a.run.app, whose hash is assigned at
+  # creation and so is unknowable in advance, and this one, which is composed
+  # entirely of values we already hold. Both were verified to answer before
+  # this was written.
+  api_base_url = "https://${local.prefix}-api-${data.google_project.this.number}.${var.region}.run.app"
 
   # Which GitHub identity may deploy this environment. Staging trusts any push
   # that reached main; production trusts only a job running in the `production`
