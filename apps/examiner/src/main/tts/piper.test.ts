@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { keyFor, Piper, VOICE } from './piper'
+import { forSynthesis, keyFor, Piper, VOICE } from './piper'
 
 /**
  * Speaking a word locally.
@@ -40,6 +40,32 @@ describe('the cache key', () => {
 
   it('is stable for the same word', () => {
     expect(keyFor('atlas')).toBe(keyFor('atlas'))
+  })
+})
+
+describe('what Piper is told to say', () => {
+  it('ends the word with a full stop', () => {
+    // A bare word gives the model no sentence-final context and it clips
+    // the last phoneme: ELEPHANT came out as "elepan". The stop is worth
+    // 152 ms of sound that was not being generated at all.
+    expect(forSynthesis('ELEPHANT')).toBe('ELEPHANT.')
+  })
+
+  it('does not add a second one', () => {
+    expect(forSynthesis('ELEPHANT.')).toBe('ELEPHANT.')
+    expect(forSynthesis('why?')).toBe('why?')
+  })
+
+  it('trims first, because Excel cells carry trailing spaces', () => {
+    expect(forSynthesis('  candle  ')).toBe('candle.')
+  })
+
+  it('changed every cache key, which is what makes a clipped word respeak', () => {
+    // The old key was the bare word. Nothing in the audio cache would ever
+    // have regenerated if the key had stayed the same while the audio
+    // behind it changed.
+    expect(keyFor('atlas')).toBe(keyFor('atlas.'))
+    expect(keyFor('atlas')).not.toBe(keyFor('atlas,'))
   })
 })
 
@@ -103,6 +129,35 @@ describe.skipIf(!haveBinary)('with the real binary', () => {
 
     piper.stop()
   }, 30_000)
+
+  it('does not pile up listeners on the long-lived process', async () => {
+    // One process serves the whole session, so a word that finishes
+    // normally has to take its unused error and exit handlers with it. It
+    // did not: a real run logged "MaxListenersExceededWarning: 11 error
+    // listeners" after eleven words, and a contest asks hundreds. The
+    // warning was the visible part; the growing array was the leak.
+    //
+    // Asserted on the warning Node itself raises rather than by reaching
+    // into the private child: the warning is the symptom that was observed,
+    // and a test that reads a private field would pass even if the limit
+    // moved.
+    const warnings: string[] = []
+    const onWarning = (warning: Error) => warnings.push(warning.name)
+    process.on('warning', onWarning)
+
+    try {
+      const piper = new Piper({ resources: RESOURCES, audioDir: dir })
+      // Comfortably past Node's default limit of ten.
+      for (let index = 0; index < 14; index += 1) {
+        await piper.say(`word${index}`)
+      }
+      piper.stop()
+    } finally {
+      process.off('warning', onWarning)
+    }
+
+    expect(warnings).not.toContain('MaxListenersExceededWarning')
+  }, 60_000)
 
   it('treats a padded word as the same word', async () => {
     // Word lists arrive from Excel, and Excel cells carry trailing spaces.

@@ -239,6 +239,25 @@ CREATE TABLE app_state (
 ) STRICT;
 `,
   },
+  {
+    version: 4,
+    name: 'clear the cached audio so every word is spoken again',
+    sql: `
+-- Piper was being handed a bare word with no punctuation, and a model given
+-- no sentence-final context clips the last phoneme. ELEPHANT came out as
+-- "elepan" and the "-nt" was not quiet, it was absent: adding a full stop
+-- makes the word 152 ms longer, which no change of volume could do.
+--
+-- The fix is in tts/piper.ts. This migration is the consequence of it:
+-- every word already spoken is cached with its ending missing, and the
+-- cache is keyed on the word id, so nothing would ever regenerate.
+--
+-- The rows go, not the files. pruneAudio already deletes files with no row,
+-- so the orphans are swept on the next run rather than being chased here
+-- while the app is starting.
+DELETE FROM audio;
+`,
+  },
 ]
 
 /**

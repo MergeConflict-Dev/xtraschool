@@ -283,9 +283,10 @@ describe('migration 2: word ids become text', () => {
     const db = buildV1(file)
     seedV1(db)
 
-    // 3 as well: a v1 database is two migrations behind now that words
-    // carry a class.
-    expect(migrate(db)).toEqual([2, 3])
+    // A v1 database is three migrations behind: words gained a class (3),
+    // and the cached audio was cleared so every word is spoken again with
+    // the full stop that stops Piper clipping its last phoneme (4).
+    expect(migrate(db)).toEqual([2, 3, 4])
 
     const word = db.prepare(`SELECT id, typeof(id) AS t, word, version FROM words`).get() as {
       id: string
@@ -295,8 +296,12 @@ describe('migration 2: word ids become text', () => {
     }
     expect(word).toMatchObject({ id: '-1', t: 'text', word: 'alpha', version: 7 })
 
-    const audio = db.prepare(`SELECT word_id, typeof(word_id) AS t FROM audio`).get()
-    expect(audio).toMatchObject({ word_id: '-1', t: 'text' })
+    // The audio row is gone, and that is migration 4: every clip generated
+    // before the full stop has its last phoneme missing, and the cache is
+    // keyed on the word id, so without this nothing would ever regenerate.
+    // Migration 2's id conversion is still proven by the rows above and
+    // below, which survive.
+    expect(db.prepare(`SELECT count(*) AS n FROM audio`).get()).toMatchObject({ n: 0 })
 
     const asked = db.prepare(`SELECT word_id, typeof(word_id) AS t, plays FROM session_words`).get()
     expect(asked).toMatchObject({ word_id: '-1', t: 'text', plays: 2 })

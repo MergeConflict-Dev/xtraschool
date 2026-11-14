@@ -45,7 +45,36 @@ export interface PiperPaths {
  * explaining it. Here a voice change simply misses the cache.
  */
 export function keyFor(text: string): string {
-  return createHash('sha256').update(`${VOICE}\n${text}`).digest('hex').slice(0, 32)
+  // Keyed on what is actually synthesised, punctuation included. When
+  // `forSynthesis` changed, every existing key changed with it, which is
+  // what makes a clipped recording regenerate rather than be served from
+  // its old name forever.
+  return createHash('sha256')
+    .update(`${VOICE}\n${forSynthesis(text)}`)
+    .digest('hex')
+    .slice(0, 32)
+}
+
+/**
+ * The word as Piper should be told to say it.
+ *
+ * A full stop, because a model handed a bare word has no sentence-final
+ * context and clips the last phoneme. Measured on 2026-11-15 against
+ * en_GB-alan-medium: ELEPHANT is 0.502 s bare and 0.653 s with a stop, and
+ * that 152 ms is the "-nt" which was not quiet but absent. It was heard as
+ * "elepan", and no amount of gain would have fixed it -- there was nothing
+ * there to amplify. Compression was tried first and did nothing, for
+ * exactly that reason.
+ *
+ * Only the synthesiser sees this. The word on the stage, in the word list
+ * and in the spreadsheet is untouched.
+ *
+ * Left alone when it already ends in punctuation, so a word somebody typed
+ * with one does not end up with two.
+ */
+export function forSynthesis(text: string): string {
+  const trimmed = text.trim()
+  return /[.!?,;:]$/.test(trimmed) ? trimmed : `${trimmed}.`
 }
 
 export class Piper {
@@ -106,10 +135,21 @@ export class Piper {
 
     return await new Promise<string | null>((resolve) => {
       let settled = false
+
+      // Every listener is removed on the way out, including the ones that
+      // did not fire. The process is long-lived by design -- one spawn for
+      // the whole session -- so a word that finishes normally leaves its
+      // unused `error` and `exit` handlers attached forever. Node warns at
+      // eleven of them ("MaxListenersExceededWarning"), and a contest asks
+      // hundreds of words: the warning is the visible part, the quietly
+      // growing array is the leak.
       const done = (value: string | null) => {
         if (settled) return
         settled = true
         clearTimeout(timer)
+        child.stdout.off('data', onLine)
+        child.off('error', onError)
+        child.off('exit', onExit)
         resolve(value)
       }
 
@@ -124,16 +164,17 @@ export class Piper {
       const onLine = (chunk: Buffer) => {
         // piper prints the output path per line it finishes.
         if (!chunk.toString().includes(name)) return
-        child.stdout.off('data', onLine)
         done(existsSync(target) ? target : null)
       }
+      const onError = () => done(null)
+      const onExit = () => done(existsSync(target) ? target : null)
 
       child.stdout.on('data', onLine)
-      child.once('error', () => done(null))
-      child.once('exit', () => done(existsSync(target) ? target : null))
+      child.on('error', onError)
+      child.on('exit', onExit)
 
       // JSON, so a word containing a newline cannot be read as two words.
-      child.stdin.write(`${JSON.stringify({ text, output_file: target })}\n`)
+      child.stdin.write(`${JSON.stringify({ text: forSynthesis(text), output_file: target })}\n`)
     })
   }
 
