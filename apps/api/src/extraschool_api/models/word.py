@@ -99,13 +99,28 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
         # Stored trimmed and never empty. A word that is three spaces passes
         # every length check and is unspellable.
         CheckConstraint("word = btrim(word) AND word <> ''", name="word_is_trimmed"),
-        # One spelling of a word in the list at a time, across levels.
+        # One spelling of a word per class at a time, across levels.
         #
-        # Across levels rather than per level on purpose: the same word at
-        # Level 1 and Level 2 would be drawn twice in one session by an
-        # examiner who moved from one to the other, and the child would be
-        # asked to spell it again. Partial, so a withdrawn word releases its
-        # spelling and can be re-added.
+        # Across levels on purpose: the same word at Level 1 and Level 2
+        # would be drawn twice in one session by an examiner who moved from
+        # one to the other, and the child would be asked to spell it again.
+        # Partial, so a withdrawn word releases its spelling and can be
+        # re-added.
+        #
+        # Per class, because the word banks are a book per class and the
+        # common words appear in several of them with their own wording:
+        # fifty words are in both the Class 1 and Class 2 handbooks, and
+        # ABANDON is "the action of giving up completely" in one and "to
+        # leave a place, thing, or person" in the other. This index was on
+        # the spelling alone, which predates classes and assumed one
+        # national list -- importing the second book then silently moved
+        # those fifty rows to the new class and overwrote their meanings
+        # rather than adding anything. A session draws from one class, so
+        # two classes holding the same word can never collide in a contest.
+        #
+        # coalesce, because class_number is nullable and Postgres treats
+        # NULLs as distinct: without it, a word with no class could be added
+        # again and again, each row invisible to the duplicate check.
         #
         # This is also what makes PT-048's "rejected rows, each with a
         # reason" implementable: without a constraint there is nothing to
@@ -113,6 +128,7 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
         Index(
             "uq_words_word_active",
             text("lower(word)"),
+            text("coalesce(class_number, 0)"),
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),

@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.filters import between, compact, in_any, search
@@ -46,7 +46,11 @@ async def get_including_deleted(session: AsyncSession, word_id: uuid.UUID) -> Wo
 
 
 async def find_by_spelling(
-    session: AsyncSession, word: str, *, exclude_id: uuid.UUID | None = None
+    session: AsyncSession,
+    word: str,
+    *,
+    class_number: int | None = None,
+    exclude_id: uuid.UUID | None = None,
 ) -> Word | None:
     """The row that `uq_words_word_active` would collide with.
 
@@ -54,10 +58,19 @@ async def find_by_spelling(
     rather than an IntegrityError surfacing as a 500. The constraint stays
     the real guard -- two requests can pass this check at the same instant --
     but the common case gets a message somebody can act on.
+
+    Scoped to one class, because the index is. The same spelling in Class 1
+    and Class 2 is two legitimate rows with their own meanings, and a check
+    that ignored the class would refuse the second book's copy.
     """
     stmt = select(Word).where(
         Word.word.ilike(normalise(word)),
         Word.deleted_at.is_(None),
+    )
+    # `== None` would be `IS NULL` to SQLAlchemy but reads as a bug, and
+    # `is_()` is the form that says so out loud.
+    stmt = stmt.where(
+        Word.class_number.is_(None) if class_number is None else Word.class_number == class_number
     )
     if exclude_id is not None:
         stmt = stmt.where(Word.id != exclude_id)
@@ -100,6 +113,53 @@ def listing(
         between(Word.updated_at, updated_since),
     )
     return stmt.where(*clauses) if clauses else stmt
+
+
+async def counts(
+    session: AsyncSession,
+    *,
+    q: str | None = None,
+    level: int | None = None,
+    class_number: int | None = None,
+    scope: Scope | None = None,
+    updated_since: datetime | None = None,
+) -> dict[str, int]:
+    """How many words match, split by level, and how many classes they span.
+
+    Built on `listing`, so the numbers are the same filter the table is
+    showing -- the one way these could mislead is by being counted a
+    different way from the rows underneath them.
+
+    One statement with FILTER clauses rather than four round trips: a count
+    per card would scan the table four times for numbers that must agree
+    with each other, and could disagree if a word were edited between them.
+
+    `count(distinct class_number)` ignores NULLs, which is what is wanted:
+    a word with no class is not a thirteenth class, it is a word nobody has
+    classified yet. It still counts in `total`, where it is visible.
+    """
+    inner = listing(
+        q=q,
+        level=level,
+        class_number=class_number,
+        scope=scope,
+        updated_since=updated_since,
+    ).subquery()
+
+    stmt = select(
+        func.count().label("total"),
+        func.count().filter(inner.c.level == 1).label("level_1"),
+        func.count().filter(inner.c.level == 2).label("level_2"),
+        func.count(distinct(inner.c.class_number)).label("classes"),
+    ).select_from(inner)
+
+    row = (await session.execute(stmt)).one()
+    return {
+        "total": row.total,
+        "level_1": row.level_1,
+        "level_2": row.level_2,
+        "classes": row.classes,
+    }
 
 
 async def create(
@@ -152,8 +212,18 @@ async def apply_changes(session: AsyncSession, row: Word, changes: dict[str, obj
     return row
 
 
-async def get_many_by_spelling(session: AsyncSession, spellings: set[str]) -> dict[str, Word]:
-    """Existing words for a batch of spellings, keyed by the lowercased word.
+async def get_many_by_spelling(
+    session: AsyncSession, spellings: set[str]
+) -> dict[tuple[str, int | None], Word]:
+    """Existing words for a batch of spellings, keyed by (spelling, class).
+
+    Keyed on the pair because that is what `uq_words_word_active` is unique
+    on. Keying on the spelling alone made an import of the Class 2 book
+    match the Class 1 rows and quietly rewrite them.
+
+    The query still asks only about spellings, so it returns a word in every
+    class that has it. That is wanted: one round trip, and a lookup for the
+    wrong class simply misses.
 
     One query rather than one per row. A 5,000-row import matching row by
     row would be 5,000 round trips -- a request that times out rather than
@@ -164,7 +234,7 @@ async def get_many_by_spelling(session: AsyncSession, spellings: set[str]) -> di
     which leaves room for the rest of the statement without arithmetic
     nobody will re-check.
     """
-    found: dict[str, Word] = {}
+    found: dict[tuple[str, int | None], Word] = {}
     wanted = [s for s in spellings if s]
     chunk = 5_000
 
@@ -179,6 +249,6 @@ async def get_many_by_spelling(session: AsyncSession, spellings: set[str]) -> di
             )
         ).scalars()
         for row in rows:
-            found[row.word.lower()] = row
+            found[(row.word.lower(), row.class_number)] = row
 
     return found

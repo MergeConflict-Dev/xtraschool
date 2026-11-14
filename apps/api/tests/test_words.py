@@ -105,6 +105,73 @@ class TestAuthentication:
         assert response.json()["code"] == "csrf_failed"
 
 
+class TestStats:
+    """The cards above the table.
+
+    They must agree with the rows underneath them, so every case here
+    checks a count against a filter the list also takes.
+    """
+
+    async def test_counts_split_by_level(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "atlas", level=1, class_number=1)
+        await add(client, "beacon", level=2, meaning="A light.", class_number=1)
+        await add(client, "candle", level=2, meaning="A wax light.", class_number=2)
+
+        body = (await client.get(f"{WORDS}/stats")).json()["data"]
+        assert body == {"total": 3, "level_1": 1, "level_2": 2, "classes": 2}
+
+    async def test_the_filters_narrow_the_counts(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        await add(client, "atlas", level=1, class_number=1)
+        await add(client, "beacon", level=2, meaning="A light.", class_number=1)
+        await add(client, "candle", level=2, meaning="A wax light.", class_number=2)
+
+        body = (await client.get(f"{WORDS}/stats", params={"class_number": 1})).json()["data"]
+        assert body == {"total": 2, "level_1": 1, "level_2": 1, "classes": 1}
+
+    async def test_search_narrows_them_too(self, client: AsyncClient, signed_in: User) -> None:
+        await add(client, "atlas", level=1, class_number=1)
+        await add(client, "beacon", level=2, meaning="A light.", class_number=1)
+
+        body = (await client.get(f"{WORDS}/stats", params={"q": "atl"})).json()["data"]
+        assert body["total"] == 1
+        assert body["level_1"] == 1
+
+    async def test_a_word_with_no_class_is_counted_but_is_not_a_class(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """A word nobody has classified is not a thirteenth class.
+
+        It still has to appear in the total, because the total is what makes
+        an unassigned word visible at all -- no class filter will show it.
+        """
+        await add(client, "atlas", level=1)
+        await add(client, "beacon", level=1, class_number=5)
+
+        body = (await client.get(f"{WORDS}/stats")).json()["data"]
+        assert body["total"] == 2
+        assert body["classes"] == 1
+
+    async def test_counts_nothing_on_an_empty_list(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        body = (await client.get(f"{WORDS}/stats")).json()["data"]
+        assert body == {"total": 0, "level_1": 0, "level_2": 0, "classes": 0}
+
+    async def test_a_withdrawn_word_is_not_counted(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        row = await add(client, "atlas", level=1, class_number=1)
+        await client.delete(f"{WORDS}/{row['id']}")
+
+        body = (await client.get(f"{WORDS}/stats")).json()["data"]
+        assert body["total"] == 0
+
+    async def test_needs_a_signed_in_reader(self, client: AsyncClient) -> None:
+        assert (await client.get(f"{WORDS}/stats")).status_code == 401
+
+
 # ------------------------------------------------------------------- writing
 
 
@@ -139,6 +206,53 @@ class TestCreate:
         await add(client, "Atlas")
         response = await client.post(WORDS, json={"word": "ATLAS", "level": 1, "scope": "both"})
         assert response.status_code == 409
+
+    async def test_the_same_word_may_belong_to_two_classes(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """The word banks are a book per class and they share words.
+
+        Fifty words are in both the Class 1 and Class 2 handbooks, with
+        different wording in each. Refusing the second was a real defect:
+        importing Class 2 rewrote the Class 1 rows instead of adding to them.
+        """
+        first = await add(client, "abandon", class_number=1, level=2, meaning="To give up.")
+        second = await add(client, "abandon", class_number=2, level=2, meaning="To leave.")
+
+        assert first["id"] != second["id"]
+        assert (first["class_number"], second["class_number"]) == (1, 2)
+        assert first["meaning"] != second["meaning"]
+
+    async def test_still_refuses_the_same_word_twice_in_one_class(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        await add(client, "atlas", class_number=3)
+        response = await client.post(
+            WORDS, json={"word": "atlas", "level": 1, "scope": "both", "class_number": 3}
+        )
+        assert response.status_code == 409
+        assert "Class 3" in response.json()["detail"]
+
+    async def test_a_word_with_no_class_cannot_be_added_twice(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """The reason the index uses coalesce(class_number, 0).
+
+        Postgres treats NULLs as distinct, so a composite index on the bare
+        column would let an unclassed word in any number of times, each copy
+        invisible to the duplicate check.
+        """
+        await add(client, "atlas")
+        response = await client.post(WORDS, json={"word": "atlas", "level": 1, "scope": "both"})
+        assert response.status_code == 409
+        assert "no class" in response.json()["detail"]
+
+    async def test_a_classed_word_does_not_clash_with_an_unclassed_one(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        await add(client, "atlas")
+        row = await add(client, "atlas", class_number=4)
+        assert row["class_number"] == 4
 
     async def test_refuses_the_same_word_at_another_level(
         self, client: AsyncClient, signed_in: User

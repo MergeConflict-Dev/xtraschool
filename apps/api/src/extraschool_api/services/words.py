@@ -93,10 +93,14 @@ def audio_url_for(row: Word, *, signer: Signer | None = None) -> str | None:
 
 
 def _conflict(existing: Word) -> ProblemError:
+    # The class is named because the same spelling may legitimately exist in
+    # another one, and "already in the list" without it reads as a refusal
+    # to add a word that is in fact addable.
+    where = f"Class {existing.class_number}" if existing.class_number is not None else "no class"
     return ProblemError(
         status.HTTP_409_CONFLICT,
         ErrorCode.CONFLICT,
-        f"{existing.word!r} is already in the list at Level {existing.level}.",
+        f"{existing.word!r} is already in {where} at Level {existing.level}.",
     )
 
 
@@ -170,7 +174,7 @@ async def create_word(
 ) -> Word:
     _needs_meaning(level, meaning)
 
-    existing = await repo.find_by_spelling(session, word)
+    existing = await repo.find_by_spelling(session, word, class_number=class_number)
     if existing is not None:
         raise _conflict(existing)
 
@@ -200,8 +204,17 @@ async def update_word(session: AsyncSession, word_id: uuid.UUID, changes: dict[s
     meaning = changes.get("meaning", row.meaning)
     _needs_meaning(level, meaning)
 
-    if "word" in changes:
-        clash = await repo.find_by_spelling(session, changes["word"], exclude_id=row.id)
+    # A rename, or a move to another class, can collide. Checked against the
+    # class the row will be in once the change lands, not the one it is in
+    # now, or moving a word into a class that already has it would pass here
+    # and fail on the index as a 500.
+    if "word" in changes or "class_number" in changes:
+        clash = await repo.find_by_spelling(
+            session,
+            changes.get("word", row.word),
+            class_number=changes.get("class_number", row.class_number),
+            exclude_id=row.id,
+        )
         if clash is not None:
             raise _conflict(clash)
 
@@ -212,6 +225,31 @@ async def update_word(session: AsyncSession, word_id: uuid.UUID, changes: dict[s
     updated = await repo.apply_changes(session, row, actual)
     await session.commit()
     return updated
+
+
+async def word_counts(
+    session: AsyncSession,
+    *,
+    q: str | None = None,
+    level: int | None = None,
+    class_number: int | None = None,
+    scope: Any = None,
+    updated_since: datetime | None = None,
+) -> dict[str, int]:
+    """The totals above the table, for the filters the table is showing.
+
+    A thin pass-through, and deliberately not computed in the browser from
+    the page it has: the table is paginated, so the client holds 25 rows and
+    could only ever count those.
+    """
+    return await repo.counts(
+        session,
+        q=q,
+        level=level,
+        class_number=class_number,
+        scope=scope,
+        updated_since=updated_since,
+    )
 
 
 async def list_all_for_export(
@@ -318,9 +356,12 @@ async def import_words(
 ) -> ImportReport:
     """Apply a spreadsheet to the word list.
 
-    Matching is by spelling, case-insensitively, against words that are not
-    withdrawn -- the same rule `uq_words_word_active` enforces. A row whose
-    word is already there is an edit; anything else is an addition. There is
+    Matching is by spelling **and class**, case-insensitively, against words
+    that are not withdrawn -- the same rule `uq_words_word_active` enforces.
+    A row whose word is already in that class is an edit; anything else is
+    an addition. Matching on the spelling alone made importing the Class 2
+    handbook rewrite the fifty words it shares with Class 1 instead of
+    adding them. There is
     no way to withdraw a word by leaving it out of the file, deliberately:
     an import that deletes by omission turns a partial spreadsheet into a
     catastrophe, and somebody will one day import a file containing only the
@@ -343,7 +384,7 @@ async def import_words(
     # Within-file duplicates are the common real failure: two people added
     # the same word to different parts of the sheet. The first wins and the
     # second is named, rather than the pair silently becoming one row.
-    seen: dict[str, int] = {}
+    seen: dict[tuple[str, int | None], int] = {}
 
     for row in parsed.rows:
         if not row.ok:
@@ -353,7 +394,9 @@ async def import_words(
             counts["rejected"] += 1
             continue
 
-        key = row.word.lower()
+        # The same pair the index is unique on, so a file may carry one
+        # word for several classes and only a true repeat is rejected.
+        key = (row.word.lower(), row.class_number)
         if key in seen:
             outcomes.append(
                 RowOutcome(
