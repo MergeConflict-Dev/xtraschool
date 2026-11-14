@@ -179,10 +179,19 @@ export function createApiClient({
     if (!envelope || typeof envelope !== 'object' || !('data' in envelope)) {
       // A 200 that is not the shape the API promises. Treated as a server
       // fault rather than crashing on a property of undefined three frames up.
+      //
+      // HTML gets its own sentence because it has one overwhelmingly likely
+      // cause and the generic wording hides it. The portal's host rewrites
+      // /api/** to the API and serves index.html for everything else, so a
+      // base URL missing the /api prefix answers every call with 200 and a
+      // page -- which reads as a broken server rather than a wrong address.
+      const html = (response.headers.get('Content-Type') ?? '').includes('text/html')
       throw new ApiError(
         response.status,
         'internal_error',
-        'The portal sent a response this version does not understand.',
+        html
+          ? 'That address is not the portal API, so this build cannot sign anyone in. Report the version to whoever built it.'
+          : 'The portal sent a response this version does not understand.',
       )
     }
 

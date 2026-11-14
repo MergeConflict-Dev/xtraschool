@@ -76,10 +76,10 @@ jobs:
           PORTAL="${{ vars.EXAMINER_PORTAL_URL }}"
           if [ -z "${PORTAL// }" ]; then
             if [ "$CHANNEL" = "latest" ]; then
-              echo "::error::No portal address. Set the EXAMINER_PORTAL_URL repository variable (Settings -> Secrets and variables -> Actions -> Variables) to the production portal before tagging a release build."
+              echo "::error::No portal address. Set the EXAMINER_PORTAL_URL repository variable (Settings -> Secrets and variables -> Actions -> Variables) to the production portal API base -- the web root plus /api, e.g. https://example.web.app/api -- before tagging a release build."
               exit 1
             fi
-            PORTAL="https://xtraschool-513706-staging.web.app"
+            PORTAL="https://xtraschool-513706-staging.web.app/api"
             echo "::warning::No EXAMINER_PORTAL_URL variable set; this $CHANNEL build points at staging ($PORTAL)."
           fi
 
@@ -132,6 +132,38 @@ jobs:
         with:
           path: apps/examiner/resources/piper
           key: piper-${{ runner.os }}-${{ hashFiles('apps/examiner/scripts/fetch-piper.mjs') }}
+
+      # The address is only right if it is the *API* base, not the portal's
+      # web root. apps/web/firebase.json rewrites /api/** to Cloud Run and
+      # serves index.html for everything else, so a URL without the /api
+      # prefix answers every API call with 200 and a page of HTML. The app
+      # then reports "the portal sent a response this version does not
+      # understand", which names neither the cause nor the fix.
+      #
+      # Nothing else catches this. The build succeeds, the installer
+      # installs, the app launches, and it fails at the sign-in screen on
+      # somebody else's machine. That is what 0.1.0-beta.6 did.
+      #
+      # /me with no token: 401 on the real API, and unlike the OTP endpoint
+      # it has no side effects -- self-signup would create an account.
+      - name: Check the portal address answers as an API
+        shell: bash
+        run: |
+          set -uo pipefail
+          URL="${{ steps.meta.outputs.portal }}/auth/examiner/me"
+          CODE="$(curl -sS -o probe.txt -w '%{http_code}' --max-time 30 "$URL" || echo 000)"
+          FIRST="$(head -c 1 probe.txt)"
+          echo "GET $URL -> $CODE"
+          if [ "$CODE" = "000" ]; then
+            echo "::error::Could not reach ${{ steps.meta.outputs.portal }} at all. The portal has to be deployed before an installer is built against it."
+            exit 1
+          fi
+          if [ "$CODE" != "401" ] || [ "$FIRST" != "{" ]; then
+            echo "::error::${{ steps.meta.outputs.portal }} is not the API base. Expected 401 and a JSON body from /auth/examiner/me, got $CODE. A portal web root answers 200 with HTML -- EXAMINER_PORTAL_URL needs the /api suffix."
+            head -c 300 probe.txt
+            exit 1
+          fi
+          echo "Portal answers as the API."
 
       # EXAMINER_PORTAL_URL is read here, not by electron-builder: the
       # address is fixed into the main bundle by electron.vite.config.ts, so
