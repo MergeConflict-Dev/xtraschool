@@ -208,19 +208,27 @@ jobs:
           BODY: ${{ steps.notes.outputs.body }}
         run: |
           set -euo pipefail
-          tag='${{ steps.meta.outputs.tag }}'
+          version='${{ steps.meta.outputs.version }}'
 
-          # A draft cannot be reached by tag. GitHub's "get a release by tag
-          # name" endpoint returns published releases only, so `gh release
-          # edit <tag>` answers "release not found" for the draft this build
-          # has just created -- on a build that worked. The list endpoint does
-          # include drafts for a token with push access, which this job has,
-          # so the id comes from there and the edit goes to the id.
+          # Found by version, not by the tag that started this workflow.
+          # Those are two different strings: electron-builder names the
+          # release itself, as tagNamePrefix + version, while the git tag
+          # here is examiner-v + version. Matching on the latter finds
+          # nothing, however green the build was.
+          #
+          # Nor can it be reached by tag through `gh release edit`, which
+          # uses GitHub's "get a release by tag name" endpoint -- that one
+          # returns published releases only, and this release is a draft on
+          # purpose. The list endpoint does include drafts for a token with
+          # push access, which this job has.
+          #
+          # ltrimstr so this keeps working whichever prefix the publisher
+          # is configured with, `v` or none.
           id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
-            --jq "[.[] | select(.tag_name == \"${tag}\") | .id] | first // empty" | head -n 1)"
+            --jq "[.[] | select((.tag_name | ltrimstr(\"v\")) == \"${version}\") | .id] | first // empty" | head -n 1)"
 
           if [ -z "$id" ]; then
-            echo "::error::electron-builder reported success but no release, draft or otherwise, carries ${tag}."
+            echo "::error::electron-builder reported success but no release, draft or otherwise, is version ${version}."
             exit 1
           fi
 
