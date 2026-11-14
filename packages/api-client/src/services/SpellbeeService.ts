@@ -11,6 +11,7 @@ import type { Envelope_SessionOut_ } from '../models/Envelope_SessionOut_';
 import type { Envelope_SessionUploadOut_ } from '../models/Envelope_SessionUploadOut_';
 import type { Envelope_SyncDeltaOut_ } from '../models/Envelope_SyncDeltaOut_';
 import type { Envelope_SyncStatusOut_ } from '../models/Envelope_SyncStatusOut_';
+import type { Envelope_WordCountsOut_ } from '../models/Envelope_WordCountsOut_';
 import type { Envelope_WordOut_ } from '../models/Envelope_WordOut_';
 import type { extraschool_api__api__envelope__Envelope_Acknowledged___2 } from '../models/extraschool_api__api__envelope__Envelope_Acknowledged___2';
 import type { Page_WordOut_ } from '../models/Page_WordOut_';
@@ -404,6 +405,48 @@ export class SpellbeeService {
       },
       formData: formData,
       mediaType: 'multipart/form-data',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Counts for the current filters
+   * The same filters the list takes, answered as four numbers.
+   *
+   * Separate from the list rather than folded into its `meta`, because the
+   * list is paginated and these are not: they describe the whole match, and
+   * a page of 25 cannot be asked how many classes the filter spans.
+   *
+   * Declared before /{word_id}: FastAPI matches in declaration order, and a
+   * route added after it is shadowed by the UUID path -- which fails as a
+   * 422 about an invalid UUID rather than anything that points at the cause.
+   * @returns Envelope_WordCountsOut_ Successful Response
+   * @throws ApiError
+   */
+  public wordStats({
+    q,
+    level,
+    classNumber,
+    scope,
+    updatedSince,
+  }: {
+    q?: (string | null),
+    level?: (number | null),
+    classNumber?: (number | null),
+    scope?: (Scope | null),
+    updatedSince?: (string | null),
+  }): CancelablePromise<Envelope_WordCountsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/words/stats',
+      query: {
+        'q': q,
+        'level': level,
+        'class_number': classNumber,
+        'scope': scope,
+        'updated_since': updatedSince,
+      },
       errors: {
         422: `Validation Error`,
       },

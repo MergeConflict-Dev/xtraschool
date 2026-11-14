@@ -8,14 +8,51 @@ import { EditWord } from '../spellbee/EditWord'
 import { ImportWords } from '../spellbee/ImportWords'
 import { PAGE_SIZE, useWordFilters } from '../spellbee/filters'
 import { useSpeaker } from '../spellbee/useSpeak'
-import { useRemoveWord, useWords } from '../spellbee/useWords'
+import { useRemoveWord, useWordStats, useWords } from '../spellbee/useWords'
 import { WordFilterBar } from '../spellbee/WordFilters'
 import { WordTable } from '../spellbee/WordTable'
+
+/**
+ * One figure on the hero.
+ *
+ * An em dash until the first load answers, rather than a zero: zero is a
+ * fact about the word list ("no words match these filters") and showing it
+ * before anything has been counted states that fact wrongly.
+ */
+function Stat({
+  label,
+  value,
+  share,
+}: {
+  label: string
+  value: number | undefined
+  /** The total this is a part of. Omitted where a share is meaningless:
+   *  Words is the whole, and Classes is not a slice of it. */
+  share?: number | undefined
+}) {
+  // Only once both numbers are in, and never over an empty list: "0 (0%)"
+  // reads as a measurement when it is really an absence.
+  const percent =
+    share !== undefined && share > 0 && value !== undefined
+      ? Math.round((value / share) * 100)
+      : null
+
+  return (
+    <div className="es-stat">
+      <dt>{label}</dt>
+      <dd>
+        {value === undefined ? '—' : value.toLocaleString('en-IN')}
+        {percent !== null && <span className="es-stat__share">{percent}%</span>}
+      </dd>
+    </div>
+  )
+}
 
 /** DESIGN.md 3.11. The word list the examiner app syncs from. */
 export function SpellBee() {
   const { filters, setFilter, reset, isFiltered } = useWordFilters()
   const words = useWords(filters)
+  const stats = useWordStats(filters)
   const speaker = useSpeaker()
   const remove = useRemoveWord()
 
@@ -26,6 +63,8 @@ export function SpellBee() {
 
   const rows = words.data?.data ?? []
   const total = words.data?.meta?.total ?? 0
+  const counts = stats.data?.data
+  const classes = counts?.classes
 
   async function confirmRemove() {
     if (!removing) return
@@ -58,32 +97,49 @@ export function SpellBee() {
           </span>
           <div>
             <h1>Spell Bee</h1>
-            <p className="es-hero__lede">
-              {words.isPending
-                ? 'Loading the word list…'
-                : `${total.toLocaleString('en-IN')} ${total === 1 ? 'word' : 'words'}${
-                    isFiltered ? ' match these filters' : ' on the list'
-                  }.`}
-            </p>
+            {/* The count moved into the cards, which carry it per level and
+                per class and follow the filters. Leaving it here as well
+                would be the same number twice, two inches apart. */}
+            <p className="es-hero__lede">Word list for the contest</p>
           </div>
         </div>
 
-        <div className="es-hero__actions">
-          <Button variant="primary" onClick={() => setImporting(true)}>
-            Upload Excel
-          </Button>
-          {/*
+        <div className="es-hero__bar">
+          {/* The same four numbers the filter bar below narrows, so the cards
+            and the table always describe the same set. Rendered even while
+            loading, with the last values kept, so the row does not collapse
+            and shove the buttons about on every keystroke. */}
+          <dl
+            className="es-stats"
+            role="group"
+            aria-label="Word counts"
+            aria-busy={stats.isPending || undefined}
+          >
+            <Stat label="Words" value={counts?.total} />
+            <Stat label="Level 1" value={counts?.level_1} share={counts?.total} />
+            <Stat label="Level 2" value={counts?.level_2} share={counts?.total} />
+            <Stat label={classes === 1 ? 'Class' : 'Classes'} value={classes} />
+          </dl>
+
+          <div className="es-hero__actions">
+            {/*
             Plain links, not fetch-and-blob. Both endpoints answer with a
             file and the request is same-origin, so the cookie goes with it
             and the browser's own download handles the rest -- including a
             name from Content-Disposition, which a blob URL loses.
           */}
-          <a className="es-btn es-hero__btn" href="/api/words/template" download>
-            Template
-          </a>
-          <a className="es-btn es-hero__btn" href={exportHref(filters)} download>
-            Export Excel
-          </a>
+            <a className="es-btn es-hero__btn" href="/api/words/template" download>
+              Template
+            </a>
+            <a className="es-btn es-hero__btn" href={exportHref(filters)} download>
+              Export Excel
+            </a>
+            {/* Last and filled: the only one of the three that changes the
+              word list, and the only one worth finding without looking. */}
+            <Button variant="primary" onClick={() => setImporting(true)}>
+              Upload Excel
+            </Button>
+          </div>
         </div>
       </header>
 

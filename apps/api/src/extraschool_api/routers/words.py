@@ -225,6 +225,52 @@ class ImportReportOut(BaseModel):
     rows: list[RowOutcomeOut]
 
 
+class WordCountsOut(BaseModel):
+    """What the cards above the word table show."""
+
+    #: Every word matching the filters, including any with no class.
+    total: int
+    level_1: int
+    level_2: int
+    #: Distinct classes among the matching words. Words with no class are
+    #: counted in `total` but are not a class of their own.
+    classes: int
+
+
+@router.get(
+    "/stats", summary="Counts for the current filters", response_model=Envelope[WordCountsOut]
+)
+async def word_stats(
+    request: Request,
+    session: SessionDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
+    q: Annotated[str | None, Query(max_length=100)] = None,
+    level: Annotated[int | None, Query(ge=1, le=2)] = None,
+    class_number: Annotated[int | None, Query(ge=MIN_CLASS, le=MAX_CLASS)] = None,
+    scope: Annotated[Scope | None, Query()] = None,
+    updated_since: Annotated[datetime | None, Query()] = None,
+) -> Envelope[WordCountsOut]:
+    """The same filters the list takes, answered as four numbers.
+
+    Separate from the list rather than folded into its `meta`, because the
+    list is paginated and these are not: they describe the whole match, and
+    a page of 25 cannot be asked how many classes the filter spans.
+
+    Declared before /{word_id}: FastAPI matches in declaration order, and a
+    route added after it is shadowed by the UUID path -- which fails as a
+    422 about an invalid UUID rather than anything that points at the cause.
+    """
+    counts = await service.word_counts(
+        session,
+        q=q,
+        level=level,
+        class_number=class_number,
+        scope=scope,
+        updated_since=updated_since,
+    )
+    return envelope(WordCountsOut(**counts), _rid(request))
+
+
 @router.get("/template", summary="Download an import template")
 async def word_template(
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],

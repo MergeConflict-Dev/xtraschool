@@ -1,4 +1,4 @@
-import type { WordOut } from '@extraschool/api-client'
+import type { WordCountsOut, WordOut } from '@extraschool/api-client'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
@@ -33,6 +33,13 @@ function listReturns(words: WordOut[], total = words.length) {
     .mockResolvedValue({ data: words, meta: { total, has_more: false, next_cursor: null } })
 }
 
+function statsReturns(counts: Partial<WordCountsOut> = {}) {
+  return vi.spyOn(api.spellbee, 'wordStats').mockResolvedValue({
+    data: { total: 0, level_1: 0, level_2: 0, classes: 0, ...counts },
+    meta: { request_id: null },
+  })
+}
+
 function renderSpellBee(route = '/spell-bee') {
   signedInAs()
   return renderApp(
@@ -54,13 +61,19 @@ beforeEach(() => {
 })
 
 describe('the word list', () => {
-  it('shows the words and the count', async () => {
+  it('shows the words, and the count on the card', async () => {
+    // The count used to be a sentence under the title. It lives on the
+    // cards now, which carry it per level and per class and follow the
+    // filters; repeating it in the lede would be one number twice.
     listReturns([aWord(), aWord({ id: 'w-2', word: 'borrow', meaning: 'to take' })], 2)
+    statsReturns({ total: 2, level_1: 1, level_2: 1, classes: 1 })
     renderSpellBee()
 
     expect(await screen.findByText('atlas')).toBeInTheDocument()
     expect(screen.getByText('borrow')).toBeInTheDocument()
-    expect(screen.getByText(/2 words on the list/)).toBeInTheDocument()
+
+    const cards = screen.getByRole('group', { name: /word counts/i })
+    expect(await within(cards).findByText('2')).toBeInTheDocument()
   })
 
   it('asks for 20 a page, which is what the acceptance says', async () => {
@@ -100,6 +113,67 @@ describe('the word list', () => {
     // written for a person and may say something specific about why.
     expect(await screen.findByRole('alert')).toHaveTextContent(/stub: internal_error/)
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
+  })
+})
+
+describe('the cards above the table', () => {
+  it('shows the totals, split by level, and how many classes they span', async () => {
+    listReturns([aWord()])
+    statsReturns({ total: 760, level_1: 228, level_2: 532, classes: 2 })
+    renderSpellBee()
+
+    const cards = await screen.findByRole('group', { name: /word counts/i })
+    expect(await within(cards).findByText('760')).toBeInTheDocument()
+    expect(within(cards).getByText('228')).toBeInTheDocument()
+    expect(within(cards).getByText('532')).toBeInTheDocument()
+    expect(within(cards).getByText('2')).toBeInTheDocument()
+    expect(within(cards).getByText('Classes')).toBeInTheDocument()
+  })
+
+  it('counts with the same filters the table is showing', async () => {
+    // The whole point of the cards: they describe the filtered set, not
+    // the whole list. Counting the page would only ever reach 20.
+    listReturns([aWord()])
+    const stats = statsReturns()
+    renderSpellBee('/spell-bee?level=2&class_number=3')
+
+    await screen.findByText('atlas')
+    await waitFor(() =>
+      expect(stats).toHaveBeenCalledWith(expect.objectContaining({ level: 2, classNumber: 3 })),
+    )
+  })
+
+  it('re-counts when a filter changes', async () => {
+    listReturns([aWord()])
+    const stats = statsReturns({ total: 760 })
+    renderSpellBee()
+    const user = userEvent.setup()
+
+    await screen.findByText('atlas')
+    const filters = screen.getByLabelText(/search/i).closest('.es-card') as HTMLElement
+    await user.selectOptions(within(filters).getByLabelText(/^level$/i), '2')
+
+    await waitFor(() => expect(stats).toHaveBeenCalledWith(expect.objectContaining({ level: 2 })))
+  })
+
+  it('says Class, not Classes, when the filter leaves one', async () => {
+    listReturns([aWord()])
+    statsReturns({ total: 383, classes: 1 })
+    renderSpellBee('/spell-bee?class_number=1')
+
+    const cards = await screen.findByRole('group', { name: /word counts/i })
+    expect(await within(cards).findByText('Class')).toBeInTheDocument()
+  })
+
+  it('shows a dash rather than a zero before the first count arrives', async () => {
+    // Zero is a fact about the list -- "nothing matches" -- and stating it
+    // before anything has been counted states it wrongly.
+    listReturns([aWord()])
+    vi.spyOn(api.spellbee, 'wordStats').mockReturnValue(new Promise(() => {}) as never)
+    renderSpellBee()
+
+    const cards = await screen.findByRole('group', { name: /word counts/i })
+    expect(within(cards).getAllByText('\u2014')).toHaveLength(4)
   })
 })
 

@@ -256,6 +256,21 @@
         "title": "Envelope[UserOut]",
         "type": "object"
       },
+      "Envelope_WordCountsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/WordCountsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[WordCountsOut]",
+        "type": "object"
+      },
       "Envelope_WordOut_": {
         "properties": {
           "data": {
@@ -1383,6 +1398,35 @@
           "device"
         ],
         "title": "VerifyCodeIn",
+        "type": "object"
+      },
+      "WordCountsOut": {
+        "description": "What the cards above the word table show.",
+        "properties": {
+          "classes": {
+            "title": "Classes",
+            "type": "integer"
+          },
+          "level_1": {
+            "title": "Level 1",
+            "type": "integer"
+          },
+          "level_2": {
+            "title": "Level 2",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "level_1",
+          "level_2",
+          "classes"
+        ],
+        "title": "WordCountsOut",
         "type": "object"
       },
       "WordIn": {
@@ -3400,6 +3444,126 @@
           }
         },
         "summary": "Import words from a spreadsheet",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/words/stats": {
+      "get": {
+        "description": "The same filters the list takes, answered as four numbers.\n\nSeparate from the list rather than folded into its `meta`, because the\nlist is paginated and these are not: they describe the whole match, and\na page of 25 cannot be asked how many classes the filter spans.\n\nDeclared before /{word_id}: FastAPI matches in declaration order, and a\nroute added after it is shadowed by the UUID path -- which fails as a\n422 about an invalid UUID rather than anything that points at the cause.",
+        "operationId": "word_stats",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Level"
+            }
+          },
+          {
+            "in": "query",
+            "name": "class_number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Class Number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Scope"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "updated_since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Updated Since"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_WordCountsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Counts for the current filters",
         "tags": [
           "spellbee"
         ]

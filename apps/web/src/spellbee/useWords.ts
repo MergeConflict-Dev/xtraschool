@@ -36,6 +36,41 @@ export function useWords(filters: WordFilters) {
   })
 }
 
+/**
+ * The counts on the cards above the table.
+ *
+ * Keyed without `page` or `sort`, deliberately. Neither changes what
+ * matches, so including them would refetch the same four numbers on every
+ * page turn and make the cards flicker while the rows did not.
+ *
+ * It sits under WORDS_KEY so the one invalidation after a write refreshes
+ * the cards along with the table -- adding a word and watching the total
+ * stay put would be worse than having no cards at all.
+ */
+export function wordStatsQueryKey(filters: WordFilters) {
+  return [
+    ...WORDS_KEY,
+    'stats',
+    { q: filters.q, level: filters.level, classNumber: filters.classNumber, scope: filters.scope },
+  ] as const
+}
+
+export function useWordStats(filters: WordFilters) {
+  return useQuery({
+    queryKey: wordStatsQueryKey(filters),
+    queryFn: () =>
+      api.spellbee.wordStats({
+        ...(filters.q ? { q: filters.q } : {}),
+        ...(filters.level !== null ? { level: filters.level } : {}),
+        ...(filters.classNumber !== null ? { classNumber: filters.classNumber } : {}),
+        ...(filters.scope !== null ? { scope: filters.scope } : {}),
+      }),
+    // Same reason as the table: keep the last numbers up while the next
+    // ones load, rather than blanking the cards on every keystroke.
+    placeholderData: (previous) => previous,
+  })
+}
+
 function useInvalidateWords() {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: WORDS_KEY })
