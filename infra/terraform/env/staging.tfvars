@@ -9,3 +9,20 @@ environment = "staging"
 # the database out of season" in ../README.md.
 enable_data    = true
 enable_runtime = true
+
+# Mail goes out through the company Workspace mailbox (SH-024). Setting
+# smtp_host is what flips SMTP_BACKEND from "sink" to "smtp": until it was
+# set, every OTP was accepted and written to a container filesystem nobody
+# reads, with no error anywhere.
+#
+# The password is NOT here and never will be. It is a 16-character Google App
+# Password held in Secret Manager as es-staging-smtp-password, added by hand:
+#
+#   printf '%s' "<app password>" | gcloud secrets versions add \
+#     es-staging-smtp-password --data-file=- --project=xtraschool-513706
+#
+# smtp_from matches smtp_user because Gmail rejects a From header that is
+# neither the authenticated user nor a verified alias.
+smtp_host = "smtp.gmail.com"
+smtp_user = "hello@mergeconflict.in"
+smtp_from = "ExtraSchool <hello@mergeconflict.in>"
