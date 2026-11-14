@@ -429,6 +429,35 @@ resource "google_service_account_iam_member" "tasks_self_impersonate" {
   member             = "serviceAccount:${google_service_account.tasks[0].email}"
 }
 
+# The api service puts tasks on the queue, so it needs to be allowed to.
+# Missing from the first deploy: the queue existed, the service knew its name,
+# and every enqueue came back 403 cloudtasks.tasks.create.
+resource "google_cloud_tasks_queue_iam_member" "api_enqueues" {
+  count = var.enable_runtime ? 1 : 0
+
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_tasks_queue.default[0].name
+  role     = "roles/cloudtasks.enqueuer"
+  member   = "serviceAccount:${google_service_account.api.email}"
+}
+
+# Enqueuing is not enough on its own. Each task carries an OIDC token minted
+# as the tasks account, and naming a service account in a task is "acting as"
+# it, which Google gates separately -- so without this the enqueue fails a
+# second time, on a different permission, after the one above is granted.
+#
+# This is narrow on purpose: serviceAccountUser is granted on that one account
+# rather than at project level, so the api can act as the queue's caller and
+# as nothing else.
+resource "google_service_account_iam_member" "api_acts_as_tasks" {
+  count = var.enable_runtime ? 1 : 0
+
+  service_account_id = google_service_account.tasks[0].name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.api.email}"
+}
+
 output "api_url" {
   value = var.enable_runtime ? google_cloud_run_v2_service.api[0].uri : null
 }

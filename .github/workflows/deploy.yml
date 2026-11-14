@@ -199,8 +199,18 @@ jobs:
       # constructed before the handler body runs, which is where the
       # regression surfaces, while an address nobody has registered means no
       # user is created and no mail is sent. That makes this safe to run
-      # against production on every release. It proves the queue constructs
-      # and the task enqueues, not that a message was delivered.
+      # against production on every release.
+      #
+      # Be clear about the limit, because it has already cost us once: this
+      # proves the queue object *constructs*. It does not reach the enqueue
+      # call, which for an unregistered address never runs -- and a missing
+      # roles/cloudtasks.enqueuer grant therefore slipped past this check and
+      # was found by hand. Covering the enqueue would mean a deploy that
+      # queues a real message, which means a real delivery attempt on every
+      # release; to a reserved address that is a hard bounce each time, and
+      # the sending reputation of the mailbox that carries every OTP is not
+      # worth that. The gap is deliberate and it is the next thing to close
+      # properly, with a no-op task rather than a mail one.
       #
       # The address is under example.com because RFC 2606 reserves it
       # permanently to IANA, so it can never become a real mailbox. Not a
