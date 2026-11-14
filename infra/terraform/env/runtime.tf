@@ -133,6 +133,19 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.smtp_user
       }
       env {
+        name  = "SMTP_PORT"
+        value = tostring(var.smtp_port)
+      }
+
+      # Where the links in that mail point. Without it the application falls
+      # back to http://127.0.0.1:5173 and every password-reset mail sends the
+      # recipient to their own machine -- which fails in the quietest way
+      # available, since the mail arrives and looks correct.
+      env {
+        name  = "PORTAL_BASE_URL"
+        value = var.portal_base_url != "" ? var.portal_base_url : "https://${local.hosting_site_id}.web.app"
+      }
+      env {
         name  = "SMTP_FROM"
         value = var.smtp_from
       }

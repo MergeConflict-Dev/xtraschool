@@ -149,3 +149,28 @@ variable "smtp_from" {
   description = "The From header on every message."
   default     = "ExtraSchool <no-reply@extraschool.example>"
 }
+
+variable "smtp_port" {
+  type        = number
+  default     = 587
+  description = <<-EOT
+    587 for STARTTLS, 465 for implicit TLS. Never 25 -- Cloud Run blocks
+    outbound 25 entirely, and the application refuses that value rather than
+    letting every send hang until it times out.
+  EOT
+}
+
+variable "portal_base_url" {
+  type        = string
+  default     = ""
+  description = <<-EOT
+    Where the links in outgoing mail point. Empty means the environment's
+    Firebase Hosting site, which is right until a custom domain is attached.
+
+    This has to be configuration rather than something derived from the
+    request: a password-reset link built from the Host header points wherever
+    an attacker says it does. Left unset entirely, the application default is
+    http://127.0.0.1:5173 and every reset mail from a deployed environment
+    sends people to their own laptop.
+  EOT
+}
