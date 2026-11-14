@@ -208,11 +208,31 @@ jobs:
           BODY: ${{ steps.notes.outputs.body }}
         run: |
           set -euo pipefail
-          gh release edit "${{ steps.meta.outputs.tag }}" \
-            --title "Examiner ${{ steps.meta.outputs.version }}" \
-            --notes "$BODY" \
-            --prerelease=${{ steps.meta.outputs.prerelease }}
+          tag='${{ steps.meta.outputs.tag }}'
 
+          # A draft cannot be reached by tag. GitHub's "get a release by tag
+          # name" endpoint returns published releases only, so `gh release
+          # edit <tag>` answers "release not found" for the draft this build
+          # has just created -- on a build that worked. The list endpoint does
+          # include drafts for a token with push access, which this job has,
+          # so the id comes from there and the edit goes to the id.
+          id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+            --jq "[.[] | select(.tag_name == \"${tag}\") | .id] | first // empty" | head -n 1)"
+
+          if [ -z "$id" ]; then
+            echo "::error::electron-builder reported success but no release, draft or otherwise, carries ${tag}."
+            exit 1
+          fi
+
+          # -F for prerelease, not -f: it is a boolean, and -f would send the
+          # string "false", which is truthy to the API.
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" \
+            -f name="Examiner ${{ steps.meta.outputs.version }}" \
+            -f body="$BODY" \
+            -F prerelease=${{ steps.meta.outputs.prerelease }} \
+            --silent
+
+          echo "Release $id titled and described."
       - name: Keep the installer even if the release is discarded
         uses: actions/upload-artifact@v4.6.2
         with:
