@@ -1,6 +1,6 @@
-import { Button, Card, Input, Select } from '@extraschool/ui'
+import { Card, Select } from '@extraschool/ui'
 
-import { CLASSES, SORTS, useDebounced, type SortValue, type WordFilters } from './filters'
+import { SORTS, useDebounced, type SortValue, type WordFilters } from './filters'
 import type { Speaker } from './useSpeak'
 
 interface Props {
@@ -11,9 +11,61 @@ interface Props {
   speaker: Speaker
   withMeaning: boolean
   setWithMeaning: (value: boolean) => void
+  /** Classes that actually hold words, ascending. Empty until counted. */
+  classes: readonly number[]
 }
 
-/** DESIGN.md 3.11: search, level, class, scope, sort, voice, "Also read the meaning". */
+interface Choice {
+  value: string
+  label: string
+}
+
+/**
+ * One row of choices, as buttons rather than a dropdown.
+ *
+ * Levels and scopes are two or three options each and they are switched
+ * constantly while checking a list. A select hides them behind a click and
+ * costs two more to change; laid out, the current one is readable without
+ * opening anything and any other is one press away.
+ *
+ * `radiogroup` rather than a row of buttons: exactly one is in force, which
+ * is what a radio group means, and it gets arrow-key navigation for free.
+ */
+function Choices({
+  label,
+  value,
+  choices,
+  onPick,
+}: {
+  label: string
+  value: string
+  choices: readonly Choice[]
+  onPick: (value: string) => void
+}) {
+  return (
+    <div className="es-choices">
+      <span className="es-choices__label" id={`choices-${label}`}>
+        {label}
+      </span>
+      <div className="es-choices__set" role="radiogroup" aria-labelledby={`choices-${label}`}>
+        {choices.map((choice) => (
+          <button
+            key={choice.value}
+            type="button"
+            role="radio"
+            aria-checked={choice.value === value}
+            className="es-choice"
+            onClick={() => onPick(choice.value)}
+          >
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** DESIGN.md 3.11: search, level, class, scope, sort, voice, "Read meaning too". */
 export function WordFilterBar({
   filters,
   setFilter,
@@ -22,120 +74,143 @@ export function WordFilterBar({
   speaker,
   withMeaning,
   setWithMeaning,
+  classes,
 }: Props) {
   const [text, setText] = useDebounced(filters.q, (value) => setFilter({ q: value }))
 
   return (
     <Card className="es-filters">
-      <div className="es-filters__row">
-        <Input
-          label="Search"
-          type="search"
-          placeholder="Word or meaning"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          fieldClassName="es-filters__search"
-        />
+      <div className="es-filters__top">
+        <div className="es-search">
+          <span className="es-search__icon" aria-hidden="true">
+            {/* Inline rather than an icon font: two paths, and the CSP
+                allows no stylesheet host that would carry one. */}
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor">
+              <circle cx="7" cy="7" r="4.5" strokeWidth="1.6" />
+              <path d="M10.5 10.5 14 14" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </span>
+          <input
+            type="search"
+            aria-label="Search"
+            placeholder="Search word or meaning"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </div>
 
-        <Select
-          label="Level"
-          value={filters.level === null ? '' : String(filters.level)}
-          onChange={(event) =>
-            setFilter({
-              level: event.target.value === '' ? null : (Number(event.target.value) as 1 | 2),
-            })
-          }
-        >
-          <option value="">Any level</option>
-          <option value="1">Level 1</option>
-          <option value="2">Level 2</option>
-        </Select>
+        {/* The voice belongs to playback, not to the filters, so it is
+            tinted and set apart rather than sitting in the same row as
+            them. It was a strip across the bottom of this card, which put
+            the thing you touch least at the end of the longest journey. */}
+        <div className="es-voice">
+          <span className="es-voice__icon" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
+              <path d="M7 2.5 4 5H2v6h2l3 2.5z" />
+              <path
+                d="M10 5.5a3.5 3.5 0 0 1 0 5M12 3.5a6.5 6.5 0 0 1 0 9"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
 
-        <Select
-          label="Class"
-          value={filters.classNumber === null ? '' : String(filters.classNumber)}
-          onChange={(event) =>
-            setFilter({
-              classNumber: event.target.value === '' ? null : Number(event.target.value),
-            })
-          }
-        >
-          <option value="">Any class</option>
-          {CLASSES.map((value) => (
-            <option key={value} value={value}>
-              Class {value}
-            </option>
-          ))}
-        </Select>
+          {speaker.supported ? (
+            <Select
+              label="Voice"
+              labelHidden
+              value={speaker.voiceName ?? ''}
+              onChange={(event) => speaker.setVoiceName(event.target.value)}
+              disabled={speaker.voices.length === 0}
+              fieldClassName="es-voice__select"
+            >
+              {speaker.voices.length === 0 ? (
+                <option value="">No voices installed</option>
+              ) : (
+                speaker.voices.map((voice) => (
+                  <option key={voice.name} value={voice.name}>
+                    {voice.name} ({voice.lang})
+                  </option>
+                ))
+              )}
+            </Select>
+          ) : (
+            <p className="es-filters__note">This browser cannot read words aloud.</p>
+          )}
 
-        <Select
-          label="Scope"
-          hint="National includes words marked both."
-          value={filters.scope ?? ''}
-          onChange={(event) =>
-            setFilter({
-              scope:
-                event.target.value === '' ? null : (event.target.value as WordFilters['scope']),
-            })
-          }
-        >
-          <option value="">Any scope</option>
-          <option value="national">National</option>
-          <option value="state">State</option>
-          <option value="both">Both</option>
-        </Select>
-
-        <Select
-          label="Sort"
-          value={filters.sort}
-          onChange={(event) => setFilter({ sort: event.target.value as SortValue })}
-        >
-          {SORTS.map((sort) => (
-            <option key={sort.value} value={sort.value}>
-              {sort.label}
-            </option>
-          ))}
-        </Select>
-
-        {isFiltered && (
-          <Button variant="ghost" onClick={reset} className="es-filters__clear">
-            Clear filters
-          </Button>
-        )}
+          <label className="es-check">
+            <input
+              type="checkbox"
+              checked={withMeaning}
+              onChange={(event) => setWithMeaning(event.target.checked)}
+            />
+            <span>Read meaning too</span>
+          </label>
+        </div>
       </div>
 
-      <div className="es-filters__row es-filters__row--audio">
-        {speaker.supported ? (
-          <Select
-            label="Voice"
-            hint="Used when a word has no recording yet."
-            value={speaker.voiceName ?? ''}
-            onChange={(event) => speaker.setVoiceName(event.target.value)}
-            disabled={speaker.voices.length === 0}
-            fieldClassName="es-filters__voice"
-          >
-            {speaker.voices.length === 0 ? (
-              <option value="">No voices installed</option>
-            ) : (
-              speaker.voices.map((voice) => (
-                <option key={voice.name} value={voice.name}>
-                  {voice.name} ({voice.lang})
-                </option>
-              ))
-            )}
-          </Select>
-        ) : (
-          <p className="es-filters__note">This browser cannot read words aloud.</p>
+      <div className="es-filters__row">
+        <Choices
+          label="Level"
+          value={filters.level === null ? '' : String(filters.level)}
+          choices={[
+            { value: '', label: 'All' },
+            { value: '1', label: 'Level 1' },
+            { value: '2', label: 'Level 2' },
+          ]}
+          onPick={(value) => setFilter({ level: value === '' ? null : (Number(value) as 1 | 2) })}
+        />
+
+        {/* Only the classes that hold words. Twelve buttons, ten of which
+            find nothing, is a worse answer than two. Hidden entirely until
+            the count arrives, rather than flashing a lone "All". */}
+        {classes.length > 0 && (
+          <Choices
+            label="Class"
+            value={filters.classNumber === null ? '' : String(filters.classNumber)}
+            choices={[
+              { value: '', label: 'All' },
+              ...classes.map((value) => ({ value: String(value), label: `Class ${value}` })),
+            ]}
+            onPick={(value) => setFilter({ classNumber: value === '' ? null : Number(value) })}
+          />
         )}
 
-        <label className="es-check">
-          <input
-            type="checkbox"
-            checked={withMeaning}
-            onChange={(event) => setWithMeaning(event.target.checked)}
-          />
-          <span>Also read the meaning</span>
-        </label>
+        <Choices
+          label="Scope"
+          value={filters.scope ?? ''}
+          choices={[
+            { value: '', label: 'Any' },
+            { value: 'national', label: 'National' },
+            { value: 'state', label: 'State' },
+            { value: 'both', label: 'Both' },
+          ]}
+          onPick={(value) =>
+            setFilter({ scope: value === '' ? null : (value as WordFilters['scope']) })
+          }
+        />
+
+        <div className="es-filters__end">
+          {isFiltered && (
+            <button type="button" className="es-linkBtn" onClick={reset}>
+              Clear filters
+            </button>
+          )}
+          <Select
+            label="Sort"
+            labelHidden
+            value={filters.sort}
+            onChange={(event) => setFilter({ sort: event.target.value as SortValue })}
+          >
+            {SORTS.map((sort) => (
+              <option key={sort.value} value={sort.value}>
+                {sort.label}
+              </option>
+            ))}
+          </Select>
+        </div>
       </div>
     </Card>
   )

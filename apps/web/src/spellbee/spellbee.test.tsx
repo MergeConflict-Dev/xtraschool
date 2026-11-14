@@ -150,8 +150,7 @@ describe('the cards above the table', () => {
     const user = userEvent.setup()
 
     await screen.findByText('atlas')
-    const filters = screen.getByLabelText(/search/i).closest('.es-card') as HTMLElement
-    await user.selectOptions(within(filters).getByLabelText(/^level$/i), '2')
+    await user.click(screen.getByRole('radio', { name: 'Level 2' }))
 
     await waitFor(() => expect(stats).toHaveBeenCalledWith(expect.objectContaining({ level: 2 })))
   })
@@ -210,10 +209,9 @@ describe('filters in the URL', () => {
     const user = userEvent.setup()
 
     await screen.findByText('atlas')
-    // "Level" labels two different selects: the add form's and the filter
-    // bar's. Scoped, or this picks whichever renders first.
-    const filters = screen.getByLabelText(/search/i).closest('.es-card') as HTMLElement
-    await user.selectOptions(within(filters).getByLabelText(/^level$/i), '2')
+    // The filter bar's Level is a radio group; the add form's is still a
+    // select, so the role picks them apart without scoping by card.
+    await user.click(screen.getByRole('radio', { name: 'Level 2' }))
 
     await waitFor(() =>
       expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, level: 2 })),
@@ -327,8 +325,11 @@ describe('removing a word', () => {
     const user = userEvent.setup()
 
     await screen.findByText('atlas')
-    await user.click(screen.getByRole('button', { name: /^remove$/i }))
-    await user.click(await screen.findByRole('button', { name: /remove atlas/i }))
+    await user.click(screen.getByRole('button', { name: /^remove atlas$/i }))
+    // Scoped to the dialog: the row's icon button names the word too, so
+    // an unscoped query now matches both.
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: /remove/i }))
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith({ wordId: 'w-1' }))
   })

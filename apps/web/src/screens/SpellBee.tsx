@@ -53,6 +53,9 @@ export function SpellBee() {
   const { filters, setFilter, reset, isFiltered } = useWordFilters()
   const words = useWords(filters)
   const stats = useWordStats(filters)
+  // Same counts with the class filter lifted, purely for the Class
+  // buttons: counting with it on would leave one button and no way back.
+  const allClasses = useWordStats({ ...filters, classNumber: null })
   const speaker = useSpeaker()
   const remove = useRemoveWord()
 
@@ -153,6 +156,7 @@ export function SpellBee() {
         speaker={speaker}
         withMeaning={withMeaning}
         setWithMeaning={setWithMeaning}
+        classes={allClasses.data?.data?.class_numbers ?? []}
       />
 
       {words.isError ? (
@@ -170,6 +174,17 @@ export function SpellBee() {
             withMeaning={withMeaning}
             onEdit={setEditing}
             onRemove={setRemoving}
+            /* Only when there is no Pager. Past one page the Pager says
+               "Showing 1-20 of 769 words", which is this line with the
+               range as well -- printing both put two counts an inch
+               apart, disagreeing in wording and agreeing in nothing. */
+            footer={
+              words.isPending || rows.length === 0 || total > PAGE_SIZE
+                ? null
+                : `Showing ${rows.length.toLocaleString('en-IN')} of ${total.toLocaleString(
+                    'en-IN',
+                  )} ${total === 1 ? 'word' : 'words'}`
+            }
             empty={
               words.isPending ? (
                 'Loading…'
