@@ -26,7 +26,21 @@ delete env.ELECTRON_RUN_AS_NODE
 // pnpm puts node_modules/.bin on PATH for its own scripts, but this file is
 // also worth running as `node scripts/dev.mjs` — which is how it gets used
 // when something has already gone wrong and pnpm is the suspect.
-env.PATH = [join(packageDir, 'node_modules', '.bin'), env.PATH].filter(Boolean).join(delimiter)
+//
+// The key has to be found rather than assumed. Windows spells it `Path`, and
+// the spread above is a plain object, which — unlike process.env on Windows —
+// is case-sensitive. Writing env.PATH there adds a *second* variable instead
+// of extending the real one, `.filter(Boolean)` then drops the undefined
+// original, and the child is left with node_modules/.bin as its entire search
+// path. Node itself disappears from it, so the Piper fetch below fails to
+// spawn and electron-vite's .CMD shim dies on `'node' is not recognized` —
+// neither of which sounds like a PATH problem. It builds on a machine whose
+// shell happens to export an uppercase PATH, such as Git Bash, and fails on
+// a Windows CI runner.
+const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH'
+env[pathKey] = [join(packageDir, 'node_modules', '.bin'), env[pathKey]]
+  .filter(Boolean)
+  .join(delimiter)
 
 const args = process.argv.slice(2)
 if (args.length === 0) args.push('dev')
@@ -58,15 +72,28 @@ function ensurePiper() {
     env,
   })
 
-  // Not fatal. Somebody offline, or behind a proxy that blocks GitHub,
-  // should still be able to work on everything that is not the audio --
-  // which is most of the app. The warning says what they will see.
-  if (result.status !== 0) {
-    console.warn('')
-    console.warn('Could not fetch Piper. The app will run, but no word will be spoken.')
-    console.warn('Run `pnpm --filter @extraschool/examiner fetch:piper` when connected.')
-    console.warn('')
+  if (result.status === 0) return
+
+  // Fatal on CI, because the only thing a build there produces is an
+  // installer, and an installer without a voice is the exact defect the
+  // comment above describes -- silence in front of a room. Stopping here
+  // also names the cause, where letting it run means electron-builder fails
+  // later on a missing extraResources path, or worse, succeeds.
+  if (process.env.CI) {
+    console.error('')
+    console.error('Could not fetch Piper, and this is a CI build.')
+    console.error('Refusing to package an installer in which no word is ever spoken.')
+    console.error('')
+    process.exit(result.status ?? 1)
   }
+
+  // Not fatal anywhere else. Somebody offline, or behind a proxy that blocks
+  // GitHub, should still be able to work on everything that is not the audio
+  // -- which is most of the app. The warning says what they will see.
+  console.warn('')
+  console.warn('Could not fetch Piper. The app will run, but no word will be spoken.')
+  console.warn('Run `pnpm --filter @extraschool/examiner fetch:piper` when connected.')
+  console.warn('')
 }
 
 // `preview` runs an already-built app, which has its own copy under
