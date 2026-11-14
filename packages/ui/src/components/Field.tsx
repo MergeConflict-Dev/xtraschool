@@ -6,6 +6,8 @@ export interface FieldShellProps {
   hint?: ReactNode
   error?: ReactNode
   required?: boolean
+  /** Keeps the label for screen readers and takes it off the screen. */
+  labelHidden?: boolean
   className?: string
   children: (ids: { id: string; describedBy: string | undefined }) => ReactNode
 }
@@ -23,6 +25,7 @@ export function FieldShell({
   hint,
   error,
   required = false,
+  labelHidden = false,
   className,
   children,
 }: FieldShellProps) {
@@ -33,7 +36,11 @@ export function FieldShell({
 
   return (
     <div className={cx('es-field', className)}>
-      <label className="es-field__label" htmlFor={id}>
+      {/* Hidden from sight, never from the accessibility tree. A control
+          whose purpose is obvious from its surroundings can lose its
+          visible label; a control with no label at all is unusable to
+          anyone not looking at it. */}
+      <label className={cx('es-field__label', labelHidden && 'es-sr-only')} htmlFor={id}>
         {label}
         {required ? (
           <span className="es-field__required" aria-hidden="true">
@@ -65,6 +72,8 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   hint?: ReactNode
   error?: ReactNode
   fieldClassName?: string
+  /** Keeps the label for screen readers and takes it off the screen. */
+  labelHidden?: boolean
 }
 
 /** DESIGN.md 2.4: 36 px, grey at rest, white with an indigo halo on focus. */
@@ -73,6 +82,7 @@ export function Input({
   hint,
   error,
   required,
+  labelHidden,
   className,
   fieldClassName,
   ...rest
@@ -80,6 +90,7 @@ export function Input({
   return (
     <FieldShell
       label={label}
+      labelHidden={labelHidden === true}
       {...(hint !== undefined ? { hint } : {})}
       {...(error !== undefined ? { error } : {})}
       required={required === true}
@@ -104,6 +115,8 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   hint?: ReactNode
   error?: ReactNode
   fieldClassName?: string
+  /** Keeps the label for screen readers and takes it off the screen. */
+  labelHidden?: boolean
 }
 
 /**
@@ -119,6 +132,7 @@ export function Select({
   hint,
   error,
   required,
+  labelHidden,
   className,
   fieldClassName,
   children,
@@ -127,6 +141,7 @@ export function Select({
   return (
     <FieldShell
       label={label}
+      labelHidden={labelHidden === true}
       {...(hint !== undefined ? { hint } : {})}
       {...(error !== undefined ? { error } : {})}
       required={required === true}
