@@ -20,8 +20,22 @@ export interface UseSync {
   state: SyncState | null
   progress: SyncProgress | null
   syncing: boolean
-  run: () => Promise<SyncOutcome | undefined>
+  run: (options?: RunOptions) => Promise<SyncOutcome | undefined>
   refresh: () => void
+}
+
+export interface RunOptions {
+  /**
+   * Say nothing unless the word list actually changed.
+   *
+   * For the sync that runs by itself at startup. An examiner who presses
+   * Sync is asking a question and deserves an answer either way; one who
+   * merely opened the app did not ask, and "Already up to date." on every
+   * launch is a notification that trains people to dismiss notifications.
+   * Offline is silent for the same reason -- a laptop in a school hall is
+   * offline most of the day, and the app is built to work that way.
+   */
+  quiet?: boolean
 }
 
 export function useSync(onSynced?: () => void): UseSync {
@@ -38,23 +52,30 @@ export function useSync(onSynced?: () => void): UseSync {
     return window.examiner.onSyncProgress(setProgress)
   }, [refresh])
 
-  const run = useCallback(async () => {
-    if (syncing) return
-    setSyncing(true)
-    setProgress({ phase: 'words', done: 0, total: 0 })
+  const run = useCallback(
+    async (options?: RunOptions) => {
+      if (syncing) return
+      setSyncing(true)
+      setProgress({ phase: 'words', done: 0, total: 0 })
 
-    const outcome = await window.examiner.syncNow()
+      const outcome = await window.examiner.syncNow()
 
-    setSyncing(false)
-    setProgress(null)
-    setState(await window.examiner.getSyncState())
+      setSyncing(false)
+      setProgress(null)
+      setState(await window.examiner.getSyncState())
 
-    const message = describe(outcome)
-    if (message) toast(message, { tone: outcome.ok ? 'success' : 'warning' })
+      const changed =
+        outcome.ok && outcome.words.added + outcome.words.updated + outcome.words.deleted > 0
+      const message = describe(outcome)
+      if (message && (!options?.quiet || changed)) {
+        toast(message, { tone: outcome.ok ? 'success' : 'warning' })
+      }
 
-    onSynced?.()
-    return outcome
-  }, [syncing, onSynced])
+      onSynced?.()
+      return outcome
+    },
+    [syncing, onSynced],
+  )
 
   return { state, progress, syncing, run, refresh }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   BeeIllustration,
@@ -145,6 +145,28 @@ export function App() {
 
   // paused reads sync.syncing, so it comes last of the three.
   const newWords = useNewWords({ paused: session !== null || sync.syncing })
+
+  // Sync once when the app opens, signed in, with no session running.
+  //
+  // An examiner opens this app at the start of a morning, and the word list
+  // they are about to use is whatever the last sync left behind. Leaving
+  // that to a button means the one person who forgets to press it runs a
+  // contest on a stale list, and nothing on screen says so.
+  //
+  // A ref rather than state: this must happen once per launch, and state
+  // would re-run it on every re-render that changed `sync`. Guarded on
+  // `session` too, because the main process refuses to sync during one --
+  // correctly, the pool must not change under a child mid-contest.
+  const syncedOnStart = useRef(false)
+
+  useEffect(() => {
+    if (auth?.status !== 'signed-in' || session !== null) return
+    if (syncedOnStart.current) return
+    syncedOnStart.current = true
+    // Quiet: it speaks up only if the list actually changed. Offline says
+    // nothing at all, which is the normal state of a laptop in a hall.
+    void sync.run({ quiet: true })
+  }, [auth, session, sync])
 
   useEffect(() => {
     // Asked again rather than assumed to be zero: a word can be added

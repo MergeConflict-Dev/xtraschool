@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Toaster } from '@extraschool/ui'
+import { Toaster, toast } from '@extraschool/ui'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,19 +24,19 @@ const examiner = {
   onSyncProgress: vi.fn(),
 } as unknown as ExaminerApi
 
-function Probe({ onSynced }: { onSynced?: () => void }) {
+function Probe({ onSynced, quiet }: { onSynced?: () => void; quiet?: boolean }) {
   const sync = useSync(onSynced)
   return (
-    <button type="button" onClick={() => void sync.run()}>
+    <button type="button" onClick={() => void sync.run(quiet ? { quiet: true } : undefined)}>
       {sync.syncing ? 'Syncing…' : 'Sync words'}
     </button>
   )
 }
 
-function mount(onSynced = vi.fn()) {
+function mount(onSynced = vi.fn(), quiet = false) {
   render(
     <>
-      <Probe onSynced={onSynced} />
+      <Probe onSynced={onSynced} quiet={quiet} />
       <Toaster />
     </>,
   )
@@ -44,6 +44,11 @@ function mount(onSynced = vi.fn()) {
 }
 
 beforeEach(() => {
+  // The toast store is module-level and outlives a render, so a toast from
+  // one test is still on screen during the next. Harmless for a test that
+  // asserts a toast appeared; fatal for one asserting none did.
+  toast.dismissAll()
+
   vi.mocked(examiner.getSyncState).mockResolvedValue({
     lastSyncedAt: null,
     version: 0,
@@ -125,5 +130,61 @@ describe('useSync', () => {
     unmount()
 
     expect(off).toHaveBeenCalled()
+  })
+})
+
+describe('the quiet sync that runs at startup', () => {
+  it('says nothing when the list did not change', async () => {
+    // Opening the app is not a question, so it does not deserve an answer.
+    // "Already up to date." on every launch is the kind of notification
+    // that teaches people to ignore notifications.
+    vi.mocked(examiner.syncNow).mockResolvedValue({
+      ok: true,
+      words: { added: 0, updated: 0, deleted: 0 },
+      audio: { downloaded: 0, failed: 0 },
+    } as never)
+
+    mount(vi.fn(), true)
+    await userEvent.click(screen.getByRole('button', { name: /sync/i }))
+
+    await waitFor(() => expect(examiner.syncNow).toHaveBeenCalled())
+    expect(screen.queryByText(/already up to date/i)).not.toBeInTheDocument()
+  })
+
+  it('still speaks up when words arrived', async () => {
+    mount(vi.fn(), true)
+    await userEvent.click(screen.getByRole('button', { name: /sync/i }))
+
+    // findAll, because a dismissed toast lingers through its exit
+    // animation and would otherwise collide with this one.
+    expect((await screen.findAllByText(/2 new/i)).length).toBeGreaterThan(0)
+  })
+
+  it('stays silent when the laptop is offline', async () => {
+    // The normal state of a laptop in a school hall, and the app is built
+    // to run a whole contest that way.
+    vi.mocked(examiner.syncNow).mockResolvedValue({
+      ok: false,
+      reason: 'offline',
+    } as never)
+
+    mount(vi.fn(), true)
+    await userEvent.click(screen.getByRole('button', { name: /sync/i }))
+
+    await waitFor(() => expect(examiner.syncNow).toHaveBeenCalled())
+    expect(screen.queryByText(/no connection/i)).not.toBeInTheDocument()
+  })
+
+  it('a sync the examiner asked for still answers either way', async () => {
+    vi.mocked(examiner.syncNow).mockResolvedValue({
+      ok: true,
+      words: { added: 0, updated: 0, deleted: 0 },
+      audio: { downloaded: 0, failed: 0 },
+    } as never)
+
+    mount()
+    await userEvent.click(screen.getByRole('button', { name: /sync/i }))
+
+    expect((await screen.findAllByText(/already up to date/i)).length).toBeGreaterThan(0)
   })
 })
