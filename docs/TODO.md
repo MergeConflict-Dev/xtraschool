@@ -130,6 +130,77 @@ of the CC BY 4.0 sets (`aru`, `alba`, `vctk`) or public-domain `cori`.
 
 - **Where the attribution goes**, if the voice ever changes to a CC BY one.
   Not needed for `alan` under internal use.
+- **Some words are mispronounced.** Reported from use on 2026-11-14. The
+  options are below; nothing is chosen yet.
+
+### Mispronunciation: why a nicer voice would not fix it
+
+Piper does not read letters. It converts spelling to phonemes with
+**espeak-ng**, a rules engine, and the neural model then speaks those
+phonemes. So a word that comes out wrong came out wrong at the *rules*
+stage, and a larger or more natural acoustic model fed the same phonemes
+says the same wrong thing more smoothly.
+
+This is the trap in "get a better voice": it buys naturalness, not accuracy.
+Google's UK English is more accurate because it carries a large curated
+pronunciation lexicon, not because it sounds better — and English
+spelling-to-sound is precisely where a rules engine fails. A spelling bee
+word list is made of the hard cases.
+
+**Diagnose before building.** For each reported word, decide whether it is
+espeak-ng choosing wrong phonemes (option B fixes it for nothing) or genuine
+audio quality (needs A or C). The two have different fixes and the cheap one
+is often the right one.
+
+### Option A — Google Cloud TTS, generated in the portal, synced before the session
+
+Revives `PT-039`, which ADR 0010 rejected. Two of its three objections no
+longer hold: the API key stays server-side, and the audio is downloaded and
+cached *before* anyone is in the hall, so a session still runs with no
+network. The third — an examiner who never syncs never gets audio — is
+weaker now that Sync sits permanently in the top bar and pre-flight runs
+before every session, but it is the objection to answer.
+
+**Most of the laptop side already exists and is dormant.** `audio_url` and
+`audio_sha256` on the word, `wordsNeedingAudio`, and `sync/audio.ts` with its
+hash-verified download and cache are all still in the app; nothing sets the
+URL. The work is server-side generation and storage, not the client.
+
+Cost is not the obstacle: about 5,000 words is roughly 40,000 characters,
+under a dollar once at Neural2's $16 per million characters, and cached
+forever after. The obstacles are `SH-017`-shaped storage work and reversing
+a recorded decision.
+
+### Option B — keep Piper, override the words it gets wrong
+
+The word on screen and the text handed to Piper do not have to be the same.
+Feed Piper a respelling (`YACHT` -> `yot`) and it says the word correctly,
+while the list, the card and the upload keep the real spelling.
+
+This is what human pronouncers already do: a real bee runs from a
+pronunciation guide. It needs a nullable `say_as` column, a field in the
+portal beside the meaning, and one line in `speak.ts` to prefer it. It fixes
+a named word permanently and costs nothing to run.
+
+Worth building **even if A is chosen**: no engine, Google included, gets
+every proper noun and loanword right, and an override is the only way to fix
+the last few without waiting on a vendor.
+
+### Option C — replace Piper with a better local model
+
+A newer local neural model (Kokoro and similar) is both more natural and
+better at letter-to-sound than espeak-ng, and stays fully offline with no
+API and no key. Against it: a fresh integration, a larger install than the
+98 MB already fetched, and it still is not the voice that was asked for.
+
+Most work, least certain gain. Listed for completeness rather than
+recommended.
+
+### Recommendation
+
+**A for the accuracy, with B built alongside it**, and B first because it is
+cheap, reversible, and fixes named words the day it lands. Skip C unless
+staying offline-only turns out to matter more than matching Google.
 
 ### What stays, and what goes
 
