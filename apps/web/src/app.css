@@ -621,6 +621,15 @@ a.es-module:hover .es-module__open {
   gap: 16px;
 }
 
+.es-signin__forgot {
+  /* Pulled up against the password field it belongs to: the form's 16px
+     gap would otherwise read as its own row between the field and the
+     button. */
+  margin: -6px 0 0;
+  text-align: right;
+  font-size: 13px;
+}
+
 .es-signin__failure {
   margin: 0;
   padding: 10px 14px;

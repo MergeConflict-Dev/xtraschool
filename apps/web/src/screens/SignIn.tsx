@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Input } from '@extraschool/ui'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { z } from 'zod'
 
 import { api, errorCode, errorMessage } from '../api/client'
@@ -95,6 +95,12 @@ export function SignIn() {
               error={errors.password?.message}
               {...register('password')}
             />
+
+            <p className="es-signin__forgot">
+              <Link className="es-linkBtn" to="/forgot-password">
+                Forgot your password?
+              </Link>
+            </p>
 
             <Button type="submit" variant="primary" size="lg" block loading={isSubmitting}>
               Sign in

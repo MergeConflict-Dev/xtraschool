@@ -8,8 +8,10 @@ import { SessionProvider } from './auth/session'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Shell } from './components/Shell'
 import { ChangePassword } from './screens/ChangePassword'
+import { ForgotPassword } from './screens/ForgotPassword'
 import { Modules } from './screens/Modules'
 import { NotFound } from './screens/NotFound'
+import { ResetPassword } from './screens/ResetPassword'
 import { SignIn } from './screens/SignIn'
 import { SpellBee } from './screens/SpellBee'
 
@@ -65,6 +67,19 @@ export function AppRoutes() {
         API refuses it without one.
       */}
       <Route path="/change-password" element={<ChangePassword />} />
+
+      {/*
+        Both outside RequireAuth, and neither behind RedirectIfSignedIn.
+
+        Anyone reaching these has forgotten their password, so a guard that
+        sent them to /sign-in would make the emailed link useless -- which is
+        exactly what the absence of a /reset route did: services/auth.py has
+        been mailing people a link to this path since SH-013, and until now
+        it resolved to the `*` fallback inside RequireAuth and bounced them
+        to sign-in. The path is fixed by links already sitting in inboxes.
+      */}
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset" element={<ResetPassword />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<Shell />}>

@@ -54,6 +54,8 @@ export type ApiErrorCode =
   | 'session_expired'
   | 'account_disabled'
   | 'password_change_required'
+  | 'invalid_token'
+  | 'weak_password'
   | 'csrf_failed'
   | 'internal_error'
 
