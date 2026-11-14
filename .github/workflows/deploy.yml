@@ -186,10 +186,62 @@ jobs:
             --project "${PROJECT_ID}" \
             --non-interactive
 
-      - name: Where it landed
+      # A deploy that passes its health checks can still be broken in a way
+      # nobody sees for days. The first one was: TASK_QUEUE_BACKEND said
+      # cloudtasks while two of the four settings that backend needs were
+      # unset, so /health and /ready stayed green and every endpoint that
+      # sends mail answered 500. Nothing in the pipeline looked at those.
+      #
+      # So this asks the service to do the one thing the health checks do
+      # not cover -- build its task queue -- by calling an endpoint that
+      # depends on it. /auth/reset/request is chosen deliberately over the
+      # examiner OTP route: the queue is a FastAPI dependency and so is
+      # constructed before the handler body runs, which is where the
+      # regression surfaces, while an address nobody has registered means no
+      # user is created and no mail is sent. That makes this safe to run
+      # against production on every release. It proves the queue constructs
+      # and the task enqueues, not that a message was delivered.
+      #
+      # The address is under example.com because RFC 2606 reserves it
+      # permanently to IANA, so it can never become a real mailbox. Not a
+      # .invalid or .test name, which look safer and are not: the email
+      # validator rejects a special-use TLD outright, so the request would
+      # be a 422 before the queue was ever built and this check would pass
+      # or fail for a reason that has nothing to do with what it tests.
+      - name: Smoke test
         run: |
           set -euo pipefail
           api_url="$(gcloud run services describe "${{ needs.plan.outputs.prefix }}-api" \
             --region "${REGION}" --project "${PROJECT_ID}" --format='value(status.url)')"
+
+          check() {
+            name="$1"; expected="$2"; shift 2
+            # Retries absorb a cold start, not a failure: a service that is
+            # genuinely broken answers at once and still fails here.
+            for attempt in 1 2 3; do
+              code="$("$@" -s -o /tmp/smoke.out -w '%{http_code}' --max-time 30 || echo 000)"
+              if [ "${code}" = "${expected}" ]; then
+                echo "  ok    ${name} -> ${code}"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "  FAIL  ${name} -> ${code}, wanted ${expected}"
+            cat /tmp/smoke.out || true
+            return 1
+          }
+
+          check "health" 200 curl "${api_url}/health"
+          check "ready"  200 curl "${api_url}/ready"
+          grep -q '"database":"up"' /tmp/smoke.out || {
+            echo "  FAIL  /ready did not report the database up"
+            cat /tmp/smoke.out
+            exit 1
+          }
+          echo "  ok    database reachable over the Cloud SQL socket"
+          check "task queue" 202 curl -X POST "${api_url}/api/auth/reset/request" \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"deploy-smoke-test@example.com"}'
+
           echo "::notice::Portal https://${{ needs.plan.outputs.site }}.web.app"
           echo "::notice::API ${api_url}"
