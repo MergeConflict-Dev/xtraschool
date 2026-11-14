@@ -897,6 +897,94 @@ a.es-btn {
   opacity: 0.82;
 }
 
+/* ------------------------------------------------------- hero stat cards
+ * One pale panel holding all four figures, divided by hairlines rather
+ * than split into separate cards: they are four readings of one list, and
+ * four bordered boxes read as four unrelated things.
+ */
+
+/* Stats on the left, the buttons on the right of the same line, so the
+   hero is two bands rather than three. */
+.es-hero__bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.es-stats {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 10px 4px;
+  border-radius: var(--r-card);
+  /* Translucent white rather than a fixed colour: every module hero reuses
+     this block, and a hard-coded panel would suit only the honey one. */
+  background: rgb(255 255 255 / 52%);
+}
+
+.es-stat {
+  padding: 2px 22px;
+  min-width: 0;
+}
+
+/* Hairline between, not around. :not(:first-child) rather than a border on
+   every child plus a reset, so a wrapped row never opens with a divider. */
+.es-stat:not(:first-child) {
+  border-left: 1px solid rgb(0 0 0 / 10%);
+}
+
+.es-stat dt {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+
+.es-stat dd {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 1px 0 0;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  /* The figures sit in a row and change as the filters change; without
+     tabular digits each one shifts width as it updates. */
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subordinate to the count, deliberately: the share is context for the
+   number beside it, not a second number competing with it. */
+.es-stat__share {
+  font-size: 12.5px;
+  font-weight: 600;
+  opacity: 0.55;
+}
+
+.es-stats[aria-busy='true'] dd {
+  opacity: 0.55;
+}
+
+@media (max-width: 560px) {
+  /* Dividers assume one line. Once the figures wrap they would cut across
+     rows, so the panel becomes a simple grid. */
+  .es-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 0;
+  }
+
+  .es-stat:nth-child(odd):not(:first-child) {
+    border-left: 0;
+  }
+}
+
 .es-hero__actions {
   position: relative;
   display: flex;
@@ -977,9 +1065,16 @@ a.es-btn {
   margin: 14px -16px -16px;
   padding: 14px 16px 16px;
   border-top: 1px solid var(--honey-line);
-  border-bottom: 1px solid var(--honey-line);
   background: var(--honey-wash);
   align-items: center;
+  /* Follows the card it is sitting in. Pulling a square-cornered band out
+     to the edges of a rounded card leaves its corners poking past the
+     curve, which is what made the bottom of this card look unfinished.
+     Matching the radius here rather than clipping with overflow:hidden on
+     the card, because the row holds a select and clipping would cut its
+     focus ring. */
+  border-bottom-left-radius: var(--r-card);
+  border-bottom-right-radius: var(--r-card);
 }
 
 .es-filters__search {
