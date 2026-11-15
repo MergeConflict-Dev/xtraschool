@@ -1141,50 +1141,76 @@ a.es-btn {
   margin-top: 14px;
 }
 
-.es-choices {
+.es-pick {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.es-choices__label {
+.es-pick__label {
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
 
-.es-choices__set {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px;
+/* The wrapper carries the pill and the caret; the select inside is stripped
+   bare. Drawing the caret here rather than on the select is what lets the
+   whole pill change colour when a filter is in force. */
+.es-pick__field {
+  position: relative;
   border-radius: 999px;
   background: var(--page);
 }
 
-.es-choice {
-  padding: 5px 13px;
+.es-pick__field::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -5px;
+  border-right: 1.6px solid currentcolor;
+  border-bottom: 1.6px solid currentcolor;
+  transform: rotate(45deg);
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.es-pick__select {
+  appearance: none;
+  -webkit-appearance: none;
   border: 0;
   border-radius: 999px;
   background: none;
+  color: inherit;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: var(--text2);
-  white-space: nowrap;
+  padding: 6px 30px 6px 14px;
   cursor: pointer;
 }
 
-.es-choice:hover {
-  color: var(--text);
+.es-pick__select:focus-visible {
+  outline: 2px solid var(--honey-deep);
+  outline-offset: 1px;
 }
 
-/* Filled, not outlined: one of these is in force and the others are not,
-   which an outline states far more weakly than a fill. */
-.es-choice[aria-checked='true'] {
+/* Filled, not outlined: a filter is either in force or it is not, which an
+   outline states far more weakly than a fill. */
+.es-pick__field[data-active] {
   background: var(--text);
   color: var(--honey);
+}
+
+/* The open menu is drawn by the platform, which does not inherit the pill's
+   colours -- so the options are set back to ordinary page colours or they
+   arrive as honey-on-honey. */
+.es-pick__select option {
+  background: var(--card, #fff);
+  color: var(--text);
+  font-weight: 500;
 }
 
 .es-filters__end {

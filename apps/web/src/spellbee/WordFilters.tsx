@@ -1,4 +1,5 @@
 import { Card, Select } from '@extraschool/ui'
+import { useId } from 'react'
 
 import { SORTS, useDebounced, type SortValue, type WordFilters } from './filters'
 import type { Speaker } from './useSpeak'
@@ -21,17 +22,19 @@ interface Choice {
 }
 
 /**
- * One row of choices, as buttons rather than a dropdown.
+ * One filter, as a dropdown styled to match the bar it sits in.
  *
- * Levels and scopes are two or three options each and they are switched
- * constantly while checking a list. A select hides them behind a click and
- * costs two more to change; laid out, the current one is readable without
- * opening anything and any other is one press away.
+ * Buttons were tried first and worked while Class held two options. With
+ * the handbooks for Classes 1 to 12 loaded it became a row of thirteen,
+ * which wraps onto its own line and pushes the table off the screen. A
+ * dropdown costs one click and takes the space of one choice rather than
+ * all of them.
  *
- * `radiogroup` rather than a row of buttons: exactly one is in force, which
- * is what a radio group means, and it gets arrow-key navigation for free.
+ * A real `select`, not a hand-rolled listbox: it brings keyboard support,
+ * type-ahead and the platform's own wheel picker on a phone, and a
+ * replacement has to re-earn all of that.
  */
-function Choices({
+function Pick({
   label,
   value,
   choices,
@@ -42,24 +45,27 @@ function Choices({
   choices: readonly Choice[]
   onPick: (value: string) => void
 }) {
+  const id = useId()
   return (
-    <div className="es-choices">
-      <span className="es-choices__label" id={`choices-${label}`}>
+    <div className="es-pick">
+      <label className="es-pick__label" htmlFor={id}>
         {label}
-      </span>
-      <div className="es-choices__set" role="radiogroup" aria-labelledby={`choices-${label}`}>
-        {choices.map((choice) => (
-          <button
-            key={choice.value}
-            type="button"
-            role="radio"
-            aria-checked={choice.value === value}
-            className="es-choice"
-            onClick={() => onPick(choice.value)}
-          >
-            {choice.label}
-          </button>
-        ))}
+      </label>
+      {/* Filled while a filter is in force, plain while it is not, so the
+          bar still answers "what am I looking at?" without being read. */}
+      <div className="es-pick__field" data-active={value !== '' || undefined}>
+        <select
+          id={id}
+          className="es-pick__select"
+          value={value}
+          onChange={(event) => onPick(event.target.value)}
+        >
+          {choices.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
       </div>
     </div>
   )
@@ -152,7 +158,7 @@ export function WordFilterBar({
       </div>
 
       <div className="es-filters__row">
-        <Choices
+        <Pick
           label="Level"
           value={filters.level === null ? '' : String(filters.level)}
           choices={[
@@ -167,7 +173,7 @@ export function WordFilterBar({
             find nothing, is a worse answer than two. Hidden entirely until
             the count arrives, rather than flashing a lone "All". */}
         {classes.length > 0 && (
-          <Choices
+          <Pick
             label="Class"
             value={filters.classNumber === null ? '' : String(filters.classNumber)}
             choices={[
@@ -178,7 +184,7 @@ export function WordFilterBar({
           />
         )}
 
-        <Choices
+        <Pick
           label="Scope"
           value={filters.scope ?? ''}
           choices={[

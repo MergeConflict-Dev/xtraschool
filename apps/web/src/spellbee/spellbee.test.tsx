@@ -60,6 +60,17 @@ beforeEach(() => {
   vi.stubGlobal('speechSynthesis', undefined)
 })
 
+/**
+ * The filter bar's Level, not the add form's.
+ *
+ * Both are selects labelled "Level", so the query has to say which card it
+ * means; the search box is the one control only the filter bar has.
+ */
+function levelFilter(): HTMLElement {
+  const bar = screen.getByLabelText(/search/i).closest('.es-card') as HTMLElement
+  return within(bar).getByLabelText(/^level$/i)
+}
+
 describe('the word list', () => {
   it('shows the words, and the count on the card', async () => {
     // The count used to be a sentence under the title. It lives on the
@@ -150,7 +161,7 @@ describe('the cards above the table', () => {
     const user = userEvent.setup()
 
     await screen.findByText('atlas')
-    await user.click(screen.getByRole('radio', { name: 'Level 2' }))
+    await user.selectOptions(levelFilter(), '2')
 
     await waitFor(() => expect(stats).toHaveBeenCalledWith(expect.objectContaining({ level: 2 })))
   })
@@ -209,9 +220,7 @@ describe('filters in the URL', () => {
     const user = userEvent.setup()
 
     await screen.findByText('atlas')
-    // The filter bar's Level is a radio group; the add form's is still a
-    // select, so the role picks them apart without scoping by card.
-    await user.click(screen.getByRole('radio', { name: 'Level 2' }))
+    await user.selectOptions(levelFilter(), '2')
 
     await waitFor(() =>
       expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, level: 2 })),
