@@ -1,6 +1,7 @@
 import type { WordOut } from '@extraschool/api-client'
 import { BeeIllustration, Button, ConfirmModal, Pager, toast } from '@extraschool/ui'
 import { useState } from 'react'
+import { Link } from 'react-router'
 
 import { errorMessage } from '../api/client'
 import { AddWord } from '../spellbee/AddWord'
@@ -137,6 +138,11 @@ export function SpellBee() {
             <a className="es-btn es-hero__btn" href={exportHref(filters)} download>
               Export Excel
             </a>
+            {/* The other half of the module: this screen is what the
+                examiners draw from, that one is what they did with it. */}
+            <Link className="es-btn es-hero__btn" to="/spell-bee/sessions">
+              Sessions
+            </Link>
             {/* Last and filled: the only one of the three that changes the
               word list, and the only one worth finding without looking. */}
             <Button variant="primary" onClick={() => setImporting(true)}>

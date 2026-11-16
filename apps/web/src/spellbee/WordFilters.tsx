@@ -1,7 +1,7 @@
 import { Card, Select } from '@extraschool/ui'
-import { useId } from 'react'
 
 import { SORTS, useDebounced, type SortValue, type WordFilters } from './filters'
+import { Pick } from './Pick'
 import type { Speaker } from './useSpeak'
 
 interface Props {
@@ -14,61 +14,6 @@ interface Props {
   setWithMeaning: (value: boolean) => void
   /** Classes that actually hold words, ascending. Empty until counted. */
   classes: readonly number[]
-}
-
-interface Choice {
-  value: string
-  label: string
-}
-
-/**
- * One filter, as a dropdown styled to match the bar it sits in.
- *
- * Buttons were tried first and worked while Class held two options. With
- * the handbooks for Classes 1 to 12 loaded it became a row of thirteen,
- * which wraps onto its own line and pushes the table off the screen. A
- * dropdown costs one click and takes the space of one choice rather than
- * all of them.
- *
- * A real `select`, not a hand-rolled listbox: it brings keyboard support,
- * type-ahead and the platform's own wheel picker on a phone, and a
- * replacement has to re-earn all of that.
- */
-function Pick({
-  label,
-  value,
-  choices,
-  onPick,
-}: {
-  label: string
-  value: string
-  choices: readonly Choice[]
-  onPick: (value: string) => void
-}) {
-  const id = useId()
-  return (
-    <div className="es-pick">
-      <label className="es-pick__label" htmlFor={id}>
-        {label}
-      </label>
-      {/* Filled while a filter is in force, plain while it is not, so the
-          bar still answers "what am I looking at?" without being read. */}
-      <div className="es-pick__field" data-active={value !== '' || undefined}>
-        <select
-          id={id}
-          className="es-pick__select"
-          value={value}
-          onChange={(event) => onPick(event.target.value)}
-        >
-          {choices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
-  )
 }
 
 /** DESIGN.md 3.11: search, level, class, scope, sort, voice, "Read meaning too". */

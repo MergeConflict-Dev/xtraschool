@@ -12,6 +12,7 @@ import { ForgotPassword } from './screens/ForgotPassword'
 import { Modules } from './screens/Modules'
 import { NotFound } from './screens/NotFound'
 import { ResetPassword } from './screens/ResetPassword'
+import { Sessions } from './screens/Sessions'
 import { SignIn } from './screens/SignIn'
 import { SpellBee } from './screens/SpellBee'
 
@@ -86,6 +87,9 @@ export function AppRoutes() {
           <Route path="/" element={<Navigate to="/modules" replace />} />
           <Route path="/modules" element={<Modules />} />
           <Route path="/spell-bee" element={<SpellBee />} />
+          {/* Nested under the module, so Shell's breadcrumbs read
+              Modules / Spell Bee / Sessions without a TITLES entry. */}
+          <Route path="/spell-bee/sessions" element={<Sessions />} />
 
           {/*
             The first role-guarded route. Everything resolves to admin until
