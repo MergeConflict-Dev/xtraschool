@@ -61,6 +61,21 @@
         "title": "Envelope[DeviceOut]",
         "type": "object"
       },
+      "Envelope_ExamSessionDetailOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ExamSessionDetailOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ExamSessionDetailOut]",
+        "type": "object"
+      },
       "Envelope_Health_": {
         "properties": {
           "data": {
@@ -303,6 +318,240 @@
           "data"
         ],
         "title": "Envelope[list[DeviceOut]]",
+        "type": "object"
+      },
+      "ExamSessionDetailOut": {
+        "properties": {
+          "device_id": {
+            "title": "Device Id",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "examiner": {
+            "$ref": "#/components/schemas/ExaminerBriefOut"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level_1": {
+            "title": "Level 1",
+            "type": "integer"
+          },
+          "level_2": {
+            "title": "Level 2",
+            "type": "integer"
+          },
+          "plays": {
+            "title": "Plays",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "started_level": {
+            "title": "Started Level",
+            "type": "integer"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          },
+          "words_asked": {
+            "items": {
+              "$ref": "#/components/schemas/ExamSessionWordOut"
+            },
+            "title": "Words Asked",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "examiner",
+          "device_id",
+          "scope",
+          "started_level",
+          "started_at",
+          "ended_at",
+          "duration_seconds",
+          "words",
+          "level_1",
+          "level_2",
+          "plays",
+          "words_asked"
+        ],
+        "title": "ExamSessionDetailOut",
+        "type": "object"
+      },
+      "ExamSessionOut": {
+        "description": "One row of the report.",
+        "properties": {
+          "device_id": {
+            "title": "Device Id",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "title": "Duration Seconds",
+            "type": "integer"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "title": "Ended At",
+            "type": "string"
+          },
+          "examiner": {
+            "$ref": "#/components/schemas/ExaminerBriefOut"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level_1": {
+            "title": "Level 1",
+            "type": "integer"
+          },
+          "level_2": {
+            "title": "Level 2",
+            "type": "integer"
+          },
+          "plays": {
+            "title": "Plays",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "started_level": {
+            "title": "Started Level",
+            "type": "integer"
+          },
+          "words": {
+            "title": "Words",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "examiner",
+          "device_id",
+          "scope",
+          "started_level",
+          "started_at",
+          "ended_at",
+          "duration_seconds",
+          "words",
+          "level_1",
+          "level_2",
+          "plays"
+        ],
+        "title": "ExamSessionOut",
+        "type": "object"
+      },
+      "ExamSessionWordOut": {
+        "description": "A word as it was asked.\n\n`word` is the text the laptop read out, not a lookup against the list as\nit stands now: an organiser fixing a typo three weeks later must not\nchange what the transcript says was asked. `word_id` is nullable for the\nsame reason -- the word may since have been withdrawn.",
+        "properties": {
+          "asked_at": {
+            "format": "date-time",
+            "title": "Asked At",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "plays": {
+            "title": "Plays",
+            "type": "integer"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "sync_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Version"
+          },
+          "word": {
+            "title": "Word",
+            "type": "string"
+          },
+          "word_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Id"
+          }
+        },
+        "required": [
+          "seq",
+          "word",
+          "word_id",
+          "level",
+          "plays",
+          "asked_at",
+          "sync_version"
+        ],
+        "title": "ExamSessionWordOut",
+        "type": "object"
+      },
+      "ExaminerBriefOut": {
+        "description": "Just enough of the examiner to render a row.\n\nNot `UserOut`: that carries roles and `must_change_password`, which are\naccount administration and have no business travelling with a report a\nViewer is allowed to read.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "title": "ExaminerBriefOut",
         "type": "object"
       },
       "ExaminerOut": {
@@ -566,6 +815,25 @@
           }
         },
         "title": "PageMeta",
+        "type": "object"
+      },
+      "Page_ExamSessionOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ExamSessionOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Page[ExamSessionOut]",
         "type": "object"
       },
       "Page_UserDetail_": {
@@ -2268,6 +2536,447 @@
         "summary": "Ask for a password-reset link",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/exam-sessions": {
+      "get": {
+        "description": "Newest first by default.\n\nCursor-paged unless `page` is given, matching the word list: the portal's\ntables carry a numbered pager that a cursor cannot drive, while anything\nwalking the whole report wants cursors.",
+        "operationId": "list_sessions",
+        "parameters": [
+          {
+            "description": "Numbered pages instead of a cursor. Ignores ?cursor=.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Numbered pages instead of a cursor. Ignores ?cursor=.",
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many rows to return. At most 200.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many rows to return. At most 200.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "From meta.next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From meta.next_cursor of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Comma-separated whitelisted fields, each optionally prefixed with '-' for descending. For example: -level,word",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated whitelisted fields, each optionally prefixed with '-' for descending. For example: -level,word",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "Also count every match. Costs a second query.",
+            "in": "query",
+            "name": "include_total",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also count every match. Costs a second query.",
+              "title": "Include Total",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Substring of the examiner's name or email.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Substring of the examiner's name or email.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "examiner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Examiner Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "national",
+                    "state",
+                    "both"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started Level"
+            }
+          },
+          {
+            "description": "Sessions that started at or after this time.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sessions that started at or after this time.",
+              "title": "After"
+            }
+          },
+          {
+            "description": "Sessions that started strictly before this time.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sessions that started strictly before this time.",
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ExamSessionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Spell Bee sessions",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/exam-sessions/export": {
+      "get": {
+        "description": "Exactly the filters the screen is showing, as a spreadsheet.\n\nDeclared before `/{session_id}` deliberately: FastAPI matches routes in\ndeclaration order, and the other way round \"export\" is read as a session\nid and fails UUID parsing with a 422 nobody can explain.",
+        "operationId": "export_sessions",
+        "parameters": [
+          {
+            "description": "Add a second sheet with every word asked. Many more rows, so the ceiling is lower when it is on.",
+            "in": "query",
+            "name": "include_words",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Add a second sheet with every word asked. Many more rows, so the ceiling is lower when it is on.",
+              "title": "Include Words",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Substring of the examiner's name or email.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Substring of the examiner's name or email.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "examiner_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Examiner Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "national",
+                    "state",
+                    "both"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "started_level",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Started Level"
+            }
+          },
+          {
+            "description": "Sessions that started at or after this time.",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sessions that started at or after this time.",
+              "title": "After"
+            }
+          },
+          {
+            "description": "Sessions that started strictly before this time.",
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sessions that started strictly before this time.",
+              "title": "Before"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export the sessions report",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/exam-sessions/{session_id}": {
+      "get": {
+        "description": "The transcript. 404 if the id names nothing.\n\nThe words come back in `seq` order, which is the laptop's own numbering\nand the only ordering that means anything: `asked_at` comes from a\nmachine that may have been offline for hours and whose clock nobody\nchecked.",
+        "operationId": "get_session",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ExamSessionDetailOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One session and the words it asked",
+        "tags": [
+          "spellbee"
         ]
       }
     },

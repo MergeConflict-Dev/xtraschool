@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { Body_import_words } from '../models/Body_import_words';
+import type { Envelope_ExamSessionDetailOut_ } from '../models/Envelope_ExamSessionDetailOut_';
 import type { Envelope_ImportReportOut_ } from '../models/Envelope_ImportReportOut_';
 import type { Envelope_MeOut_ } from '../models/Envelope_MeOut_';
 import type { Envelope_RefreshOut_ } from '../models/Envelope_RefreshOut_';
@@ -14,6 +15,7 @@ import type { Envelope_SyncStatusOut_ } from '../models/Envelope_SyncStatusOut_'
 import type { Envelope_WordCountsOut_ } from '../models/Envelope_WordCountsOut_';
 import type { Envelope_WordOut_ } from '../models/Envelope_WordOut_';
 import type { extraschool_api__api__envelope__Envelope_Acknowledged___2 } from '../models/extraschool_api__api__envelope__Envelope_Acknowledged___2';
+import type { Page_ExamSessionOut_ } from '../models/Page_ExamSessionOut_';
 import type { Page_WordOut_ } from '../models/Page_WordOut_';
 import type { RefreshIn } from '../models/RefreshIn';
 import type { RequestCodeIn } from '../models/RequestCodeIn';
@@ -140,6 +142,172 @@ export class SpellbeeService {
       },
       body: requestBody,
       mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * List Spell Bee sessions
+   * Newest first by default.
+   *
+   * Cursor-paged unless `page` is given, matching the word list: the portal's
+   * tables carry a numbered pager that a cursor cannot drive, while anything
+   * walking the whole report wants cursors.
+   * @returns Page_ExamSessionOut_ Successful Response
+   * @throws ApiError
+   */
+  public listSessions({
+    page,
+    pageSize = 20,
+    limit = 25,
+    cursor,
+    sort,
+    includeTotal = false,
+    q,
+    examinerId,
+    scope,
+    startedLevel,
+    after,
+    before,
+  }: {
+    /**
+     * Numbered pages instead of a cursor. Ignores ?cursor=.
+     */
+    page?: (number | null),
+    pageSize?: number,
+    /**
+     * How many rows to return. At most 200.
+     */
+    limit?: number,
+    /**
+     * From meta.next_cursor of the previous page.
+     */
+    cursor?: (string | null),
+    /**
+     * Comma-separated whitelisted fields, each optionally prefixed with '-' for descending. For example: -level,word
+     */
+    sort?: (string | null),
+    /**
+     * Also count every match. Costs a second query.
+     */
+    includeTotal?: boolean,
+    /**
+     * Substring of the examiner's name or email.
+     */
+    q?: (string | null),
+    examinerId?: (string | null),
+    scope?: ('national' | 'state' | 'both' | null),
+    startedLevel?: (number | null),
+    /**
+     * Sessions that started at or after this time.
+     */
+    after?: (string | null),
+    /**
+     * Sessions that started strictly before this time.
+     */
+    before?: (string | null),
+  }): CancelablePromise<Page_ExamSessionOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/exam-sessions',
+      query: {
+        'page': page,
+        'page_size': pageSize,
+        'limit': limit,
+        'cursor': cursor,
+        'sort': sort,
+        'include_total': includeTotal,
+        'q': q,
+        'examiner_id': examinerId,
+        'scope': scope,
+        'started_level': startedLevel,
+        'after': after,
+        'before': before,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Export the sessions report
+   * Exactly the filters the screen is showing, as a spreadsheet.
+   *
+   * Declared before `/{session_id}` deliberately: FastAPI matches routes in
+   * declaration order, and the other way round "export" is read as a session
+   * id and fails UUID parsing with a 422 nobody can explain.
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public exportSessions({
+    includeWords = false,
+    q,
+    examinerId,
+    scope,
+    startedLevel,
+    after,
+    before,
+  }: {
+    /**
+     * Add a second sheet with every word asked. Many more rows, so the ceiling is lower when it is on.
+     */
+    includeWords?: boolean,
+    /**
+     * Substring of the examiner's name or email.
+     */
+    q?: (string | null),
+    examinerId?: (string | null),
+    scope?: ('national' | 'state' | 'both' | null),
+    startedLevel?: (number | null),
+    /**
+     * Sessions that started at or after this time.
+     */
+    after?: (string | null),
+    /**
+     * Sessions that started strictly before this time.
+     */
+    before?: (string | null),
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/exam-sessions/export',
+      query: {
+        'include_words': includeWords,
+        'q': q,
+        'examiner_id': examinerId,
+        'scope': scope,
+        'started_level': startedLevel,
+        'after': after,
+        'before': before,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One session and the words it asked
+   * The transcript. 404 if the id names nothing.
+   *
+   * The words come back in `seq` order, which is the laptop's own numbering
+   * and the only ordering that means anything: `asked_at` comes from a
+   * machine that may have been offline for hours and whose clock nobody
+   * checked.
+   * @returns Envelope_ExamSessionDetailOut_ Successful Response
+   * @throws ApiError
+   */
+  public getSession({
+    sessionId,
+  }: {
+    sessionId: string,
+  }): CancelablePromise<Envelope_ExamSessionDetailOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/exam-sessions/{session_id}',
+      path: {
+        'session_id': sessionId,
+      },
       errors: {
         422: `Validation Error`,
       },

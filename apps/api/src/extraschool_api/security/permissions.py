@@ -78,6 +78,12 @@ class Permission(StrEnum):
     #: What the desktop app does: pull word deltas, push finished sessions.
     EXAM_SYNC = "exam:sync"
     EXAM_RESULTS_WRITE = "exam_results:write"
+    #: Read back what examiners ran: the sessions report (PT-043). Separate
+    #: from EXAMINERS_MANAGE because seeing which contests happened is not
+    #: the same right as creating accounts and revoking laptops -- a Viewer
+    #: brought in to watch a contest needs the first and must not have the
+    #: second.
+    EXAM_RESULTS_READ = "exam_results:read"
 
 
 _VIEWER: frozenset[Permission] = frozenset(
@@ -86,6 +92,7 @@ _VIEWER: frozenset[Permission] = frozenset(
         Permission.ENTRIES_READ,
         Permission.RESULTS_READ,
         Permission.WORDS_READ,
+        Permission.EXAM_RESULTS_READ,
     }
 )
 
