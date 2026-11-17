@@ -130,27 +130,47 @@ of the CC BY 4.0 sets (`aru`, `alba`, `vctk`) or public-domain `cori`.
 
 - **Where the attribution goes**, if the voice ever changes to a CC BY one.
   Not needed for `alan` under internal use.
-- **Some words are mispronounced.** Reported from use on 2026-11-14. The
-  options are below; nothing is chosen yet.
+- **Some words are mispronounced.** Reported from use on 2026-11-14.
+  Diagnosed on 2026-11-17: it is two faults, not one. Option B is chosen, and
+  scoped below.
 
-### Mispronunciation: why a nicer voice would not fix it
+### Mispronunciation: two faults, two different fixes
 
-Piper does not read letters. It converts spelling to phonemes with
-**espeak-ng**, a rules engine, and the neural model then speaks those
-phonemes. So a word that comes out wrong came out wrong at the *rules*
-stage, and a larger or more natural acoustic model fed the same phonemes
-says the same wrong thing more smoothly.
+This section used to say that every mispronunciation happens at the rules
+stage, so a better voice could not help. Half of that is right, and the half
+it got wrong is the half that was actually being reported. Measured on
+2026-11-17 against `en_GB-alan-medium`.
 
-This is the trap in "get a better voice": it buys naturalness, not accuracy.
-Google's UK English is more accurate because it carries a large curated
-pronunciation lexicon, not because it sounds better — and English
-spelling-to-sound is precisely where a rules engine fails. A spelling bee
-word list is made of the hard cases.
+**Fault 1 — the model under-articulates.** A bare word has no sentence
+around it, so Piper clips the phonemes at each end. This is an acoustic
+fault, not a reading one, and no change of phonemiser touches it. It is what
+the reported words actually were: GEYSER heard as "geez", ELEPHANT as
+"elepan". Compression was tried first and did nothing, because there was
+nothing there to amplify.
 
-**Diagnose before building.** For each reported word, decide whether it is
-espeak-ng choosing wrong phonemes (option B fixes it for nothing) or genuine
-audio quality (needs A or C). The two have different fixes and the cheap one
-is often the right one.
+| measurement | before | after |
+| --- | --- | --- |
+| ELEPHANT, final phoneme | 0.502 s | 0.653 s (a full stop) |
+| lead-in silence, median | 46 ms | 200 ms (padding) |
+| lead-in, worst case (CACOPHONY) | 9 ms | 200 ms |
+| loudness spread across words | 5.2 dB | 0.4 dB (RMS 0.23) |
+
+The full stop is already shipped — `forSynthesis` in
+`apps/examiner/src/main/tts/piper.ts`, and migration 4 exists only because
+adding it changed every cache key. The other two are not; they are in the
+plan below.
+
+**Fault 2 — espeak-ng reads the word wrong.** This is the rules-stage
+fault the old entry described. It is real, and it is a different fault.
+Comparing espeak's phonemes against a curated lexicon across 2,304 words:
+**601 disagree (26.1 %)**, 98 of them loudly — the stress moves, or a
+BATH vowel comes out American (BRANCH, CHANT, ADVANCE, CONTRAST). A larger
+acoustic model fed the same wrong phonemes says the same wrong thing more
+smoothly. Only an override fixes these.
+
+**Diagnose by measuring, not by ear.** A restored syllable makes the word
+*longer*, which no amount of gain can fake; a wrong vowel does not change the
+duration at all. One measurement tells the two faults apart.
 
 ### Option A — Google Cloud TTS, generated in the portal, synced before the session
 
@@ -171,20 +191,33 @@ under a dollar once at Neural2's $16 per million characters, and cached
 forever after. The obstacles are `SH-017`-shaped storage work and reversing
 a recorded decision.
 
-### Option B — keep Piper, override the words it gets wrong
+### Option B — keep Piper, override the words it gets wrong (chosen)
 
 The word on screen and the text handed to Piper do not have to be the same.
 Feed Piper a respelling (`YACHT` -> `yot`) and it says the word correctly,
 while the list, the card and the upload keep the real spelling.
 
 This is what human pronouncers already do: a real bee runs from a
-pronunciation guide. It needs a nullable `say_as` column, a field in the
-portal beside the meaning, and one line in `speak.ts` to prefer it. It fixes
-a named word permanently and costs nothing to run.
+pronunciation guide. It fixes a named word permanently and costs nothing to
+run.
 
-Worth building **even if A is chosen**: no engine, Google included, gets
+Worth building **even if A is ever chosen**: no engine, Google included, gets
 every proper noun and loanword right, and an override is the only way to fix
 the last few without waiting on a vendor.
+
+**A respelling, not phonemes.** The obvious shortcut — hand Piper the
+IPA and skip espeak entirely — does not work with the binary that ships,
+and this was measured rather than assumed. There is no `--phoneme_input`
+flag; `[[gi:z@]]` is read out literally (1.78 s against 0.93 s for the plain
+word, 2.55 s escaped); and a `phonemes` key in the JSON input is accepted and
+**silently ignored** (0.943 s against 0.931 s plain, which is the same audio).
+
+So an override is ordinary English spelling that espeak happens to read
+correctly. That sounds like guesswork and need not be: generate candidates,
+phonemise each with espeak, score against the lexicon's phonemes, keep the
+best. A first pass produced 11, seven of them an exact phoneme match —
+`brahnch`, `crahft`, `chahnt`, `advahnce`, `broadcahst`, `contrahst`,
+`accumplish`.
 
 ### Option C — replace Piper with a better local model
 
@@ -198,9 +231,64 @@ recommended.
 
 ### Recommendation
 
-**A for the accuracy, with B built alongside it**, and B first because it is
-cheap, reversible, and fixes named words the day it lands. Skip C unless
-staying offline-only turns out to matter more than matching Google.
+**B, and B is now the decision** — Piper with `alan`, plus per-word
+overrides and the two audio fixes set out below. Cheap, reversible, stays
+offline, and fixes a named word the day it lands.
+
+A is shelved rather than rejected. If the override list ever grows faster
+than anyone will approve it, a curated vendor lexicon is what buys accuracy
+in bulk.
+
+C is closed. `alan` was compared against Kokoro's `bm_george`, `cori` and
+`semaine` on the same ten Class 12 words plus five each from Classes 1 and 2,
+and `alan` is the one chosen, so a fresh integration buys nothing here.
+
+### The plan — `say_as` on the word, edited in the portal
+
+Agreed 2026-11-17. The next piece of work on this.
+
+**Why not a compiled espeak dictionary.** espeak-ng accepts a custom
+dictionary (`espeak-ng-data/en_dict`), which would fix all 601 at source, in
+one place, rather than one word at a time. But it is compiled into the
+installer and frozen there: a word added in the portal on Tuesday stays
+mispronounced until the next release ships and every examiner updates. A
+column on the word syncs down that evening, exactly as a meaning does.
+Folding accumulated corrections into a dictionary at a later release stays
+available as an optimisation; it is not the mechanism.
+
+**The pieces.**
+
+1. A nullable `say_as` column on `words`, carried through the sync contract
+   the way `meaning` already is.
+2. A field in the portal beside the meaning, with a "hear it" button, so the
+   organiser confirms a respelling instead of guessing at one.
+3. **Suggestions, so nobody has to invent them.** The 601-word scan is a
+   script, not a one-off: where espeak disagrees with the lexicon, offer the
+   best-scoring candidate for the organiser to accept or edit. Hand-writing
+   601 respellings will not happen. Approving 601 suggestions might.
+4. One line in the examiner to prefer `say_as` over the word.
+
+**The trap, written down so it is not rediscovered.** The audio cache is
+keyed on what is spoken — `keyFor` hashes `forSynthesis(text)`. Change
+`say_as` and that key has to change with it, or the old recording plays for
+ever and nothing on screen explains why. This is precisely what made
+migration 4 necessary when the full stop was added. Either fold `say_as`
+into `keyFor`, or call `Piper.forget` for the old text whenever a word's
+`say_as` changes. The first is the one that cannot be forgotten.
+
+**Two fixes for fault 1 ride along with this work.** Both live in
+`apps/examiner/src/main/tts/piper.ts`, and both are post-processing on the
+generated wav:
+
+- **Lead-in padding.** 200 ms of silence in front, so a word whose first
+  phoneme starts 9 ms in is not swallowed by the start of playback.
+- **Loudness normalisation.** To RMS 0.23, *not* to peak: every Piper file
+  already peaks at exactly 1.000, so peak normalisation would do nothing at
+  all. A soft knee above 0.85 and a ceiling of 0.97 keep headroom without
+  clipping. Spread across words falls from 5.2 dB to 0.4 dB.
+
+Both change the audio, so both change the cache key, so both want the same
+migration `say_as` wants. Do the three in one release.
 
 ### What stays, and what goes
 
