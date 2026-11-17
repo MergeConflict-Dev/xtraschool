@@ -89,7 +89,10 @@ test('runs a whole session with the portal down', async () => {
 
   // Everything from here happens with nothing to talk to.
   await setUp.click()
-  await window.getByRole('radio', { name: /national \+ state/i }).click()
+  // One contest, not "National + State". The pools were split in two and
+  // the combined option is gone, because a word now belongs to one contest
+  // or the other.
+  await window.getByRole('radio', { name: 'State', exact: true }).click()
   await window.getByRole('radio', { name: /level 1/i }).click()
   await window
     .getByRole('button', { name: /continue|start/i })
@@ -98,6 +101,14 @@ test('runs a whole session with the portal down', async () => {
 
   await expect(window.getByText(/before you share your screen/i)).toBeVisible({ timeout: 20_000 })
   await window.getByRole('button', { name: /start/i }).last().click()
+
+  // Every round now opens with its instruction slide, which the examiner
+  // reads out before the first word. It is drawn from what is already in
+  // memory, so it appears with the portal gone like everything else here.
+  await expect(window.getByRole('heading', { name: /spelling round/i })).toBeVisible({
+    timeout: 20_000,
+  })
+  await window.getByRole('button', { name: /begin round/i }).click()
 
   await expect(window.getByText(/word 1/i)).toBeVisible({ timeout: 20_000 })
 

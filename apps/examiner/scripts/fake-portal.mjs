@@ -288,19 +288,26 @@ let nextVersion = 0
 const words = new Map()
 
 function seedWords() {
+  // Every word carries a class, because the real portal's do and because a
+  // session is set up for one class: the setup screen counts per class, and
+  // the pool query is `class_number = ?`. Seeded without one, every word
+  // landed with a null class, matched no value in SQL, and left every scope
+  // reading zero words -- which disables the chips and makes a session
+  // impossible to start. Class 2 is here so the filter is doing something
+  // rather than passing everything through.
   const rows = [
-    ['accommodate', 'To provide lodging or sufficient space for.', 2, 'both'],
-    ['bicycle', 'A vehicle with two wheels, pedals and a seat.', 1, 'state'],
-    ['courageous', 'Not deterred by danger or pain; brave.', 2, 'both'],
-    ['definitely', 'Without doubt; certainly.', 1, 'national'],
-    ['embarrass', 'To cause someone to feel awkward or ashamed.', 2, 'national'],
-    ['forty', 'The number equivalent to four times ten.', 1, 'both'],
-    ['government', 'The group of people with authority to govern a country.', 2, 'state'],
-    ['harass', 'To subject someone to aggressive pressure.', 2, 'national'],
-    ['immediately', 'At once; without delay.', 1, 'both'],
-    ['jewellery', 'Personal ornaments such as rings and necklaces.', 1, 'state'],
+    ['accommodate', 'To provide lodging or sufficient space for.', 2, 'both', 1],
+    ['bicycle', 'A vehicle with two wheels, pedals and a seat.', 1, 'state', 1],
+    ['courageous', 'Not deterred by danger or pain; brave.', 2, 'both', 1],
+    ['definitely', 'Without doubt; certainly.', 1, 'national', 1],
+    ['embarrass', 'To cause someone to feel awkward or ashamed.', 2, 'national', 1],
+    ['forty', 'The number equivalent to four times ten.', 1, 'both', 1],
+    ['government', 'The group of people with authority to govern a country.', 2, 'state', 1],
+    ['harass', 'To subject someone to aggressive pressure.', 2, 'national', 2],
+    ['immediately', 'At once; without delay.', 1, 'both', 1],
+    ['jewellery', 'Personal ornaments such as rings and necklaces.', 1, 'state', 1],
   ]
-  for (const [word, meaning, level, scope] of rows) {
+  for (const [word, meaning, level, scope, class_number] of rows) {
     const id = randomUUID()
     nextVersion += 1
     words.set(id, {
@@ -309,6 +316,7 @@ function seedWords() {
       meaning,
       level,
       scope,
+      class_number,
       version: nextVersion,
       // Null, as it is on the real portal until PT-039 has generated any
       // audio. The client must cope with a word that has none.
@@ -360,6 +368,7 @@ function toWire(w) {
     word: w.word,
     meaning: w.meaning,
     level: w.level,
+    class_number: w.class_number ?? null,
     scope: w.scope,
     version: w.version,
     audio_url: w.audio_url,
