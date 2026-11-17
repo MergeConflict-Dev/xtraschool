@@ -36,6 +36,7 @@ from extraschool_api.security.permissions import Permission, allows, permissions
 from extraschool_api.security.tokens import tokens_equal
 from extraschool_api.services import auth as auth_service
 from extraschool_api.services.mail import Mailer, get_mailer
+from extraschool_api.services.storage import ObjectStore, build_object_store
 from extraschool_api.services.tasks import TaskQueue, build_queue
 from extraschool_api.settings import Settings
 
@@ -190,6 +191,27 @@ def mailer(settings: SettingsDep) -> Mailer:
     return get_mailer(settings)
 
 
+def object_store(request: Request) -> ObjectStore:
+    """The bucket, signed for by this service.
+
+    Built once per process and kept on app.state, because constructing it
+    discovers credentials and opens a client -- not something to do per
+    request on a service that scales to zero and back.
+
+    Lazily, though, and that is the important half. Discovering credentials
+    fails on a machine that has never run `gcloud auth application-default
+    login`, and building this at startup would mean the whole API refused to
+    start there. Nothing but an endpoint that signs a URL needs it, so
+    nothing but an endpoint that signs a URL pays for it -- which is also why
+    the test suite can run with no Google credentials at all.
+    """
+    store = getattr(request.app.state, "object_store", None)
+    if store is None:
+        store = build_object_store(request.app.state.settings)
+        request.app.state.object_store = store
+    return store
+
+
 def task_queue(settings: SettingsDep, db: SessionDep) -> TaskQueue:
     """The queue this request should enqueue onto.
 
@@ -202,6 +224,7 @@ def task_queue(settings: SettingsDep, db: SessionDep) -> TaskQueue:
 IdentityDep = Annotated[Identity, Depends(current_identity)]
 CurrentUserDep = Annotated[User, Depends(current_user)]
 MailerDep = Annotated[Mailer, Depends(mailer)]
+ObjectStoreDep = Annotated[ObjectStore, Depends(object_store)]
 TaskQueueDep = Annotated[TaskQueue, Depends(task_queue)]
 
 

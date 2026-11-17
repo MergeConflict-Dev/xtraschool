@@ -88,6 +88,22 @@ class Settings(BaseSettings):
     # --- google cloud -----------------------------------------------------
     google_cloud_project: str = ""
     gcs_bucket: str = ""
+    #: The identity a signed URL is signed as (SH-017). Not a key: the
+    #: account signs blobs as itself through the IAM Credentials API, which
+    #: is what makes "no service-account keys" possible (ADR 0004, and the
+    #: grant in infra/terraform/env/main.tf). Terraform sets this to the
+    #: Cloud Run runtime account; locally it is whichever account the
+    #: developer has been given serviceAccountTokenCreator on.
+    gcs_signer_service_account: str = ""
+    #: Short, because a presigned PUT is a write capability for anyone
+    #: holding the URL. Five minutes is long enough to start an upload from
+    #: a school's connection and short enough that a URL in a browser
+    #: history or a proxy log is worthless by the time anyone reads it.
+    signed_url_upload_ttl_seconds: int = Field(default=300, ge=60, le=3600)
+    #: Longer, because a page of answer sheets renders dozens of these at
+    #: once and a reviewer may sit on that page. Still minutes, not hours:
+    #: these are photographs of children's work.
+    signed_url_download_ttl_seconds: int = Field(default=900, ge=60, le=3600)
 
     # --- auth -------------------------------------------------------------
     session_cookie_name: str = "es_session"

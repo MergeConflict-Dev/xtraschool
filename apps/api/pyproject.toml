@@ -27,8 +27,12 @@ dependencies = [
     # retries, backoff, rate limiting and scheduling, so there is no
     # Celery and no broker to run (ADR 0007).
     "google-cloud-tasks>=2.26.0",
-    # Verifying the OIDC token Cloud Tasks presents to a job handler.
+    # Verifying the OIDC token Cloud Tasks presents to a job handler, and
+    # signing storage URLs through the IAM Credentials API (SH-017).
     "google-auth>=2.62.2",
+    # SH-017. Used only to build signed URLs -- the API never carries image
+    # bytes, so no object ever passes through this process.
+    "google-cloud-storage>=3.0.0",
 ]
 
 
