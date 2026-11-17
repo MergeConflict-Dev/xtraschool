@@ -59,6 +59,8 @@ export interface ExamSessionOptions {
   scope: Scope
   classNumber: ClassNumber
   startLevel: Level
+  /** Words asked at Level 1 before Level 2 begins by itself. */
+  wordsPerLevel: number
   recorder: SessionRecorder
   /** Injected so a test can draw a known word instead of hoping. */
   random?: () => number
@@ -72,6 +74,7 @@ export class ExamSession {
   readonly startedAt: string
 
   readonly #pool: Pool
+  readonly #wordsPerLevel: number
   readonly #recorder: SessionRecorder
   readonly #random: () => number
   readonly #now: () => number
@@ -81,6 +84,8 @@ export class ExamSession {
   readonly #asked: Record<Level, AskedWord[]> = { 1: [], 2: [] }
 
   #level: Level
+  /** What was configured, kept unchanged as `#level` moves. */
+  readonly startLevel: Level
   #seq = 0
   #current: AskedWord | null = null
   #endedAt: string | null = null
@@ -91,6 +96,7 @@ export class ExamSession {
     scope,
     classNumber,
     startLevel,
+    wordsPerLevel,
     recorder,
     random = Math.random,
     now = Date.now,
@@ -101,10 +107,12 @@ export class ExamSession {
     this.scope = scope
     this.classNumber = classNumber
     this.#pool = pool
+    this.#wordsPerLevel = wordsPerLevel
     this.#recorder = recorder
     this.#random = random
     this.#now = now
     this.#level = startLevel
+    this.startLevel = startLevel
     this.startedAt = new Date(now()).toISOString()
 
     // Written before the first word. A session that crashes after one word
@@ -137,8 +145,27 @@ export class ExamSession {
 
   next(): SessionView {
     this.#release({ returnToPool: false })
+
+    // Level 1 is a fixed round: the deck says ten words, and when the tenth
+    // is done the contest moves on. Level 2 is "a minimum of ten" and ends
+    // when the examiner says so, which is why only one direction is
+    // automatic here.
+    //
+    // Counted on `asked`, not on a tally that `next` increments: a word put
+    // back by `switchLevel` is still a word this child was asked, and a
+    // count that forgot it would let an examiner who looked at Level 2 and
+    // came back run an eleventh word at Level 1.
+    if (this.#level === 1 && this.#asked[1].length >= this.#wordsPerLevel) {
+      this.#level = 2
+    }
+
     this.#draw()
     return this.view()
+  }
+
+  /** True once Level 1 has asked its full round. Drives the Level 2 intro. */
+  get levelComplete(): boolean {
+    return this.#level === 2 && this.#asked[2].length === 0 && this.#asked[1].length > 0
   }
 
   /** Level 1 to 2 and back. Words already asked stay asked, and stay drawn. */
@@ -166,6 +193,7 @@ export class ExamSession {
       scope: this.scope,
       classNumber: this.classNumber,
       level: this.#level,
+      wordsPerLevel: this.#wordsPerLevel,
       startedAt: this.startedAt,
       current: this.#current ? { ...this.#current } : null,
       asked: { 1: this.#copy(1), 2: this.#copy(2) },
@@ -182,6 +210,8 @@ export class ExamSession {
       id: this.id,
       scope: this.scope,
       classNumber: this.classNumber,
+      wordsPerLevel: this.#wordsPerLevel,
+      startLevel: this.startLevel,
       startedAt: this.startedAt,
       endedAt,
       durationMinutes: Math.max(
@@ -225,6 +255,7 @@ export class ExamSession {
       wordId: picked.id,
       word: picked.word,
       meaning: picked.meaning,
+      phonetic: picked.phonetic,
       level: this.#level,
       plays: 0,
     }

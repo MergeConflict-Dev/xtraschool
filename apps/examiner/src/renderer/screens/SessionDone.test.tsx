@@ -27,6 +27,7 @@ function word(overrides: Partial<AskedWord> = {}): AskedWord {
     wordId: 'w-1',
     word: 'atlas',
     meaning: 'A book of maps.',
+    phonetic: null,
     level: 1,
     plays: 1,
     ...overrides,
@@ -36,8 +37,10 @@ function word(overrides: Partial<AskedWord> = {}): AskedWord {
 function summary(overrides: Partial<SessionSummary> = {}): SessionSummary {
   return {
     id: 's1',
-    scope: 'both',
+    scope: 'state',
     classNumber: 5,
+    wordsPerLevel: 10,
+    startLevel: 1,
     startedAt: '2026-11-11T09:00:00.000Z',
     endedAt: '2026-11-11T09:12:00.000Z',
     durationMinutes: 12,
@@ -233,6 +236,41 @@ describe('SessionDone', () => {
   })
 })
 
+describe('a round that was read rather than heard', () => {
+  it('shows what was on the screen', () => {
+    // The transcription is the question in that round. A summary without it
+    // records only the answer, and the examiner checking the sheet
+    // afterwards cannot see what the child was actually given.
+    render(
+      <SessionDone
+        summary={summary({
+          asked: {
+            1: [word({ word: 'abacus', phonetic: 'ˈæb.ə.kəs' })],
+            2: [],
+          },
+        })}
+        onNextStudent={vi.fn()}
+        onChangeSettings={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('ˈæb.ə.kəs')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Pronunciation' })).toBeInTheDocument()
+  })
+
+  it('leaves the column out of a round that played its words', () => {
+    // Most rounds have no transcription at all, and an empty column on
+    // every one of them is a column that teaches people to ignore it.
+    render(
+      <SessionDone
+        summary={summary({ asked: { 1: [word()], 2: [] } })}
+        onNextStudent={vi.fn()}
+        onChangeSettings={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('columnheader', { name: 'Pronunciation' })).not.toBeInTheDocument()
+  })
+})
+
 describe('the csv', () => {
   it('has a header and a row per word', () => {
     const csv = toCsv(
@@ -241,7 +279,7 @@ describe('the csv', () => {
       }),
     )
     const lines = csv.split('\r\n')
-    expect(lines[0]).toBe('Level,Order,Word,Meaning,Plays')
+    expect(lines[0]).toBe('Level,Order,Word,Pronunciation,Meaning,Plays')
     expect(lines).toHaveLength(3)
   })
 
@@ -263,7 +301,22 @@ describe('the csv', () => {
 
   it('leaves an absent meaning as an empty cell', () => {
     const csv = toCsv(summary({ asked: { 1: [word({ meaning: null })], 2: [] } }))
-    expect(csv.split('\r\n')[1]).toBe('1,1,atlas,,1')
+    expect(csv.split('\r\n')[1]).toBe('1,1,atlas,,,1')
+  })
+
+  it('carries the pronunciation a reading round showed', () => {
+    // In the national first round the meaning is never shown to anybody and
+    // the transcription is the whole question. A sheet without it does not
+    // record what the child was actually asked.
+    const csv = toCsv(
+      summary({
+        asked: {
+          1: [word({ word: 'abacus', phonetic: 'ˈæb.ə.kəs', meaning: null })],
+          2: [],
+        },
+      }),
+    )
+    expect(csv.split('\r\n')[1]).toBe('1,1,abacus,ˈæb.ə.kəs,,1')
   })
 
   it('numbers each level from one', () => {

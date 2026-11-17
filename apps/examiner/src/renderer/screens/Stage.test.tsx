@@ -93,6 +93,7 @@ function word(overrides: Partial<AskedWord> = {}): AskedWord {
     wordId: 'w10',
     word: 'alpha',
     meaning: 'the first one',
+    phonetic: null,
     level: 1,
     plays: 0,
     ...overrides,
@@ -104,8 +105,9 @@ function view(overrides: Partial<SessionView> = {}): SessionView {
   const level: Level = overrides.level ?? current?.level ?? 1
   return {
     id: 'session-1',
-    scope: 'both',
+    scope: 'state',
     classNumber: 5,
+    wordsPerLevel: 10,
     level,
     startedAt: '2026-11-08T10:00:00.000Z',
     current,
@@ -349,6 +351,75 @@ describe('Stage', () => {
         />,
       )
       expect(screen.getByText(/the first one/)).toBeInTheDocument()
+    })
+  })
+
+  describe('the national reading round', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    /** A word from that round: Level 1, carrying a transcription. */
+    const reading = () =>
+      view({
+        scope: 'national',
+        current: word({ phonetic: 'ˈæt.ləs', level: 1 }),
+      })
+
+    it('shows the transcription', () => {
+      mount(reading())
+      expect(screen.getByText('ˈæt.ləs')).toBeInTheDocument()
+    })
+
+    it('never shows the word itself', () => {
+      // The thing the student has to produce. It is on this screen because
+      // the renderer needs it to speak in the other rounds, and the whole
+      // job here is not to display it.
+      mount(reading())
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument()
+    })
+
+    it('promises no audio and offers no way to play any', () => {
+      mount(reading())
+      expect(screen.queryByText(/will be played in/)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Play the word/ })).not.toBeInTheDocument()
+      expect(screen.queryByText(/to hear it again/)).not.toBeInTheDocument()
+    })
+
+    it('says nothing aloud, even after the countdown would have fired', async () => {
+      // The countdown is the thing that plays a word by itself. A round
+      // that still ran it would speak the answer to the hall.
+      mount(reading())
+      await runCountdown()
+      expect(spokenWords).toHaveLength(0)
+      expect(spoken).toHaveLength(0)
+    })
+
+    it('still records the word as put to the student', () => {
+      // Showing it is how it is asked here. Without this the session would
+      // record a round nobody was asked, and the round would never reach
+      // its count: an unplayed word is dropped from `asked` entirely.
+      //
+      // Asserted on the call to main rather than on the state that comes
+      // back, which is a promise and would need the test to flush it. The
+      // call is the recording; the new view is just its answer.
+      mount(reading())
+      expect(examiner.playWord).toHaveBeenCalledOnce()
+    })
+
+    it('records it once, not once per render', () => {
+      const { rerender } = render(
+        <Stage session={reading()} onChange={vi.fn()} onEnded={vi.fn()} />,
+      )
+      rerender(<Stage session={reading()} onChange={vi.fn()} onEnded={vi.fn()} />)
+      expect(examiner.playWord).toHaveBeenCalledOnce()
+    })
+
+    it('leaves the ordinary rounds alone', async () => {
+      // Guarding against a fix that silenced everything.
+      mount(view())
+      await runCountdown()
+      expect(spokenWords.length + spoken.length).toBeGreaterThan(0)
     })
   })
 

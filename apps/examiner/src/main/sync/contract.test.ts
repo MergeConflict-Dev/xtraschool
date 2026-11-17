@@ -266,7 +266,7 @@ describe('the examiner sync contract', () => {
     const sync = await signedInSync()
     const upload = {
       id: 'session-contract-1',
-      scope: 'both' as const,
+      scope: 'state' as const,
       started_level: 1 as const,
       started_at: '2026-11-11T09:00:00.000Z',
       ended_at: '2026-11-11T09:12:00.000Z',
@@ -285,7 +285,7 @@ describe('the examiner sync contract', () => {
 
     db.prepare(
       `INSERT INTO sessions (id, scope, started_level, started_at, ended_at)
-       VALUES (?, 'both', 1, ?, ?)`,
+       VALUES (?, 'state', 1, ?, ?)`,
     ).run(upload.id, upload.started_at, upload.ended_at)
 
     expect((await sync.uploadSession(upload)).ok).toBe(true)

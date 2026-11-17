@@ -11,6 +11,8 @@ import type { Database } from './index'
 export const AppStateKey = {
   /** The examiner has seen the "before you share your screen" card. */
   shareChecklistSeen: 'share_checklist_seen',
+  /** Words asked at Level 1 before Level 2 starts by itself. */
+  wordsPerLevel: 'words_per_level',
 } as const
 
 export type AppStateKey = (typeof AppStateKey)[keyof typeof AppStateKey]
@@ -22,8 +24,37 @@ export function readFlag(db: Database, key: AppStateKey): boolean {
 }
 
 export function writeFlag(db: Database, key: AppStateKey, value: boolean, now: string): void {
+  write(db, key, value ? '1' : '0', now)
+}
+
+/**
+ * A stored number, clamped on the way out rather than trusted.
+ *
+ * The table is a text key-value store that anything in this process can
+ * write, and the value ends up controlling when a contest changes level. A
+ * row holding "0", "abc" or nothing at all must give the default, not a
+ * session that switches level immediately or never.
+ */
+export function readNumber(
+  db: Database,
+  key: AppStateKey,
+  fallback: number,
+  { min, max }: { min: number; max: number },
+): number {
+  const row = db.prepare(`SELECT value FROM app_state WHERE key = ?`).get(key) as
+    { value: string } | undefined
+  const parsed = Number(row?.value)
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) return fallback
+  return parsed
+}
+
+export function writeNumber(db: Database, key: AppStateKey, value: number, now: string): void {
+  write(db, key, String(value), now)
+}
+
+function write(db: Database, key: AppStateKey, value: string, now: string): void {
   db.prepare(
     `INSERT INTO app_state (key, value, updated_at) VALUES (?, ?, ?)
      ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-  ).run(key, value ? '1' : '0', now)
+  ).run(key, value, now)
 }

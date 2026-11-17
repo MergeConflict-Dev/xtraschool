@@ -283,10 +283,11 @@ describe('migration 2: word ids become text', () => {
     const db = buildV1(file)
     seedV1(db)
 
-    // A v1 database is three migrations behind: words gained a class (3),
-    // and the cached audio was cleared so every word is spoken again with
-    // the full stop that stops Piper clipping its last phoneme (4).
-    expect(migrate(db)).toEqual([2, 3, 4])
+    // A v1 database is four migrations behind: words gained a class (3),
+    // the cached audio was cleared so every word is spoken again with the
+    // full stop that stops Piper clipping its last phoneme (4), and words
+    // gained a phonetic spelling for the national first round (5).
+    expect(migrate(db)).toEqual([2, 3, 4, 5])
 
     const word = db.prepare(`SELECT id, typeof(id) AS t, word, version FROM words`).get() as {
       id: string

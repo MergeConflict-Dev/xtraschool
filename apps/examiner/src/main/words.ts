@@ -21,11 +21,16 @@ import type { WordPage, WordQuery, WordRow } from '../shared/words'
 const PAGE_SIZE = 15
 
 /** `scope=national` means "words an examiner running the national contest
- *  would draw", which includes the ones marked `both`. Matching on equality
- *  would quietly hide every shared word from the screen used to check the
- *  national list is complete -- the same rule PT-038 applies server-side. */
+ *  would draw", which still includes any left marked `both`. This screen
+ *  exists to answer "what does this machine actually hold", and a stale
+ *  copy of the list holds 'both' -- hiding those would make the screen
+ *  disagree with the pool the session draws from, which is the one thing it
+ *  must never do. Matches `exam/pool.ts`; see the note there.
+ *
+ *  'all' is this screen's own "no filter", and is not a scope a word can
+ *  have. It took over the job the old 'both' setting used to do here. */
 function scopeClause(scope: Scope | 'all'): { sql: string; params: string[] } {
-  if (scope === 'all' || scope === 'both') return { sql: '', params: [] }
+  if (scope === 'all') return { sql: '', params: [] }
   return { sql: ' AND scope IN (?, ?)', params: [scope, 'both'] }
 }
 
@@ -68,7 +73,7 @@ export function listWords(db: Database, query: WordQuery): WordPage {
 
   const rows = db
     .prepare(
-      `SELECT id, word, meaning, level, class_number, scope, version,
+      `SELECT id, word, meaning, phonetic, level, class_number, scope, version,
               audio_sha256 IS NOT NULL AS has_audio_on_portal,
               (SELECT count(*) FROM audio a WHERE a.word_id = words.id) AS cached
          FROM words ${where}
@@ -79,6 +84,7 @@ export function listWords(db: Database, query: WordQuery): WordPage {
     id: string
     word: string
     meaning: string | null
+    phonetic: string | null
     level: number
     class_number: number | null
     scope: string
@@ -92,6 +98,7 @@ export function listWords(db: Database, query: WordQuery): WordPage {
       id: row.id,
       word: row.word,
       meaning: row.meaning,
+      phonetic: row.phonetic,
       level: row.level === 2 ? 2 : 1,
       classNumber: row.class_number,
       scope: row.scope as Scope,

@@ -43,7 +43,7 @@ function add(
   ).run(
     id,
     options.level ?? 1,
-    options.scope ?? 'both',
+    options.scope ?? 'state',
     word,
     options.meaning === undefined ? `${word} means something` : options.meaning,
     seq,
@@ -129,11 +129,12 @@ describe('listing words', () => {
       ).toEqual(['national', 'shared'])
     })
 
-    it('treats scope both as no filter', () => {
+    it('treats scope all as no filter', () => {
+      // 'all' is this screen's own "show everything". It is not a scope a
+      // word can have -- it took over the job the old 'both' setting did.
       add('shared', { scope: 'both' })
       add('national', { scope: 'national' })
       add('statewide', { scope: 'state' })
-      expect(query({ scope: 'both' }).rows).toHaveLength(3)
       expect(query({ scope: 'all' }).rows).toHaveLength(3)
     })
 

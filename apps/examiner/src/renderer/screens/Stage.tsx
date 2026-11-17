@@ -25,13 +25,26 @@ const COUNTDOWN_FROM = 3
 const SCOPE_LABEL = {
   national: 'National',
   state: 'State',
-  both: 'National + State',
 } as const
 
 const INSTRUCTION: Record<Level, string> = {
   1: 'Listen carefully, then spell the word',
   2: 'Listen, read the meaning, then spell the word',
 }
+
+/**
+ * The national first round is read, not heard.
+ *
+ * Decided on the word rather than on the session's scope: the word is what
+ * the stage has, and a word carrying a transcription is a word from that
+ * round. It also means a session that somehow mixes the two cannot show a
+ * silent word with a countdown promising audio.
+ */
+function isReadingRound(word: AskedWord): boolean {
+  return word.level === 1 && word.phonetic !== null
+}
+
+const READING_INSTRUCTION = 'Read the pronunciation, then spell the word'
 
 export interface StageProps {
   session: SessionView
@@ -56,16 +69,28 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
   }, [])
 
   /** Plays the word, and tells the engine only once it is actually audible. */
+  /**
+   * Records that the word was put to the student.
+   *
+   * Separate from playing it, because the two came apart with the national
+   * reading round: there the word is shown and never spoken, and it still
+   * has to be recorded. Left joined, that round would either stay silent
+   * and unrecorded -- `plays` at zero, every word dropped from `asked` by
+   * `#release`, the round never reaching its count -- or get recorded by
+   * speaking the answer to the hall.
+   */
+  const markAsked = useCallback(() => {
+    void window.examiner.playWord().then((result) => {
+      if (result.ok) onChange(result.value)
+    })
+  }, [onChange])
+
   const play = useCallback(() => {
     if (!current) return
-    audio.play(current.wordId, {
-      onStart: () => {
-        void window.examiner.playWord().then((result) => {
-          if (result.ok) onChange(result.value)
-        })
-      },
-    })
-  }, [current, audio, onChange])
+    // Recorded when sound actually starts, not when it is asked for: a word
+    // that failed to play is a word the child did not hear.
+    audio.play(current.wordId, { onStart: markAsked })
+  }, [current, audio, markAsked])
 
   // The next word is fetched while this one is being spelled, so the orb
   // never waits on the disk with a room watching.
@@ -130,6 +155,7 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
           word={current}
           speaking={audio.speaking}
           onPlay={play}
+          onShown={markAsked}
           onNext={next}
         />
       ) : (
@@ -279,6 +305,8 @@ interface WordTurnProps {
   word: AskedWord
   speaking: boolean
   onPlay: () => void
+  /** Records the word without speaking it. The reading round's only way. */
+  onShown: () => void
   onNext: () => void
 }
 
@@ -287,15 +315,31 @@ interface WordTurnProps {
  *
  * Mounted fresh for each word, so the countdown is simply its initial state.
  */
-function WordTurn({ word, speaking, onPlay, onNext }: WordTurnProps) {
-  const [remaining, setRemaining] = useState(COUNTDOWN_FROM)
+function WordTurn({ word, speaking, onPlay, onShown, onNext }: WordTurnProps) {
+  const reading = isReadingRound(word)
+  // No countdown in the reading round: the countdown exists to warn a hall
+  // that a sound is coming, and starting one here would have everybody
+  // waiting for audio that never arrives.
+  const [remaining, setRemaining] = useState(reading ? 0 : COUNTDOWN_FROM)
 
   // Held in a ref so the countdown does not restart every time one of these
   // is rebuilt -- a timer that resets on each render never reaches zero.
-  const handlers = useRef({ onPlay, onNext })
+  const handlers = useRef({ onPlay, onShown, onNext })
   useEffect(() => {
-    handlers.current = { onPlay, onNext }
+    handlers.current = { onPlay, onShown, onNext }
   })
+
+  // The word still has to be recorded as put to the student, and in this
+  // round showing it is what putting it to them means. Without this the
+  // session would record a round nobody was asked: `plays` would stay at
+  // zero, `#release` would drop each word from `asked`, and the round would
+  // never reach its count.
+  const asked = useRef(false)
+  useEffect(() => {
+    if (!reading || asked.current) return
+    asked.current = true
+    handlers.current.onShown()
+  }, [reading])
 
   useEffect(() => {
     if (remaining <= 0) return
@@ -315,10 +359,15 @@ function WordTurn({ word, speaking, onPlay, onNext }: WordTurnProps) {
   }, [remaining])
 
   const replay = useCallback(() => {
+    // Nothing to replay in the reading round, and Space is easy to hit by
+    // habit. Without this guard it would count a second "play" against a
+    // word the student only ever read, which the summary reports as the
+    // child having needed it again.
+    if (reading) return
     // Cuts the countdown short. An examiner who presses play is ready now.
     setRemaining(0)
     handlers.current.onPlay()
-  }, [])
+  }, [reading])
 
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -348,40 +397,55 @@ function WordTurn({ word, speaking, onPlay, onNext }: WordTurnProps) {
 
   return (
     <main className="stage__centre">
-      <p className="stage__instruction">{INSTRUCTION[word.level]}</p>
-
-      <p className="stage__countdown" data-hidden={!counting || undefined}>
-        Word will be played in <b>{Math.max(remaining, 1)}</b>
+      <p className="stage__instruction">
+        {reading ? READING_INSTRUCTION : INSTRUCTION[word.level]}
       </p>
 
-      <button
-        type="button"
-        className="stage__orb"
-        data-speaking={speaking || undefined}
-        data-dimmed={counting || undefined}
-        onClick={replay}
-        onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-          // Stops a Space press reaching the window handler as well, which
-          // would play the word twice from one key.
-          if (event.key === ' ') event.stopPropagation()
-        }}
-        aria-label={
-          word.plays === 0 ? 'Play the word' : `Play the word again (${word.plays} so far)`
-        }
-      >
-        <span className="stage__bars" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-      </button>
+      {reading ? (
+        // The transcription is the question. Large, because the student
+        // reads it from across a hall, and `lang` so a screen reader does
+        // not try to pronounce IPA as English.
+        <p className="stage__phonetic" lang="en-fonipa">
+          {word.phonetic}
+        </p>
+      ) : (
+        <p className="stage__countdown" data-hidden={!counting || undefined}>
+          Word will be played in <b>{Math.max(remaining, 1)}</b>
+        </p>
+      )}
 
-      <p className="stage__hint">
-        Press the circle or <kbd className="stage__kbd">Space</kbd> to hear it again · {word.plays}{' '}
-        {word.plays === 1 ? 'play' : 'plays'}
-      </p>
+      {!reading && (
+        <button
+          type="button"
+          className="stage__orb"
+          data-speaking={speaking || undefined}
+          data-dimmed={counting || undefined}
+          onClick={replay}
+          onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+            // Stops a Space press reaching the window handler as well, which
+            // would play the word twice from one key.
+            if (event.key === ' ') event.stopPropagation()
+          }}
+          aria-label={
+            word.plays === 0 ? 'Play the word' : `Play the word again (${word.plays} so far)`
+          }
+        >
+          <span className="stage__bars" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+        </button>
+      )}
+
+      {!reading && (
+        <p className="stage__hint">
+          Press the circle or <kbd className="stage__kbd">Space</kbd> to hear it again ·{' '}
+          {word.plays} {word.plays === 1 ? 'play' : 'plays'}
+        </p>
+      )}
 
       {word.level === 2 && word.plays > 0 && (
         <p className="stage__meaning">

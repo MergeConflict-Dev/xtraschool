@@ -14,6 +14,7 @@ import {
 import type { AuthState } from '../shared/auth'
 import type {
   ClassNumber,
+  Level,
   PoolCounts,
   SessionSetup as Setup,
   SessionSummary,
@@ -31,6 +32,7 @@ import { SessionSetup } from './screens/SessionSetup'
 import { WordList } from './screens/WordList'
 import { SessionDone } from './screens/SessionDone'
 import { SignIn } from './screens/SignIn'
+import { LevelIntro } from './screens/LevelIntro'
 import { Stage } from './screens/Stage'
 
 /**
@@ -55,6 +57,15 @@ export function App() {
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [session, setSession] = useState<SessionView | null>(null)
+  /**
+   * The level whose intro has not been shown yet, or null.
+   *
+   * Tracked rather than derived from the session, because "has this round
+   * been introduced" is not a fact about the session -- an examiner who
+   * switches to Level 2 by hand and back again should not sit through the
+   * Level 1 slide a second time.
+   */
+  const [introFor, setIntroFor] = useState<Level | null>(null)
   const [summary, setSummary] = useState<SessionSummary | null>(null)
   const [counts, setCounts] = useState<PoolCounts | null>(null)
   // The class the setup screen is showing counts for. Held here because the
@@ -118,6 +129,7 @@ export function App() {
     const result = await window.examiner.startSession(setup)
     if (result.ok) {
       setSession(result.value)
+      setIntroFor(result.value.level)
       setView('words')
     } else {
       setView('setup')
@@ -226,11 +238,34 @@ export function App() {
   }
 
   if (session) {
+    if (introFor !== null) {
+      return (
+        <>
+          <LevelIntro
+            scope={session.scope}
+            level={introFor}
+            wordsPerLevel={session.wordsPerLevel}
+            onStart={() => setIntroFor(null)}
+          />
+          <Toaster />
+        </>
+      )
+    }
+
     return (
       <>
         <Stage
           session={session}
-          onChange={setSession}
+          onChange={(next) => {
+            // The only place a level changes without the examiner asking is
+            // Level 1 running out its round, and that is where Level 2 gets
+            // introduced. Compared against what is on screen rather than
+            // flagged by the session, so a switch the examiner made by hand
+            // is introduced too -- it is the same slide, read for the same
+            // reason, whoever caused it.
+            if (next.level !== session.level) setIntroFor(next.level)
+            setSession(next)
+          }}
           onEnded={(ended) => {
             setSession(null)
             setSummary(ended)
@@ -300,19 +335,30 @@ export function App() {
         <SessionDone
           summary={summary}
           onNextStudent={() => {
-            // Same scope and level, straight into the next child: between
+            // Same settings, straight into the next child: between
             // students is the one moment an examiner has no time at all.
+            // Every child starts the round the examiner set up, at its
+            // first word -- nothing of the last session carries over.
             setSummary(null)
             void window.examiner
               .startSession({
                 scope: summary.scope,
-                startLevel: summary.asked[1].length > 0 ? 1 : 2,
+                // The configured level, not the one the last child
+                // reached. Read off the ended session, a student moved up
+                // early and stopped there handed Level 2 to the next
+                // child, who then never sat Level 1 at all.
+                startLevel: summary.startLevel,
                 // The next child is in the same class as the last one.
                 classNumber: summary.classNumber,
+                // And the same round length, so an examiner who set
+                // fifteen does not find the next child switching at ten.
+                wordsPerLevel: summary.wordsPerLevel,
               })
               .then((result) => {
-                if (result.ok) setSession(result.value)
-                else setView('setup')
+                if (result.ok) {
+                  setSession(result.value)
+                  setIntroFor(result.value.level)
+                } else setView('setup')
               })
           }}
           onChangeSettings={() => {

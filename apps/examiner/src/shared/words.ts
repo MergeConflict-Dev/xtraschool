@@ -29,7 +29,22 @@ export interface WordRow {
   /** The school class the word belongs to, or null if the portal has not
    *  set one. A word with no class is never drawn into a session. */
   classNumber: number | null
-  scope: Scope
+  /**
+   * The transcription shown in the national first round, or null.
+   *
+   * On this screen because for that round it is the only thing on the row
+   * that says whether the word is ready: there is no audio to cache and no
+   * meaning to read, so a word without one cannot be asked at all.
+   */
+  phonetic: string | null
+  /**
+   * What the word is marked as, which is not the same set as what an
+   * examiner may choose. Words imported before the contest split are still
+   * marked 'both' until the migration has run and this machine has synced
+   * it, and this screen exists precisely to show what the machine holds --
+   * so it has to be able to say so. Narrows to `Scope` once no row does.
+   */
+  scope: Scope | 'both'
   /** The portal's version. Shown because it is how a person checks whether
    *  the machine has the edit they just made. */
   version: number

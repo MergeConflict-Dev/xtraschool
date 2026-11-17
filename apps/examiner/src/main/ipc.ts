@@ -6,7 +6,12 @@ import { app, dialog, ipcMain, shell } from 'electron'
 import { AppStateKey, readFlag, writeFlag } from './db/app-state'
 import type { Piper } from './tts/piper'
 import { readOrSpeak, speakPhrase } from './tts/speak'
-import { CLASSES } from '../shared/exam'
+import {
+  CLASSES,
+  DEFAULT_WORDS_PER_LEVEL,
+  MAX_WORDS_PER_LEVEL,
+  MIN_WORDS_PER_LEVEL,
+} from '../shared/exam'
 import type {
   ClassNumber,
   ExamResult,
@@ -60,25 +65,41 @@ export interface IpcContext {
   readonly piper: Piper
 }
 
-const SCOPES: readonly Scope[] = ['national', 'state', 'both']
+const SCOPES: readonly Scope[] = ['national', 'state']
 
 /**
  * The setup, sanitised. The renderer is typed, but these channels are
- * reachable by anything running in it, and a scope that is not one of three
- * strings would reach the SQL as a parameter nobody checked.
+ * reachable by anything running in it, and a scope that is not one of the
+ * two strings would reach the SQL as a parameter nobody checked.
+ *
+ * The fallback is 'state', which is also the setup screen's default. It is
+ * reached only by a caller that sent something invalid, and of the two it
+ * is the one whose pool is never empty -- every Level 1 word is a state
+ * word.
  */
 function readSetup(value: unknown): SessionSetup {
   const raw = (value ?? {}) as Partial<Record<keyof SessionSetup, unknown>>
-  const scope = SCOPES.find((s) => s === raw.scope) ?? 'both'
+  const scope = SCOPES.find((s) => s === raw.scope) ?? 'state'
   const startLevel: Level = raw.startLevel === 2 ? 2 : 1
   // Clamped rather than trusted. This crosses the contextBridge, and a
   // class outside 1-12 would reach the pool query as-is.
   const asNumber = Number(raw.classNumber)
   const classNumber: ClassNumber = CLASSES.find((c) => c === asNumber) ?? 1
-  return { scope, startLevel, classNumber }
+  // Clamped the same way, and for a sharper reason: this decides when the
+  // contest changes level. Zero would switch before the first word; a
+  // million would never switch at all, and the examiner would find out at
+  // the eleventh child.
+  const perLevel = Number(raw.wordsPerLevel)
+  const wordsPerLevel =
+    Number.isInteger(perLevel) && perLevel >= MIN_WORDS_PER_LEVEL && perLevel <= MAX_WORDS_PER_LEVEL
+      ? perLevel
+      : DEFAULT_WORDS_PER_LEVEL
+  return { scope, startLevel, classNumber, wordsPerLevel }
 }
 
-const WORD_SCOPES: readonly (Scope | 'all')[] = ['national', 'state', 'both', 'all']
+// 'all' only: 'both' is not a scope a word list can be filtered to any
+// more, and is no longer a value the renderer can send.
+const WORD_SCOPES: readonly (Scope | 'all')[] = ['national', 'state', 'all']
 
 /** The word-list query, sanitised. */
 function readWordQuery(value: unknown): WordQuery {

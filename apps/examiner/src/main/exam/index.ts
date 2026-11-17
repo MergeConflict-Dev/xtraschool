@@ -38,7 +38,7 @@ export class ExamService {
     return this.#session.view()
   }
 
-  start({ scope, startLevel, classNumber }: SessionSetup): ExamResult<SessionView> {
+  start({ scope, startLevel, classNumber, wordsPerLevel }: SessionSetup): ExamResult<SessionView> {
     if (this.#session && !this.#session.ended) {
       return failure(
         'already_running',
@@ -53,6 +53,7 @@ export class ExamService {
         scope,
         classNumber,
         startLevel,
+        wordsPerLevel,
         recorder: sqliteRecorder(this.#db),
       })
     } catch (err) {

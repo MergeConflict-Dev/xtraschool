@@ -62,16 +62,20 @@ function open() {
   return db
 }
 
+// Higher than any pool in this fixture, so these tests go on describing
+// what they were written for -- running a level until its words run out --
+// rather than quietly testing the Level 1 cut-off instead.
+const PER_LEVEL = 99
+
 describe('the pool', () => {
   it('reads only the level and scope asked for', () => {
     const db = open()
 
+    // 'charlie' is scoped 'both' and appears in each, which is the point:
+    // an examiner can no longer choose that scope, but words imported
+    // before the contest split still carry it and must still be drawn.
     expect(loadPool(db, 'national', 5)[1].map((w) => w.word)).toEqual(['alpha', 'charlie', 'golf'])
     expect(loadPool(db, 'state', 5)[1].map((w) => w.word)).toEqual(['bravo', 'charlie'])
-    // 'both' as a setting means no filter at all, which is not the same as
-    // 'both' as a word's scope.
-    expect(loadPool(db, 'both', 5)[1]).toHaveLength(4)
-    expect(loadPool(db, 'both', 5)[2]).toHaveLength(3)
   })
 
   it('leaves out a word the portal withdrew', () => {
@@ -85,7 +89,10 @@ describe('the pool', () => {
     expect(poolCounts(open())).toEqual({
       national: { 1: 3, 2: 2 },
       state: { 1: 2, 2: 2 },
-      both: { 1: 4, 2: 3 },
+      // Every word once. Lower than national + state, because the
+      // 'both'-scoped ones are counted towards each of those and only once
+      // here -- which is why this is a separate number and not a sum.
+      all: { 1: 4, 2: 3 },
     })
   })
 
@@ -95,7 +102,7 @@ describe('the pool', () => {
     expect(poolCounts(db)).toEqual({
       national: { 1: 0, 2: 0 },
       state: { 1: 0, 2: 0 },
-      both: { 1: 0, 2: 0 },
+      all: { 1: 0, 2: 0 },
     })
   })
 })
@@ -124,16 +131,16 @@ describe('a session on disk', () => {
   it('writes the session before the first word', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
 
-    expect(sessionRow(db)).toMatchObject({ scope: 'both', started_level: 1, ended_at: null })
+    expect(sessionRow(db)).toMatchObject({ scope: 'national', started_level: 1, ended_at: null })
     expect(rows(db)).toHaveLength(0)
   })
 
   it('writes each word as it is played, not when the session ends', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
 
     exam.play()
     expect(rows(db)).toHaveLength(1)
@@ -152,7 +159,7 @@ describe('a session on disk', () => {
   it('writes nothing for a word the student never heard', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
 
     exam.next()
     exam.next()
@@ -168,7 +175,7 @@ describe('a session on disk', () => {
   it('agrees with the summary it hands back', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
 
     exam.play()
     exam.play()
@@ -198,7 +205,12 @@ describe('a session on disk', () => {
   it('denormalises the word, so editing it later does not rewrite history', () => {
     const db = open()
     const exam = new ExamService(db)
-    const started = exam.start({ scope: 'national', startLevel: 1, classNumber: 5 })
+    const started = exam.start({
+      scope: 'national',
+      startLevel: 1,
+      classNumber: 5,
+      wordsPerLevel: PER_LEVEL,
+    })
     expect(started.ok).toBe(true)
     if (!started.ok) return
 
@@ -215,7 +227,7 @@ describe('a session on disk', () => {
   it('shows up in the pending-upload count the moment it ends', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
     exam.play()
 
     const pending = () =>
@@ -237,7 +249,12 @@ describe('a session on disk', () => {
     // nobody checks is a comment.
     const db = open()
     const exam = new ExamService(db)
-    const started = exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    const started = exam.start({
+      scope: 'national',
+      startLevel: 1,
+      classNumber: 5,
+      wordsPerLevel: PER_LEVEL,
+    })
     expect(started.ok).toBe(true)
     if (!started.ok) return
     exam.play()
@@ -252,7 +269,12 @@ describe('the service', () => {
     const db = openDatabase({ file: join(dir, 'empty.db') })
     opened.push(db)
 
-    const result = new ExamService(db).start({ scope: 'both', startLevel: 2, classNumber: 5 })
+    const result = new ExamService(db).start({
+      scope: 'national',
+      startLevel: 2,
+      classNumber: 5,
+      wordsPerLevel: PER_LEVEL,
+    })
     expect(result).toMatchObject({ ok: false, error: { code: 'no_words' } })
     if (result.ok) return
     expect(result.error.message).toContain('Level 2')
@@ -260,9 +282,11 @@ describe('the service', () => {
 
   it('refuses to run two sessions at once', () => {
     const exam = new ExamService(open())
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
 
-    expect(exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })).toMatchObject({
+    expect(
+      exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL }),
+    ).toMatchObject({
       ok: false,
       error: { code: 'already_running' },
     })
@@ -272,15 +296,18 @@ describe('the service', () => {
     // "Next student (same settings)" on the summary screen.
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
     exam.play()
     exam.end()
 
-    expect(exam.start({ scope: 'both', startLevel: 1, classNumber: 5 }).ok).toBe(true)
+    expect(
+      exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL }).ok,
+    ).toBe(true)
     expect(db.prepare(`SELECT count(*) n FROM sessions`).get()).toEqual({ n: 2 })
     // A fresh session draws from the whole pool again: no repeats is a rule
-    // within a session, not across the evening.
-    expect(exam.current()?.remaining[1]).toBe(3)
+    // within a session, not across the evening. Three national Level 1
+    // words, one of them already on the stage, so two are left.
+    expect(exam.current()?.remaining[1]).toBe(2)
   })
 
   it('has nothing to do before a session starts', () => {
@@ -292,7 +319,7 @@ describe('the service', () => {
 
   it('stops offering a finished session as the current one', () => {
     const exam = new ExamService(open())
-    exam.start({ scope: 'both', startLevel: 1, classNumber: 5 })
+    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
     exam.play()
     exam.end()
 

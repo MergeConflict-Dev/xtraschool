@@ -1372,6 +1372,26 @@
 
 .words__word {
   font-weight: 600;
+  display: grid;
+  gap: 2px;
+}
+
+/* The pronunciation, under the word it belongs to. Slashes drawn here
+   rather than stored, so they never reach the stage or an export -- they
+   are how a transcription is presented, not part of it. */
+.words__phonetic {
+  font-weight: 400;
+  font-size: 12.5px;
+  color: var(--text2);
+  font-family: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Segoe UI', serif;
+}
+
+.words__phonetic::before {
+  content: '/';
+}
+
+.words__phonetic::after {
+  content: '/';
 }
 
 .words__meaning {
@@ -1832,36 +1852,59 @@
 }
 
 .setup__chip,
-.setup__level {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px;
+/* The card. Carries the border and the selected state, because Level 1
+   holds a stepper as well as its radio and both belong inside the same
+   outline. */
+.setup__levelCard {
   border: 1px solid var(--border);
   border-radius: var(--r-card);
   background: var(--panel);
-  color: inherit;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
   transition:
     border-color var(--dur-control) var(--ease-out),
     background var(--dur-control) var(--ease-out);
 }
 
-.setup__chip:hover:not(:disabled),
-.setup__level:hover:not(:disabled) {
+.setup__levelCard:hover:not([data-disabled]) {
   border-color: var(--accent);
 }
 
-.setup__chip[data-selected],
-.setup__level[data-selected] {
+.setup__levelCard[data-selected] {
   border-color: var(--accent);
   background: var(--accent-wash);
 }
 
-.setup__chip:focus-visible,
-.setup__level:focus-visible {
+/* Focus shows on the card, so a keyboard user sees the whole thing the
+   arrow keys just moved to rather than a ring inside a box. */
+.setup__levelCard:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.setup__level {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: none;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.setup__chip:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.setup__chip[data-selected] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.setup__chip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -2226,4 +2269,333 @@
 .stage__cardBtn:hover {
   background: var(--hover);
   border-color: var(--text2);
+}
+
+/* ------------------------------------------------- the round intro
+
+   Two panels: the instructions on the left, a worked example on the right.
+   The example is there because the four rounds differ mainly in what
+   appears on the screen, and a picture of that reads faster from the back
+   of a hall than a sentence describing it. */
+
+.intro {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 32px 24px;
+  background: var(--page);
+}
+
+.intro__card {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  width: min(1020px, 100%);
+  margin: 0 auto;
+  border-radius: var(--r-card);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-hover);
+  overflow: hidden;
+}
+
+.intro__left {
+  padding: 36px 38px;
+}
+
+.intro__badges {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.intro__badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--panel);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.intro__badge--soft {
+  background: var(--honey-soft);
+  color: var(--honey-ink-2);
+  border: 1px solid var(--honey-line);
+}
+
+.intro__title {
+  margin: 0 0 22px;
+  font-size: clamp(26px, 3.2vw, 34px);
+  line-height: 1.15;
+}
+
+.intro__lines {
+  display: grid;
+  gap: 14px;
+  margin: 0 0 30px;
+  padding: 0;
+  list-style: none;
+}
+
+.intro__lines li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 12px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.intro__icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--honey-soft);
+  color: var(--honey-ink-2);
+}
+
+/* ---------------------------------------------------------- the example */
+
+.intro__example {
+  padding: 30px 28px;
+  background: var(--honey);
+  color: var(--honey-ink-2);
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.intro__exampleHeading {
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.intro__block {
+  padding: 14px 16px;
+  border-radius: 12px;
+  /* Translucent rather than a fixed cream, so the block stays lighter than
+     the honey behind it if that colour is ever retuned. */
+  background: rgb(255 255 255 / 62%);
+}
+
+.intro__blockLabel {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  opacity: 0.8;
+}
+
+.intro__blockPhonetic {
+  margin: 0;
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 600;
+  font-family: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Segoe UI', serif;
+}
+
+.intro__blockText {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.intro__blockSpell {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1.5px solid var(--honey-deep);
+  border-radius: 10px;
+  background: var(--panel);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+
+.intro__audio {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.intro__play {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--honey-ink-2);
+  position: relative;
+}
+
+.intro__play::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 0;
+  height: 0;
+  border-left: 8px solid var(--panel);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  transform: translateX(2px);
+}
+
+/* A still picture of a waveform. Deliberately not animated: this screen is
+   held on a projector while somebody reads it out, and something moving in
+   the corner pulls every eye in the hall away from the words. */
+.intro__wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+}
+
+.intro__wave i {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--honey-ink-2);
+  opacity: 0.7;
+}
+
+.intro__wave i:nth-child(3n) {
+  height: 100%;
+}
+.intro__wave i:nth-child(3n + 1) {
+  height: 55%;
+}
+.intro__wave i:nth-child(3n + 2) {
+  height: 78%;
+}
+
+/* A projector at the back of a hall is not a laptop screen. Below this the
+   card is being read on the examiner's own display while they set up, and
+   the two panels stack rather than squeeze. */
+@media (max-width: 860px) {
+  .intro__card {
+    grid-template-columns: 1fr;
+  }
+
+  .intro__left {
+    padding: 26px 22px;
+  }
+
+  .intro__example {
+    padding: 22px;
+  }
+}
+
+/* The transcription, in the national reading round. It is the question, so
+   it carries the weight the orb carries in the rounds that play a word. */
+.stage__phonetic {
+  margin: 8px 0 28px;
+  font-size: clamp(40px, 7vw, 86px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  /* IPA is not in every UI font, and a missing glyph here is an unreadable
+     question rather than an ugly one. */
+  font-family: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Segoe UI', serif;
+}
+
+/* ------------------------------------------- how long Level 1 runs
+
+   Inside the Level 1 card, under a rule, because it is that level's
+   length and nothing else's. */
+
+.setup__perlevel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 14px;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--border);
+}
+
+.setup__perlevel-text {
+  display: grid;
+  gap: 2px;
+}
+
+.setup__perlevel-label {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.setup__perlevel-hint {
+  font-size: 12.5px;
+  color: var(--text2);
+}
+
+.setup__stepper {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control, 10px);
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.setup__stepper button {
+  width: 40px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-control) var(--ease-out);
+}
+
+.setup__stepper button:hover:not(:disabled) {
+  background: var(--accent-wash);
+}
+
+.setup__stepper button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.setup__stepper input {
+  width: 56px;
+  border: 0;
+  border-inline: 1px solid var(--border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 8px 0;
+}
+
+/* The browser's own spinners, removed: there are two larger buttons either
+   side doing the same job, and the tiny arrows inside the field are a third
+   target nobody can hit. */
+.setup__stepper input::-webkit-outer-spin-button,
+.setup__stepper input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.setup__stepper input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.setup__stepper input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* The transcription in the summary, for a round that showed one. Set in an
+   IPA face for the same reason as the stage: a missing glyph turns the
+   record of what a child was asked into a row of boxes. */
+.done__phonetic {
+  color: var(--text2);
+  font-family: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Segoe UI', serif;
 }

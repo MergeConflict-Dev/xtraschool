@@ -1,8 +1,13 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { BeeIllustration, Button, Card, Select } from '@extraschool/ui'
 
-import { CLASSES } from '../../shared/exam'
+import {
+  CLASSES,
+  DEFAULT_WORDS_PER_LEVEL,
+  MAX_WORDS_PER_LEVEL,
+  MIN_WORDS_PER_LEVEL,
+} from '../../shared/exam'
 import type {
   ClassNumber,
   Level,
@@ -21,7 +26,7 @@ import type {
  * the repo README); none of its code is ported.
  *
  * Class is a dropdown rather than chips. Twelve chips is a wall of boxes for
- * a value with one obvious answer, where scope has three and each needs a
+ * a value with one obvious answer, where scope has two and each needs a
  * line of explanation.
  *
  * The counts are the point of this screen. An examiner picking a class and
@@ -32,26 +37,46 @@ import type {
  */
 
 const SCOPES: { value: Scope; label: string }[] = [
-  { value: 'national', label: 'National' },
   { value: 'state', label: 'State' },
-  { value: 'both', label: 'Both' },
+  { value: 'national', label: 'National' },
 ]
 
-const LEVELS: { value: Level; title: string; detail: string }[] = [
-  {
-    value: 1,
-    title: 'Level 1',
-    detail: 'Student hears the word only. Meaning stays on your overlay.',
-  },
-  {
-    value: 2,
-    title: 'Level 2',
-    detail: 'Student hears the word and sees the meaning on screen.',
-  },
-]
+/**
+ * What each level is, which depends on the contest.
+ *
+ * The two first rounds are not the same round with different words. The
+ * state one plays the word; the national one shows a transcription and
+ * plays nothing. These lines were a fixed pair describing the state
+ * contest, so choosing National promised a hall audio it would never hear.
+ */
+const LEVELS: Record<Scope, { value: Level; title: string; detail: string }[]> = {
+  state: [
+    {
+      value: 1,
+      title: 'Level 1',
+      detail: 'Student hears the word only. Meaning stays on your overlay.',
+    },
+    {
+      value: 2,
+      title: 'Level 2',
+      detail: 'Student hears the word and sees the meaning on screen.',
+    },
+  ],
+  national: [
+    {
+      value: 1,
+      title: 'Level 1',
+      detail: 'Student reads the pronunciation on screen. Nothing is played.',
+    },
+    {
+      value: 2,
+      title: 'Level 2',
+      detail: 'Student hears the word and sees the meaning on screen.',
+    },
+  ],
+}
 
 const SCOPE_LABEL: Record<Scope, string> = {
-  both: 'National + State',
   national: 'National',
   state: 'State',
 }
@@ -76,8 +101,16 @@ export function SessionSetup({
   onBack,
   onShowChecklist,
 }: SessionSetupProps) {
-  const [scope, setScope] = useState<Scope>('both')
+  const [scope, setScope] = useState<Scope>('state')
   const [startLevel, setStartLevel] = useState<Level>(1)
+  const [wordsPerLevel, setWordsPerLevel] = useState<number>(DEFAULT_WORDS_PER_LEVEL)
+  const perLevelId = useId()
+
+  const clamp = (value: number) =>
+    Math.min(
+      Math.max(Math.round(value) || DEFAULT_WORDS_PER_LEVEL, MIN_WORDS_PER_LEVEL),
+      MAX_WORDS_PER_LEVEL,
+    )
 
   const available = counts?.[scope]
   const nothingAtAll = available !== undefined && available[1] === 0 && available[2] === 0
@@ -178,32 +211,97 @@ export function SessionSetup({
             <h2 className="setup__step">
               <span className="setup__num">2</span> Start with
             </h2>
+            {/* Each level is a card, and the card holds more than the radio
+                for Level 1. The stepper cannot live *inside* the button --
+                pressing minus would select the level as well -- so the
+                border belongs to a wrapper and the two are siblings. The
+                radios are still descendants of the radiogroup, which is
+                what the role needs. */}
             <div className="setup__levels" role="radiogroup" aria-label="Start with">
-              {LEVELS.map((option) => {
+              {LEVELS[scope].map((option) => {
                 const remaining = available?.[option.value]
                 return (
-                  <button
+                  <div
                     key={option.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={startLevel === option.value}
-                    disabled={remaining === 0}
-                    className="setup__level"
+                    className="setup__levelCard"
                     data-selected={startLevel === option.value || undefined}
-                    onClick={() => setStartLevel(option.value)}
+                    data-disabled={remaining === 0 || undefined}
                   >
-                    <strong>{option.title}</strong>
-                    <span>{option.detail}</span>
-                    <span className="setup__level-count">
-                      {remaining === undefined
-                        ? '—'
-                        : `${remaining} ${remaining === 1 ? 'word' : 'words'} for Class ${classNumber}`}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={startLevel === option.value}
+                      disabled={remaining === 0}
+                      className="setup__level"
+                      onClick={() => setStartLevel(option.value)}
+                    >
+                      <strong>{option.title}</strong>
+                      <span>{option.detail}</span>
+                      <span className="setup__level-count">
+                        {remaining === undefined
+                          ? '—'
+                          : `${remaining} ${remaining === 1 ? 'word' : 'words'} for Class ${classNumber}`}
+                      </span>
+                    </button>
+
+                    {/* Attached to Level 1 because it is Level 1's length.
+                        Floating under both cards, it read as a setting for
+                        whichever one you happened to be looking at. */}
+                    {option.value === 1 && (
+                      <div className="setup__perlevel">
+                        <span className="setup__perlevel-text">
+                          <label className="setup__perlevel-label" htmlFor={perLevelId}>
+                            Words in Level 1
+                          </label>
+                          <span className="setup__perlevel-hint">
+                            Level 2 starts by itself after this many.
+                          </span>
+                        </span>
+
+                        <div className="setup__stepper">
+                          <button
+                            type="button"
+                            aria-label="One word fewer"
+                            disabled={wordsPerLevel <= MIN_WORDS_PER_LEVEL}
+                            onClick={() => setWordsPerLevel((n) => clamp(n - 1))}
+                          >
+                            −
+                          </button>
+                          <input
+                            id={perLevelId}
+                            type="number"
+                            inputMode="numeric"
+                            min={MIN_WORDS_PER_LEVEL}
+                            max={MAX_WORDS_PER_LEVEL}
+                            value={wordsPerLevel}
+                            onChange={(event) => {
+                              // Not clamped per keystroke: typing "12" over
+                              // "10" passes through "1", and a field that
+                              // jumped to the minimum mid-edit cannot be
+                              // typed into at all. Clamped on blur instead.
+                              const next = Number(event.target.value)
+                              setWordsPerLevel(Number.isNaN(next) ? DEFAULT_WORDS_PER_LEVEL : next)
+                            }}
+                            onBlur={() => setWordsPerLevel(clamp)}
+                          />
+                          <button
+                            type="button"
+                            aria-label="One word more"
+                            disabled={wordsPerLevel >= MAX_WORDS_PER_LEVEL}
+                            onClick={() => setWordsPerLevel((n) => clamp(n + 1))}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )
               })}
             </div>
-            <p className="setup__hint">You can switch level any time during the call.</p>
+            <p className="setup__hint">
+              You can switch level any time during the call, and Level 2 runs until you end it.
+            </p>
           </Card>
 
           <Card className="setup__how">
@@ -250,7 +348,7 @@ export function SessionSetup({
               size="lg"
               className="setup__cta"
               disabled={nothingAtAll || chosenLevelEmpty}
-              onClick={() => onChosen({ scope, startLevel, classNumber })}
+              onClick={() => onChosen({ scope, startLevel, classNumber, wordsPerLevel })}
             >
               Start the call
             </Button>

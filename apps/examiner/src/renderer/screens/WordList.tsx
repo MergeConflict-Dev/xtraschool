@@ -138,7 +138,19 @@ export function WordList({
       key: 'word',
       header: 'Word',
       width: '22%',
-      render: (row) => <span className="words__word">{row.word}</span>,
+      render: (row) => (
+        <span className="words__word">
+          {row.word}
+          {/* Beneath the word rather than in a column: only the national
+              first round carries one, and a column would be empty on all
+              but a few hundred rows. */}
+          {row.phonetic && (
+            <span className="words__phonetic" lang="en-fonipa">
+              {row.phonetic}
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       key: 'meaning',
@@ -192,7 +204,7 @@ export function WordList({
     },
   ]
 
-  const total = counts?.both
+  const total = counts?.all
   const ready = page !== null
 
   return (

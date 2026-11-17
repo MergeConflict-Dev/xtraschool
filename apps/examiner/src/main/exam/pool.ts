@@ -15,18 +15,29 @@ export interface PoolWord {
   id: string
   word: string
   meaning: string | null
+  phonetic: string | null
   level: Level
 }
 
 export type Pool = Record<Level, PoolWord[]>
 
 /**
- * 'both' as a *setting* means no filter; 'both' as a word's *scope* means the
- * word belongs to both lists. They are the same string doing two jobs, which
- * is worth saying out loud because the SQL below reads oddly otherwise.
+ * 'both' stays in this clause permanently, even though the portal can no
+ * longer produce such a word.
+ *
+ * The plan was to drop it here once the server had no 'both' rows left. That
+ * is the wrong test. The rows that matter are not the server's -- they are
+ * the ones in *this* SQLite file, and nothing guarantees it has synced since
+ * the split. An examiner who opens the app at a venue with no signal has
+ * whatever it last downloaded, and if that is a list where every word says
+ * 'both', dropping the clause turns the pool empty and the contest cannot
+ * start. The failure would arrive in front of a room of children, on the
+ * one machine nobody can reach.
+ *
+ * One extra bound parameter against that. A laptop that synced this morning
+ * matches nothing extra, because no row says 'both' any more.
  */
 function scopeClause(scope: Scope): { sql: string; params: string[] } {
-  if (scope === 'both') return { sql: '', params: [] }
   return { sql: 'AND scope IN (?, ?)', params: [scope, 'both'] }
 }
 
@@ -34,6 +45,7 @@ interface WordRow {
   id: string
   word: string
   meaning: string | null
+  phonetic: string | null
   level: number
 }
 
@@ -50,7 +62,7 @@ export function loadPool(db: Database, scope: Scope, classNumber: number): Pool 
   // the wrong words in front of a child.
   const rows = db
     .prepare(
-      `SELECT id, word, meaning, level
+      `SELECT id, word, meaning, phonetic, level
          FROM words
         WHERE deleted_at IS NULL AND class_number = ? ${sql}
         ORDER BY id`,
@@ -60,7 +72,13 @@ export function loadPool(db: Database, scope: Scope, classNumber: number): Pool 
   const pool: Pool = { 1: [], 2: [] }
   for (const row of rows) {
     const level = row.level === 2 ? 2 : 1
-    pool[level].push({ id: row.id, word: row.word, meaning: row.meaning, level })
+    pool[level].push({
+      id: row.id,
+      word: row.word,
+      meaning: row.meaning,
+      phonetic: row.phonetic,
+      level,
+    })
   }
   return pool
 }
@@ -93,16 +111,20 @@ export function poolCounts(db: Database, classNumber?: number | null): PoolCount
   const counts: PoolCounts = {
     national: { 1: 0, 2: 0 },
     state: { 1: 0, 2: 0 },
-    both: { 1: 0, 2: 0 },
+    all: { 1: 0, 2: 0 },
   }
 
   for (const row of rows) {
     const level: Level = row.level === 2 ? 2 : 1
-    // A word scoped 'both' counts towards national and state alike, which is
-    // what the chips mean: "words available if you pick this scope".
+    // A word still scoped 'both' counts towards national and state alike,
+    // which is what the chips mean: "words available if you pick this
+    // scope". Matches `scopeClause`, so the number on the chip is the
+    // number of words the session will actually draw from.
     if (row.scope === 'national' || row.scope === 'both') counts.national[level] += row.n
     if (row.scope === 'state' || row.scope === 'both') counts.state[level] += row.n
-    counts.both[level] += row.n
+    // Every row once. Not national + state, which double-counts anything
+    // still marked 'both'.
+    counts.all[level] += row.n
   }
 
   return counts

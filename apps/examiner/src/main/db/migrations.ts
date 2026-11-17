@@ -258,6 +258,22 @@ CREATE TABLE app_state (
 DELETE FROM audio;
 `,
   },
+  {
+    version: 5,
+    name: 'a phonetic spelling, for the national first round',
+    sql: `
+-- The student is shown the transcription and spells the word from it;
+-- nothing is played. Only that round uses this, so it is null for nearly
+-- every row.
+--
+-- ALTER TABLE ADD COLUMN, not a table rebuild: SQLite supports it, it keeps
+-- the existing rows and indexes in place, and a rebuild here would mean
+-- copying the whole word list to add one nullable column. Migrations 2 and 3
+-- rebuilt because they changed a column's type and its constraints; this
+-- changes nothing that exists.
+ALTER TABLE words ADD COLUMN phonetic TEXT;
+`,
+  },
 ]
 
 /**

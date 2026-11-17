@@ -46,10 +46,26 @@ export interface SyncWord {
   id: string
   word: string
   meaning: string | null
+  /**
+   * The national contest's first round shows this and plays nothing. Null
+   * for every other word, which is nearly all of them.
+   *
+   * Optional on the wire as well as nullable: a portal older than this
+   * field omits it entirely, and an examiner that treated the difference
+   * between "absent" and "null" as an error would refuse a delta it could
+   * otherwise apply.
+   */
+  phonetic?: string | null
   level: 1 | 2
   /** The school class. Null for a word nobody has assigned one to; those
    *  are never drawn into a session. */
   class_number: number | null
+  /**
+   * Still includes 'both', because this is what the *server sends*. Words
+   * imported before the contest split hold it until the migration has run,
+   * and a type that refused it would make this app reject rows it is
+   * perfectly able to use. Narrowed once no row holds it.
+   */
   scope: 'national' | 'state' | 'both'
   version: number
   /** Null until PT-039 has generated the audio. */
@@ -106,7 +122,14 @@ export interface SessionUpload {
    * requirement in the acceptance.
    */
   id: string
-  scope: 'national' | 'state' | 'both'
+  /**
+   * Narrower than the word's scope above, and deliberately so: this is what
+   * *this app sends*, and it can no longer run a session that is both
+   * contests at once. The server keeps accepting 'both' for a while yet, so
+   * that a laptop still on an older build can finish uploading sessions it
+   * recorded before the split.
+   */
+  scope: 'national' | 'state'
   started_level: 1 | 2
   started_at: string
   ended_at: string

@@ -22,7 +22,7 @@ import { SessionSetup } from './SessionSetup'
 const counts: PoolCounts = {
   national: { 1: 14, 2: 18 },
   state: { 1: 18, 2: 11 },
-  both: { 1: 22, 2: 21 },
+  all: { 1: 22, 2: 21 },
 }
 
 const examiner = { startSession: vi.fn() } as unknown as ExaminerApi
@@ -64,16 +64,18 @@ describe('SessionSetup', () => {
 
     const user = userEvent.setup()
     mount()
-    expect(countsLine()).toContain('22 Level 1 words')
-    expect(countsLine()).toContain('21 Level 2 words')
+    expect(countsLine()).toContain('18 Level 1 words')
+    expect(countsLine()).toContain('11 Level 2 words')
 
     await user.click(screen.getByRole('radio', { name: 'National' }))
     expect(countsLine()).toContain('14 Level 1 words')
   })
 
-  it('starts on National + State at Level 1', () => {
+  it('starts on State at Level 1', () => {
+    // State rather than National, because every Level 1 word is a state
+    // word: it is the one default whose Level 1 pool is never empty.
     mount()
-    expect(screen.getByRole('radio', { name: 'Both' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'State' })).toBeChecked()
     expect(screen.getByRole('radio', { name: /Level 1/ })).toBeChecked()
   })
 
@@ -85,16 +87,110 @@ describe('SessionSetup', () => {
     await user.click(screen.getByRole('radio', { name: /Level 2/ }))
     await user.click(screen.getByRole('button', { name: 'Start the call' }))
 
-    expect(onChosen).toHaveBeenCalledWith({ scope: 'state', startLevel: 2, classNumber: 1 })
+    expect(onChosen).toHaveBeenCalledWith({
+      scope: 'state',
+      startLevel: 2,
+      classNumber: 1,
+      // The competition's own number, shown in the field and sent as-is
+      // unless the examiner changes it.
+      wordsPerLevel: 10,
+    })
   })
 
   it('shows how many words the chosen scope has at each level', async () => {
     const user = userEvent.setup()
     mount()
-    expect(screen.getByText('22 words for Class 1')).toBeInTheDocument()
+    expect(screen.getByText('18 words for Class 1')).toBeInTheDocument()
 
     await user.click(screen.getByRole('radio', { name: 'National' }))
     expect(screen.getByText('14 words for Class 1')).toBeInTheDocument()
+  })
+
+  describe('what each level is', () => {
+    it('describes the state first round as audio', () => {
+      mount()
+      expect(screen.getByText(/hears the word only/)).toBeInTheDocument()
+    })
+
+    it('describes the national first round as reading, with no audio', async () => {
+      // These two lines were a fixed pair describing the state contest, so
+      // choosing National promised a hall audio it would never hear.
+      const user = userEvent.setup()
+      mount()
+
+      await user.click(screen.getByRole('radio', { name: 'National' }))
+
+      expect(screen.getByText(/reads the pronunciation/i)).toBeInTheDocument()
+      expect(screen.getByText(/Nothing is played/)).toBeInTheDocument()
+      expect(screen.queryByText(/hears the word only/)).not.toBeInTheDocument()
+    })
+
+    it('describes both second rounds the same way', async () => {
+      // Level 2 really is the same round in each contest: the word is
+      // played and the meaning shown.
+      const user = userEvent.setup()
+      mount()
+      expect(screen.getByText(/sees the meaning on screen/)).toBeInTheDocument()
+
+      await user.click(screen.getByRole('radio', { name: 'National' }))
+      expect(screen.getByText(/sees the meaning on screen/)).toBeInTheDocument()
+    })
+  })
+
+  describe('how long Level 1 runs', () => {
+    it('starts at the competition’s own number', () => {
+      mount()
+      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(10)
+    })
+
+    it('steps up and down', async () => {
+      const user = userEvent.setup()
+      mount()
+
+      await user.click(screen.getByRole('button', { name: 'One word more' }))
+      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(11)
+
+      await user.click(screen.getByRole('button', { name: 'One word fewer' }))
+      await user.click(screen.getByRole('button', { name: 'One word fewer' }))
+      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(9)
+    })
+
+    it('does not change the chosen level when stepped', async () => {
+      // The reason the stepper is a sibling of the radio rather than inside
+      // it: a click on minus that also selected Level 1 would move an
+      // examiner who had chosen Level 2 back without saying so.
+      const user = userEvent.setup()
+      mount()
+
+      await user.click(screen.getByRole('radio', { name: /Level 2/ }))
+      await user.click(screen.getByRole('button', { name: 'One word more' }))
+
+      expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked()
+      expect(screen.getByRole('radio', { name: /Level 1/ })).not.toBeChecked()
+    })
+
+    it('hands on the number that is on screen', async () => {
+      const user = userEvent.setup()
+      const { onChosen } = mount()
+
+      await user.click(screen.getByRole('button', { name: 'One word more' }))
+      await user.click(screen.getByRole('button', { name: 'Start the call' }))
+
+      expect(onChosen).toHaveBeenCalledWith(expect.objectContaining({ wordsPerLevel: 11 }))
+    })
+
+    it('will not step below one', async () => {
+      // A round of zero words would switch level before the first child
+      // said anything.
+      const user = userEvent.setup()
+      mount()
+
+      const down = screen.getByRole('button', { name: 'One word fewer' })
+      for (let i = 0; i < 12; i += 1) await user.click(down)
+
+      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(1)
+      expect(down).toBeDisabled()
+    })
   })
 
   describe('an empty pool', () => {
@@ -117,9 +213,9 @@ describe('SessionSetup', () => {
       // had words, and then the scope moved underneath it. An empty level
       // cannot be clicked directly -- its radio is disabled.
       const user = userEvent.setup()
-      mount({ national: { 1: 0, 2: 5 }, state: { 1: 3, 2: 3 }, both: { 1: 3, 2: 8 } })
+      mount({ national: { 1: 0, 2: 5 }, state: { 1: 3, 2: 3 }, all: { 1: 3, 2: 8 } })
 
-      // Level 1 is selected by default and has 3 words under 'both'.
+      // State is selected by default and has 3 words at Level 1.
       expect(screen.getByRole('button', { name: 'Start the call' })).toBeEnabled()
 
       await user.click(screen.getByRole('radio', { name: 'National' }))

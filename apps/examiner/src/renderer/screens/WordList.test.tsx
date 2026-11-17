@@ -27,6 +27,7 @@ function row(overrides: Partial<WordRow> = {}): WordRow {
     id: 'w-1',
     word: 'atlas',
     meaning: 'A book of maps.',
+    phonetic: null,
     level: 1,
     classNumber: 3,
     scope: 'both',
@@ -54,7 +55,7 @@ function page(overrides: Partial<WordPage> = {}): WordPage {
 const counts: PoolCounts = {
   national: { 1: 14, 2: 18 },
   state: { 1: 18, 2: 11 },
-  both: { 1: 22, 2: 21 },
+  all: { 1: 22, 2: 21 },
 }
 
 const examiner = {
@@ -122,6 +123,17 @@ describe('WordList', () => {
     mount()
     expect(await screen.findByText('atlas')).toBeInTheDocument()
     expect(screen.getByText('A book of maps.')).toBeInTheDocument()
+  })
+
+  it('shows a pronunciation where there is one', async () => {
+    // For the national first round this is the only thing on the row that
+    // says the word is ready: nothing is played, so there is no recording
+    // to cache and no meaning to read out.
+    vi.mocked(examiner.listWords).mockResolvedValue(
+      page({ rows: [row({ word: 'abacus', phonetic: 'ˈæb.ə.kəs' })] }),
+    )
+    mount()
+    expect(await screen.findByText('ˈæb.ə.kəs')).toBeInTheDocument()
   })
 
   it('shows the four counts', async () => {
@@ -291,7 +303,7 @@ describe('WordList', () => {
         <WordList
           sync={syncStub()}
           newWords={newWordsStub()}
-          counts={{ national: { 1: 0, 2: 0 }, state: { 1: 0, 2: 0 }, both: { 1: 0, 2: 0 } }}
+          counts={{ national: { 1: 0, 2: 0 }, state: { 1: 0, 2: 0 }, all: { 1: 0, 2: 0 } }}
           onSetUpSession={vi.fn()}
         />,
       )

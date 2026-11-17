@@ -41,19 +41,35 @@ export interface SessionDoneProps {
  * escaped: a meaning contains commas, and one unquoted comma shifts every
  * column after it.
  */
+/**
+ * Did this level show transcriptions rather than play the words?
+ *
+ * Asked of the words rather than of the session's scope, the same way the
+ * stage asks it: the word is what carries the evidence, and a summary that
+ * decided from the scope would mislabel a session whose words say otherwise.
+ */
+function wasReadingRound(words: readonly { phonetic: string | null }[]): boolean {
+  return words.some((word) => word.phonetic !== null)
+}
+
 function toCsv(summary: SessionSummary): string {
   const escape = (value: string | number): string => {
     const text = String(value)
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
   }
 
-  const rows = [['Level', 'Order', 'Word', 'Meaning', 'Plays']]
+  // Pronunciation has a column of its own rather than sharing the meaning's.
+  // In the national first round the meaning is never shown to anybody and
+  // the transcription is the whole question, so a sheet without it does not
+  // record what the child was actually asked.
+  const rows = [['Level', 'Order', 'Word', 'Pronunciation', 'Meaning', 'Plays']]
   for (const level of LEVELS) {
     for (const [index, word] of summary.asked[level].entries()) {
       rows.push([
         String(level),
         String(index + 1),
         word.word,
+        word.phonetic ?? '',
         word.meaning ?? '',
         String(word.plays),
       ])
@@ -209,18 +225,17 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
         </p>
       </Card>
 
-      {LEVELS.map((level) =>
-        summary.asked[level].length === 0 ? null : (
-          <Card
-            key={level}
-            title={`Level ${level}`}
-            subtitle={`${summary.asked[level].length} words`}
-          >
+      {LEVELS.map((level) => {
+        const words = summary.asked[level]
+        const reading = wasReadingRound(words)
+        return words.length === 0 ? null : (
+          <Card key={level} title={`Level ${level}`} subtitle={`${words.length} words`}>
             <table className="done__table">
               <thead>
                 <tr>
                   <th>#</th>
                   <th>Word</th>
+                  {reading && <th>Pronunciation</th>}
                   <th>Meaning</th>
                   <th>Plays</th>
                 </tr>
@@ -230,6 +245,11 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
                   <tr key={word.seq}>
                     <td>{index + 1}</td>
                     <td className="done__word">{word.word}</td>
+                    {reading && (
+                      <td className="done__phonetic" lang="en-fonipa">
+                        {word.phonetic ?? '—'}
+                      </td>
+                    )}
                     <td className="done__meaning">{word.meaning ?? '—'}</td>
                     <td>{word.plays}</td>
                   </tr>
@@ -237,8 +257,8 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
               </tbody>
             </table>
           </Card>
-        ),
-      )}
+        )
+      })}
     </main>
   )
 }

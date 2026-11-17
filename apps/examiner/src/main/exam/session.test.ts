@@ -14,11 +14,11 @@ import { ExamSession, NoWordsError, type SessionRecorder } from './session'
 
 const START = Date.parse('2026-11-08T10:00:00.000Z')
 
-function word(id: number, text: string, level: Level) {
+function word(id: number, text: string, level: Level, phonetic: string | null = null) {
   // Word ids are the portal's UUIDs since schema v2, so these only have to
   // be distinct strings. The number stays in the signature because every
   // call site reads better as word(1, ...) than word('w1', ...).
-  return { id: `w${id}`, word: text, meaning: `${text} means something`, level }
+  return { id: `w${id}`, word: text, meaning: `${text} means something`, phonetic, level }
 }
 
 function makePool(): Pool {
@@ -47,9 +47,13 @@ describe('ExamSession', () => {
 
   const start = (
     startLevel: Level = 1,
-    scope: Scope = 'both',
+    scope: Scope = 'state',
     random: () => number = first,
     pool: Pool = makePool(),
+    // Higher than any pool these tests build, so a test about running a
+    // level dry is not quietly testing the Level 1 cut-off instead. The
+    // tests that are about the cut-off pass their own.
+    wordsPerLevel = 99,
   ) =>
     new ExamSession({
       id: 'session-1',
@@ -57,6 +61,7 @@ describe('ExamSession', () => {
       scope,
       classNumber: 5,
       startLevel,
+      wordsPerLevel,
       recorder,
       random,
       now: () => clock,
@@ -67,6 +72,63 @@ describe('ExamSession', () => {
     clock = START
   })
 
+  describe('the round length', () => {
+    it('moves to Level 2 once Level 1 has asked its words', () => {
+      // The deck above Level 1 says "This round consists of 10 words"; two
+      // here, so the test is about the rule and not about counting.
+      const session = start(1, 'state', first, makePool(), 2)
+      expect(session.level).toBe(1)
+
+      session.play()
+      session.next()
+      expect(session.level).toBe(1)
+
+      session.play()
+      const after = session.next()
+      expect(after.level).toBe(2)
+      expect(after.current?.level).toBe(2)
+    })
+
+    it('does not count a word that was skipped without being played', () => {
+      // `#release` drops an unplayed word from `asked` entirely, because
+      // seq means "the nth word actually asked". The round length counts
+      // the same way: a word the examiner moved past before playing it was
+      // never put to the child, and must not use up one of the ten.
+      const session = start(1, 'state', first, makePool(), 2)
+      session.next()
+      session.next()
+      expect(session.level).toBe(1)
+    })
+
+    it('does not end Level 2 at the same count', () => {
+      // "A minimum of 10 words", and whether an eleventh is asked is the
+      // examiner's judgement on the night. A round that stopped itself here
+      // would end a contest early.
+      const session = start(2, 'state', first, makePool(), 1)
+      expect(session.level).toBe(2)
+
+      session.play()
+      const after = session.next()
+      expect(after.level).toBe(2)
+      expect(after.current).not.toBeNull()
+    })
+
+    it('counts words asked, not turns taken', () => {
+      // An examiner who looks at Level 2 and comes back has still asked
+      // those Level 1 words. Counting `next` calls instead would let an
+      // eleventh word through after a detour.
+      const session = start(1, 'state', first, makePool(), 2)
+      session.play()
+      session.next()
+      session.switchLevel()
+      const back = session.switchLevel()
+
+      expect(back.level).toBe(1)
+      session.play()
+      expect(session.next().level).toBe(2)
+    })
+  })
+
   describe('starting', () => {
     it('draws the first word and records the session', () => {
       const session = start()
@@ -74,7 +136,7 @@ describe('ExamSession', () => {
       expect(session.view().current).toMatchObject({ seq: 1, word: 'alpha', level: 1, plays: 0 })
       expect(recorder.begin).toHaveBeenCalledExactlyOnceWith({
         id: 'session-1',
-        scope: 'both',
+        scope: 'state',
         startedLevel: 1,
         startedAt: new Date(START).toISOString(),
       })
@@ -136,7 +198,7 @@ describe('ExamSession', () => {
 
   describe('drawing without repeats', () => {
     it('never asks the same word twice', () => {
-      const session = start(1, 'both', Math.random)
+      const session = start(1, 'state', Math.random)
       const seen: string[] = []
 
       for (let i = 0; i < 3; i += 1) {
@@ -257,7 +319,7 @@ describe('ExamSession', () => {
     })
 
     it('switches to a level with nothing in it without falling over', () => {
-      const session = start(1, 'both', first, { 1: [word(1, 'alpha', 1)], 2: [] })
+      const session = start(1, 'state', first, { 1: [word(1, 'alpha', 1)], 2: [] })
       session.play()
 
       const view = session.switchLevel()
@@ -268,6 +330,25 @@ describe('ExamSession', () => {
   })
 
   describe('ending', () => {
+    it('reports the level it was set up at, not the one it ended on', () => {
+      // What "Next student" restarts. Taken from where the session ended, a
+      // child moved up to Level 2 early and stopped there handed Level 2 to
+      // the next child, who then never sat Level 1 at all.
+      const session = start()
+      session.play()
+      session.switchLevel()
+      session.play()
+
+      const summary = session.end()
+      expect(summary.startLevel).toBe(1)
+      expect(summary.counts.level2).toBe(1)
+    })
+
+    it('reports Level 2 when that is where it was set up', () => {
+      const summary = start(2).end()
+      expect(summary.startLevel).toBe(2)
+    })
+
     it('records the end and counts what happened', () => {
       const session = start()
       session.play()
