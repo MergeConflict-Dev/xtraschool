@@ -333,7 +333,99 @@ resource "google_storage_bucket_iam_member" "terraform_state" {
   member = "serviceAccount:${google_service_account.terraform.email}"
 }
 
+# ------------------------------------------------------- local development
+
+# A real bucket for developers (SH-017). DEVELOPMENT.md 2.3 settles why there
+# is no emulator: signed URLs, IAM and CORS are exactly the parts a stand-in
+# gets wrong, and a fake answers every question correctly except whether the
+# signature verifies and whether the account may sign at all.
+#
+# Here rather than in env/, because this is not a fourth environment — there
+# is no dev API, no dev database and no dev Cloud Run. It is one bucket, it
+# outlives any `terraform destroy` in env/, and env/ validates that an
+# environment is staging or production precisely so that nobody adds one.
+
+variable "dev_signers" {
+  type        = list(string)
+  default     = []
+  description = <<-EOT
+    Who may sign development storage URLs, as IAM members —
+    ["user:asha@example.com"]. Empty by default and set in tfvars, because
+    this grants the right to act as a service account and that is a thing to
+    add on purpose, with a name attached, in a file someone reviews.
+  EOT
+}
+
+resource "google_storage_bucket" "dev_media" {
+  project  = var.project_id
+  name     = "${var.project_id}-dev-media"
+  location = var.region
+
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  # localhost, because that is the only origin that will ever talk to it.
+  # Both spellings: a browser treats them as different origins and developers
+  # use whichever the terminal printed.
+  cors {
+    origin          = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    method          = ["GET", "PUT", "HEAD"]
+    response_header = ["Content-Type", "Content-MD5"]
+    max_age_seconds = 3600
+  }
+
+  # Everything here is scratch and nothing in it is worth keeping, so the
+  # whole bucket ages out weekly rather than by prefix. A developer who needs
+  # last week's test upload back has a bigger problem than this rule.
+  lifecycle_rule {
+    condition {
+      age = 7
+    }
+    action {
+      type = "Delete"
+    }
+  }
+
+  force_destroy = true
+}
+
+# The identity a developer's signed URL is signed as. A human account cannot
+# sign a URL -- the signature has to name a service account -- so this exists
+# to be impersonated, and holds no permission anywhere except the dev bucket.
+resource "google_service_account" "dev_signer" {
+  project      = var.project_id
+  account_id   = "es-dev-signer"
+  display_name = "Signs development storage URLs (SH-017)"
+}
+
+resource "google_storage_bucket_iam_member" "dev_signer_media" {
+  bucket = google_storage_bucket.dev_media.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.dev_signer.email}"
+}
+
+# serviceAccountTokenCreator is what lets a developer ask the IAM Credentials
+# API to sign as the account above. It is also the reason no key exists: the
+# signing happens at Google, and nothing is ever downloaded (ADR 0004).
+resource "google_service_account_iam_member" "dev_signers" {
+  for_each = toset(var.dev_signers)
+
+  service_account_id = google_service_account.dev_signer.name
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = each.value
+}
+
 output "terraform_service_account" {
   value       = google_service_account.terraform.email
   description = "Set as the GCP_TERRAFORM_SERVICE_ACCOUNT repository variable."
+}
+
+output "dev_media_bucket" {
+  value       = google_storage_bucket.dev_media.name
+  description = "GCS_BUCKET for local development."
+}
+
+output "dev_signer_service_account" {
+  value       = google_service_account.dev_signer.email
+  description = "GCS_SIGNER_SERVICE_ACCOUNT for local development."
 }

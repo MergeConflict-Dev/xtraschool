@@ -178,13 +178,20 @@ resource "google_storage_bucket" "media" {
     max_age_seconds = 3600
   }
 
-  # Scratch space for in-progress uploads and generated exports, cleaned up so
-  # storage does not creep upward year after year. Word audio lives under
-  # audio/ and is deliberately not covered.
+  # Scratch space for in-progress uploads, cleaned up so storage does not
+  # creep upward year after year.
+  #
+  # `exports/` was here too and has been removed, because SH-017 settled the
+  # key scheme and nothing is written there: an export lives at
+  # evaluations/{id}/exports/{id}.xlsx, under the evaluation it is a copy of,
+  # so that deleting one evaluation's data takes its exports with it. A
+  # lifecycle prefix cannot match the middle of a path, so this rule was
+  # quietly matching nothing. Ageing exports out is SH-008's job, along with
+  # the rest of retention; word audio under words/ is likewise not covered.
   lifecycle_rule {
     condition {
       age            = 30
-      matches_prefix = ["tmp/", "exports/"]
+      matches_prefix = ["tmp/"]
     }
     action {
       type = "Delete"

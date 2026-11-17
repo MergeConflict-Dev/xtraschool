@@ -2,7 +2,7 @@
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
 .PHONY: help setup install env up down restart reset logs ps \
-        db-shell seed dev-check api api-client \
+        db-shell seed dev-check storage-check api api-client \
         lint format typecheck test check clean
 
 help: ## Show this help
@@ -48,6 +48,9 @@ seed: ## Create the local admin from SEED_ADMIN_* in .env
 
 dev-check: ## Verify the local stack is actually usable
 	@uv run python infra/scripts/dev_check.py
+
+storage-check: ## Round-trip a file through the real bucket (SH-017)
+	@uv run python infra/scripts/storage_check.py
 
 api: ## Run the API with reload on http://127.0.0.1:8000
 	# --reload is not only for convenience. On Windows uvicorn picks a

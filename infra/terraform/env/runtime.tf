@@ -123,6 +123,14 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "GCS_BUCKET"
         value = google_storage_bucket.media.name
       }
+      # Set explicitly although the service could discover it from the
+      # metadata server, so that the same code path runs here and on a
+      # developer's laptop. A fallback that only ever fires in production is
+      # a fallback nobody has tested (SH-017).
+      env {
+        name  = "GCS_SIGNER_SERVICE_ACCOUNT"
+        value = google_service_account.api.email
+      }
       # The Cloud Tasks client refuses to construct unless all four of these
       # are set, and it is built per request -- so a missing one is not a
       # degraded queue, it is a 500 on every endpoint that sends mail, with
