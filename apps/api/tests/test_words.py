@@ -22,6 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session as SyncSession
 
+from extraschool_api.api import pagination
 from extraschool_api.models.user import User
 from extraschool_api.models.word import Word
 
@@ -681,9 +682,9 @@ class TestAudio:
 class TestNumberedPages:
     """`?page=` for the portal's word table (PT-040).
 
-    Section 3.2 permits offset paging for admin tables under 10k rows, and a
-    `< 1 2 ... n >` control cannot be driven by a cursor: it has to ask for
-    page 7 without having walked pages 1 to 6.
+    Offset paging is permitted for admin tables up to `OFFSET_ROW_CEILING`,
+    and a `< 1 2 ... n >` control cannot be driven by a cursor: it has to ask
+    for page 7 without having walked pages 1 to 6.
     """
 
     async def test_returns_the_requested_page(
@@ -789,3 +790,44 @@ class TestNumberedPages:
     async def test_refuses_page_zero(self, client: AsyncClient, signed_in: User) -> None:
         """1-based, because the pager it drives is."""
         assert (await client.get("/api/words?page=0")).status_code == 422
+
+    async def test_refuses_only_above_the_ceiling(
+        self,
+        client: AsyncClient,
+        signed_in: User,
+        make_word: Callable[..., Word],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The same list is a 422 or a 200 depending only on the ceiling.
+
+        This is what took the portal's word table off the screen on
+        2026-11-17: the list passed 10,000 rows and every page became a 422,
+        so the organiser saw an error where the words should be. Seeding
+        twelve thousand rows here would make the suite slow for one
+        assertion, so the ceiling is moved to meet the fixture instead --
+        three rows against a ceiling of two is the same condition.
+
+        Both directions are asserted. Only checking the 200 would pass
+        against a guard that had been deleted rather than raised, and the
+        guard is the point: past some size a numbered pager is the wrong
+        control, and a refusal naming the limit beats a page that hangs.
+        """
+        for n in range(1, 4):
+            make_word(f"word{n:02d}")
+
+        monkeypatch.setattr(pagination, "OFFSET_ROW_CEILING", 2)
+        over = await client.get("/api/words?page=1&page_size=2")
+        assert over.status_code == 422
+        assert "numbered pages" in over.json()["detail"]
+
+        monkeypatch.setattr(pagination, "OFFSET_ROW_CEILING", 3)
+        assert (await client.get("/api/words?page=1&page_size=2")).status_code == 200
+
+    def test_the_ceiling_is_above_the_live_word_list(self) -> None:
+        """A number chosen for a list that no longer exists is not a guard.
+
+        The live list was 12,618 words on 2026-11-17 and grows as handbooks
+        are added. Pinned so that lowering the ceiling back under the real
+        list fails here rather than in the portal.
+        """
+        assert pagination.OFFSET_ROW_CEILING >= 100_000

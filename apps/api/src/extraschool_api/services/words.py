@@ -146,7 +146,7 @@ async def list_words_by_page(
     (DESIGN.md 2.4), and that control cannot be driven by a cursor: it has to
     be able to ask for page 7 without having walked pages 1 to 6. Section 3.2
     permits offset paging for exactly this case, and `paginate_by_offset`
-    refuses above 10k rows rather than letting it rot.
+    refuses above its ceiling rather than letting it rot.
 
     The examiner syncs with cursors and is unaffected.
     """

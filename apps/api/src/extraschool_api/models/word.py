@@ -135,6 +135,18 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
         # Sync reads `WHERE version > ? ORDER BY version`, on every examiner
         # launch and every 60-second status poll. The busiest query here.
         Index("ix_words_version", "version"),
+        # The order the portal's table is read in. Without it Postgres sorted
+        # all 12,618 rows on every request and kept twenty -- page 1 as much
+        # as page 631, which is why numbered pages were not actually getting
+        # slower with depth the way the offset ceiling assumed. `id` is here
+        # because `Sorting` appends it as the tiebreaker; a btree reads
+        # backwards, so this serves Word A-Z and Word Z-A both.
+        Index(
+            "ix_words_word_id",
+            "word",
+            "id",
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
         # The list screen filters on these before it sorts.
         Index(
             "ix_words_level_scope",

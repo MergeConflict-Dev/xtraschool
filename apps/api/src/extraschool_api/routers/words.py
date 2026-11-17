@@ -150,7 +150,7 @@ async def list_words(
             ge=1,
             description=(
                 "Numbered pages instead of a cursor, for the portal's word "
-                "table. Section 3.2 allows this for admin tables under 10k "
+                "table. Allowed for admin tables up to OFFSET_ROW_CEILING "
                 "rows; above that it is a 422. Ignores ?cursor=."
             ),
         ),

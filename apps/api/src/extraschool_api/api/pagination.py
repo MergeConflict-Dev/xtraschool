@@ -13,9 +13,9 @@ or skips it entirely, because the window moves while the data does. An
 examiner uploading sessions while an organiser reads the list is not an edge
 case, it is a Saturday.
 
-(Section 3.2 permits offset paging for admin tables under 10k rows. Nothing
-has asked for it, so it is not here; adding it later is a separate helper,
-not a flag on this one.)
+(Offset paging for admin tables is a separate helper further down, not a
+flag on this one: the two answer different questions and share only their
+sort whitelist.)
 
 The shape of a page:
 
@@ -471,11 +471,27 @@ async def paginate[T](
 
 # ------------------------------------------- offset paging, for admin tables
 
-#: Section 3.2 permits offset paging "only for admin tables under 10k rows".
-#: Enforced rather than trusted: the cost of OFFSET grows with the offset, so
-#: the page that hurts is the last one of a list somebody is paging to the
-#: end of -- which is the only reason they are paging at all.
-OFFSET_ROW_CEILING = 10_000
+#: Offset paging stays for admin tables only, but the number is now measured
+#: rather than assumed.
+#:
+#: It was 10,000, on the grounds that "the cost of OFFSET grows with the
+#: offset". The word list crossed it on 2026-11-17 and the portal's table
+#: stopped loading, so the premise was checked against the real database at
+#: 12,618 rows. It was false here: page 1 cost 31 ms and the last page 39 ms.
+#: The plan showed a sequential scan and a full sort of every row on *every*
+#: page -- the offset was never the expense, and skipping rows in an already
+#: sorted result is cheap. Migration 0011 added the index that removes the
+#: sort; after it the cost is flat and small at both ends.
+#:
+#: 100,000 is where a full page-count `COUNT(*)` on an unindexed predicate
+#: starts being felt by a person, which is the remaining cost that does grow
+#: with the table. Eight times the current list, and a number this list
+#: reaches only if the handbooks multiply by eight.
+#:
+#: The guard is kept, not removed: beyond some size a numbered pager is the
+#: wrong control whatever the index, and a refusal that names the limit is
+#: better than a page that takes four seconds.
+OFFSET_ROW_CEILING = 100_000
 
 DEFAULT_PAGE_SIZE = 20
 
@@ -513,7 +529,8 @@ async def paginate_by_offset[T](
     It is for admin tables, and it is the worse algorithm. Both facts are
     why it refuses above OFFSET_ROW_CEILING instead of quietly getting
     slower, and why `total` is always counted: a numbered pager without a
-    page count is a pager with one button.
+    page count is a pager with one button. That count is now the part of
+    this that scales with the table, not the offset -- see the constant.
 
     The sort is still made total by `Sorting` (the id tiebreaker). Offset
     paging over a non-total order does not merely vary between runs -- it
