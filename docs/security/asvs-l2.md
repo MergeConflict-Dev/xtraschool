@@ -236,11 +236,29 @@ for a year of data at once.
 
 ## V12 — Files and resources
 
-**Not applicable yet.** Nothing uploads a file. The examiner app sends JSON;
-the portal's imports are parsed in memory. The presigned-upload service is
-**SH-017** and the first real upload path is PT-012, and this chapter has to
-be answered properly before either ships — content-type checks, size caps, a
-bucket with no public access, and filenames that cannot escape their prefix.
+**Partly met.** Nothing uploads a file yet — the examiner app sends JSON and
+the portal's imports are parsed in memory — but SH-017 has now built the way
+one will, so the answers exist to be checked rather than promised.
+
+- Every key is **built from typed ids**, never from caller input
+  (`services/storage.py`). There is no function that signs a URL for a path
+  somebody supplied, so traversal is unrepresentable rather than filtered.
+- An upload URL is **bound to its content type**, and the extension in the
+  key comes from that type rather than from a filename. Without the binding,
+  whoever holds the URL can store an HTML document at a key the rest of the
+  system believes is a photograph.
+- Accepted types are an **allowlist**: JPEG, PNG, WebP.
+- The bucket has **uniform access and public access prevention enforced**,
+  and CORS allows only the origins that need it.
+- URLs are **short-lived**: five minutes to upload, fifteen to download.
+- Filenames reaching `Content-Disposition` are sanitised, because a quote or
+  a newline in one is a header injection.
+
+**Gap.** A signed PUT cannot cap the number of bytes that arrive — that
+needs a POST policy document, which browsers upload very differently. The
+size limit therefore belongs to the intake job (**PT-012**), which is also
+where the file is first opened and found to be a 4 GB zip rather than a
+photograph. Until PT-012 exists, so does this gap.
 
 ---
 

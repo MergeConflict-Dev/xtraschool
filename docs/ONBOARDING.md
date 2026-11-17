@@ -16,7 +16,7 @@ have no reason to hold.
 | Docker | Postgres runs in it. Nothing else does. |
 | Node 22+ and pnpm 10+ | `corepack enable` is the easiest way to the right pnpm |
 | [uv](https://docs.astral.sh/uv/) | fetches Python 3.12 itself; you do not need Python installed |
-| gcloud CLI | only for the tasks that touch Cloud Storage, Vertex or TTS — not yet needed |
+| gcloud CLI | only for the tasks that touch Cloud Storage, Vertex or TTS — nothing calls them yet |
 
 ## The short version
 
@@ -67,10 +67,28 @@ of sending. That is where password-reset links and examiner sign-in codes
 appear. Open the newest file in the folder; the six-digit code is in the
 body. No SMTP account required.
 
-**Google Cloud.** One `gcloud auth application-default login` against the dev
-project when you need it. Until then `make dev-check` reports credentials as
-unconfigured, which is correct and harmless: nothing built so far uses Cloud
-Storage, Vertex or Text-to-Speech. `SH-017` is the first task that will.
+**Google Cloud.** Still nothing for day one. No endpoint signs a storage URL
+yet — PT-012 adds the first — so the API starts, the tests pass and the
+portal works with no Google login at all. Credentials are discovered the
+first time something asks for a signed URL, deliberately, so that a machine
+without them fails at that one call rather than refusing to start.
+
+When you do need it (SH-017 built the service; PT-012 is the first caller):
+
+```bash
+gcloud auth application-default login
+make storage-check          # round-trips a file through the real bucket
+```
+
+`storage-check` will tell you if you are missing the second half. A human
+account cannot sign a URL — the signature has to name a service account — so
+someone has to add you to `dev_signers` in `infra/terraform/platform`, which
+grants `roles/iam.serviceAccountTokenCreator` on `es-dev-signer`. Then put
+that account in `GCS_SIGNER_SERVICE_ACCOUNT`.
+
+The bucket is real on purpose. Signed URLs, IAM and CORS are the parts an
+emulator gets wrong, and finding that out the week before a release is how
+this goes badly.
 
 ## Things that have actually gone wrong
 
