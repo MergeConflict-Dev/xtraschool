@@ -30,8 +30,16 @@ WORDS = "/api/words"
 
 
 async def add(client: AsyncClient, word: str, **kwargs: object) -> dict:
-    """Create a word and return its row, failing loudly if it did not."""
-    body = {"word": word, "level": 1, "scope": "both", **kwargs}
+    """Create a word and return its row, failing loudly if it did not.
+
+    A national Level 1 word gets a transcription unless the caller gives
+    one, because that round cannot have a word without it. Supplied here so
+    a test about scope filtering stays about scope filtering -- the rule
+    itself is tested where it belongs, in TestValidation.
+    """
+    body = {"word": word, "level": 1, "scope": "state", **kwargs}
+    if body.get("level") == 1 and body.get("scope") == "national" and "phonetic" not in body:
+        body["phonetic"] = "ˈə"
     response = await client.post(WORDS, json=body)
     assert response.status_code == 201, response.text
     return response.json()["data"]
@@ -50,7 +58,7 @@ def make_word(sync_engine: Engine) -> Callable[..., Word]:
         word: str,
         *,
         level: int = 1,
-        scope: str = "both",
+        scope: str = "state",
         meaning: str | None = None,
         deleted: bool = False,
         audio_key: str | None = None,
@@ -201,7 +209,7 @@ class TestCreate:
         row = await add(client, "magnificent", level=2, meaning="Impressively elaborate.")
         assert row["word"] == "magnificent"
         assert row["level"] == 2
-        assert row["scope"] == "both"
+        assert row["scope"] == "state"
         assert row["meaning"] == "Impressively elaborate."
         assert row["version"] > 0
         assert row["has_audio"] is False
@@ -218,14 +226,14 @@ class TestCreate:
 
     async def test_refuses_a_duplicate_spelling(self, client: AsyncClient, signed_in: User) -> None:
         await add(client, "atlas")
-        response = await client.post(WORDS, json={"word": "atlas", "level": 1, "scope": "both"})
+        response = await client.post(WORDS, json={"word": "atlas", "level": 1, "scope": "state"})
         assert response.status_code == 409
         assert response.json()["code"] == "conflict"
         assert "atlas" in response.json()["detail"]
 
     async def test_duplicate_check_ignores_case(self, client: AsyncClient, signed_in: User) -> None:
         await add(client, "Atlas")
-        response = await client.post(WORDS, json={"word": "ATLAS", "level": 1, "scope": "both"})
+        response = await client.post(WORDS, json={"word": "ATLAS", "level": 1, "scope": "state"})
         assert response.status_code == 409
 
     async def test_the_same_word_may_belong_to_two_classes(
@@ -249,7 +257,7 @@ class TestCreate:
     ) -> None:
         await add(client, "atlas", class_number=3)
         response = await client.post(
-            WORDS, json={"word": "atlas", "level": 1, "scope": "both", "class_number": 3}
+            WORDS, json={"word": "atlas", "level": 1, "scope": "state", "class_number": 3}
         )
         assert response.status_code == 409
         assert "Class 3" in response.json()["detail"]
@@ -264,7 +272,7 @@ class TestCreate:
         invisible to the duplicate check.
         """
         await add(client, "atlas")
-        response = await client.post(WORDS, json={"word": "atlas", "level": 1, "scope": "both"})
+        response = await client.post(WORDS, json={"word": "atlas", "level": 1, "scope": "state"})
         assert response.status_code == 409
         assert "no class" in response.json()["detail"]
 
@@ -302,7 +310,7 @@ class TestCreate:
         A Level 2 word without one is a word the examiner cannot run, and a
         school hall is the wrong place to find that out.
         """
-        response = await client.post(WORDS, json={"word": "atlas", "level": 2, "scope": "both"})
+        response = await client.post(WORDS, json={"word": "atlas", "level": 2, "scope": "state"})
         assert response.status_code == 422
         assert "meaning" in response.json()["detail"]
 
@@ -326,6 +334,62 @@ class TestCreate:
         self, client: AsyncClient, signed_in: User, body: dict
     ) -> None:
         assert (await client.post(WORDS, json=body)).status_code == 422
+
+
+class TestTheNationalFirstRoundNeedsAPronunciation:
+    """Nothing is played in that round, so the transcription is the question.
+
+    The same shape of rule as "a Level 2 word needs a meaning", and for the
+    same reason: without it the word cannot be put to a child. A row that
+    slipped through would reach the stage as a blank screen in front of a
+    hall, which is the one place nobody can fix it.
+
+    Checked on every path that can create one, because the rule lives in the
+    service precisely so that no path can get around it.
+    """
+
+    async def test_refuses_one_added_on_its_own(self, client: AsyncClient, signed_in: User) -> None:
+        response = await client.post(
+            WORDS, json={"word": "abacus", "level": 1, "scope": "national"}
+        )
+        assert response.status_code == 422
+        assert "pronunciation" in response.text
+
+    async def test_accepts_one_that_has_it(self, client: AsyncClient, signed_in: User) -> None:
+        response = await client.post(
+            WORDS,
+            json={"word": "abacus", "level": 1, "scope": "national", "phonetic": "ˈæb.ə.kəs"},
+        )
+        assert response.status_code == 201
+        assert response.json()["data"]["phonetic"] == "ˈæb.ə.kəs"
+
+    async def test_refuses_an_edit_that_moves_a_word_into_that_round(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        # The gap a create-only check would leave: the word is made as a
+        # state word, which is allowed, and then moved.
+        row = await add(client, "abacus")
+        response = await client.patch(f"{WORDS}/{row['id']}", json={"scope": "national"})
+        assert response.status_code == 422
+
+    async def test_refuses_an_edit_that_clears_the_pronunciation(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        # The other gap: the word is already in that round and the
+        # transcription is removed, which would empty the stage.
+        row = await add(client, "abacus", scope="national", phonetic="ˈæb.ə.kəs")
+        response = await client.patch(f"{WORDS}/{row['id']}", json={"phonetic": None})
+        assert response.status_code == 422
+
+    async def test_leaves_the_other_rounds_alone(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        # Guarding against a rule that demanded one everywhere. Only the
+        # national first round reads a transcription.
+        assert (await add(client, "atlas"))["phonetic"] is None
+        assert (await add(client, "bicycle", level=2, scope="national", meaning="a two-wheeler"))[
+            "phonetic"
+        ] is None
 
 
 class TestUpdate:
@@ -434,9 +498,16 @@ class TestVersion:
 
     async def test_rises_on_an_edit(self, client: AsyncClient, signed_in: User) -> None:
         row = await add(client, "atlas")
-        edited = (await client.patch(f"{WORDS}/{row['id']}", json={"scope": "state"})).json()[
-            "data"
-        ]
+        # To the other contest, with the transcription that round needs, in
+        # one patch. Words are created as state words, so changing the
+        # scope is a real edit -- patching a field to the value it already
+        # holds is not.
+        edited = (
+            await client.patch(
+                f"{WORDS}/{row['id']}",
+                json={"scope": "national", "phonetic": "ˈæt.ləs"},
+            )
+        ).json()["data"]
         assert edited["version"] > row["version"]
 
     async def test_rises_on_a_withdrawal(self, client: AsyncClient, signed_in: User) -> None:
@@ -461,7 +532,7 @@ class TestVersion:
         row = await add(client, "atlas", meaning="A book of maps.")
         same = (
             await client.patch(
-                f"{WORDS}/{row['id']}", json={"scope": "both", "meaning": "A book of maps."}
+                f"{WORDS}/{row['id']}", json={"scope": "state", "meaning": "A book of maps."}
             )
         ).json()["data"]
         assert same["version"] == row["version"]
@@ -592,27 +663,94 @@ class TestFilters:
         listed = (await client.get(f"{WORDS}?level=2")).json()["data"]
         assert [row["word"] for row in listed] == ["magnificent"]
 
-    async def test_scope_includes_words_marked_both(
-        self, client: AsyncClient, signed_in: User
-    ) -> None:
-        """What an examiner running the national contest would actually draw.
+    async def test_scope_is_now_an_exact_match(self, client: AsyncClient, signed_in: User) -> None:
+        """A word belongs to one contest, so the filter is equality.
 
-        String equality here would hide every shared word from the one screen
-        used to check the national list is complete.
+        It used to widen: asking for national also returned every word
+        marked 'both', because such a word really was in the national list.
+        With the bank split there is nothing to widen to, and a word that
+        came back from this filter but was not in that contest would be a
+        word an examiner could not actually draw.
         """
-        await add(client, "shared", scope="both")
-        await add(client, "national", scope="national")
         await add(client, "statewide", scope="state")
+        await add(client, "nationwide", scope="national")
 
         listed = (await client.get(f"{WORDS}?scope=national")).json()["data"]
-        assert sorted(row["word"] for row in listed) == ["national", "shared"]
+        assert [row["word"] for row in listed] == ["nationwide"]
 
-    async def test_scope_both_means_everything(self, client: AsyncClient, signed_in: User) -> None:
-        await add(client, "shared", scope="both")
-        await add(client, "national", scope="national")
+    async def test_the_same_word_can_sit_in_both_contests_in_one_class(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """What the widened unique key is for.
+
+        The national contest's first round shows a phonetic transcription of
+        a word the student spells, and the words it uses overlap the audio
+        round's list by design. ELEPHANT is a Class 1 state word there and a
+        Class 1 national word here. Under the old key -- spelling and class
+        only -- the second row was a duplicate, and importing the phonetic
+        set would have been rejected a row at a time.
+        """
+        first = await client.post(
+            WORDS, json={"word": "elephant", "level": 1, "scope": "state", "class_number": 1}
+        )
+        second = await client.post(
+            WORDS,
+            json={
+                "word": "elephant",
+                "level": 1,
+                "scope": "national",
+                "class_number": 1,
+                # could be mistaken for ASCII, which is exactly what they
+                # are and exactly why the field exists.
+                "phonetic": "ˈel.ɪ.fənt",
+            },
+        )
+        assert first.status_code == 201
+        assert second.status_code == 201
+        assert second.json()["data"]["phonetic"] == "ˈel.ɪ.fənt"
+
+    async def test_the_same_word_twice_in_one_contest_is_still_refused(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """The collision a session can actually see.
+
+        One class, one contest: these two words would be drawn into the same
+        round, and the child would be asked to spell the same word twice.
+        """
+        await client.post(
+            WORDS, json={"word": "elephant", "level": 1, "scope": "state", "class_number": 1}
+        )
+        # Level 2, and with a meaning, so the refusal is the duplicate and
+        # not the separate rule that a Level 2 word needs one. Across levels
+        # on purpose: the index covers them together, because a session that
+        # moved from Level 1 to Level 2 would otherwise ask the same word
+        # twice.
+        again = await client.post(
+            WORDS,
+            json={
+                "word": "ELEPHANT",
+                "meaning": "A large grey animal.",
+                "level": 2,
+                "scope": "state",
+                "class_number": 1,
+            },
+        )
+        assert again.status_code == 409
+
+    async def test_there_is_no_scope_meaning_everything(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """'both' was that, and it is gone.
+
+        Leaving the filter off is how the portal asks for the whole list;
+        'both' as a *query* was only ever meaningful because it was also a
+        value a word could hold.
+        """
         await add(client, "statewide", scope="state")
-        listed = (await client.get(f"{WORDS}?scope=both")).json()["data"]
-        assert len(listed) == 3
+        await add(client, "nationwide", scope="national")
+
+        assert (await client.get(f"{WORDS}?scope=both")).status_code == 422
+        assert len((await client.get(WORDS)).json()["data"]) == 2
 
     async def test_filters_by_updated_since(self, client: AsyncClient, signed_in: User) -> None:
         await add(client, "older")
@@ -666,7 +804,7 @@ class TestAudio:
     def test_the_signer_seam_is_what_sh_017_fills(self) -> None:
         from extraschool_api.services.words import audio_url_for
 
-        row = Word(word="atlas", level=1, scope="both", audio_key="words/x/abc.mp3")
+        row = Word(word="atlas", level=1, scope="state", audio_key="words/x/abc.mp3")
         assert audio_url_for(row) is None
         assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") == (
             "https://signed/words/x/abc.mp3"
@@ -675,7 +813,7 @@ class TestAudio:
     def test_a_row_with_no_audio_is_never_signed(self) -> None:
         from extraschool_api.services.words import audio_url_for
 
-        row = Word(word="atlas", level=1, scope="both")
+        row = Word(word="atlas", level=1, scope="state")
         assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") is None
 
 

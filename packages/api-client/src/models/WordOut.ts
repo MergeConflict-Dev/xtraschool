@@ -12,6 +12,7 @@ export type WordOut = {
   id: string;
   level: number;
   meaning: (string | null);
+  phonetic?: (string | null);
   scope: Scope;
   updated_at: string;
   version: number;

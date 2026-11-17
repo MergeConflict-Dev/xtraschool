@@ -35,7 +35,7 @@ def make_word(sync_engine: Engine) -> Callable[..., Word]:
         word: str,
         *,
         level: int = 1,
-        scope: str = "both",
+        scope: str = "state",
         class_number: int | None = None,
         deleted: bool = False,
     ) -> Word:
@@ -235,7 +235,7 @@ def _session_payload(**overrides: object) -> dict:
     started = datetime(2026, 11, 13, 10, 0, tzinfo=UTC)
     return {
         "id": str(uuid.uuid4()),
-        "scope": "both",
+        "scope": "state",
         "started_level": 1,
         "started_at": started.isoformat(),
         "ended_at": (started + timedelta(minutes=12)).isoformat(),

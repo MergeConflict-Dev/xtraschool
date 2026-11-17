@@ -35,6 +35,26 @@ target-version = "py312"
 extend-exclude = ["prototype", "infra/migrations/versions"]
 
 [tool.ruff.lint]
+# RUF001 flags characters that could be mistaken for ASCII. In a phonetic
+# transcription that is not a hazard, it is the point: the national first
+# round shows IPA, where ˈ is a stress mark rather than a stray backtick
+# and ɪ a distinct vowel rather than a lazy "i". Listed one by one rather
+# than switching the rule off, so a genuine Cyrillic а in a comment is
+# still caught -- which is the confusable the rule exists for.
+allowed-confusables = [
+    "ˈ",  # primary stress
+    "ˌ",  # secondary stress
+    "ɪ",  # KIT vowel
+    "ə",  # schwa
+    "ɛ",  # DRESS vowel
+    "ɔ",  # THOUGHT vowel
+    "ɑ",  # PALM vowel
+    "ʌ",  # STRUT vowel
+    "ʊ",  # FOOT vowel
+    "ɣ",  # voiced velar fricative
+    "ʀ",  # uvular trill
+    "ɱ",  # labiodental nasal
+]
 select = [
     "E",    # pycodestyle
     "W",    # pycodestyle warnings

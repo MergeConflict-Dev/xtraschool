@@ -158,7 +158,7 @@ class TestTheGate:
         able to change it."""
         await signed_in_as(Role.EXAMINER)
         response = await client.post(
-            "/api/words", json={"word": "interloper", "level": 1, "scope": "both"}
+            "/api/words", json={"word": "interloper", "level": 1, "scope": "state"}
         )
         assert response.status_code == 403
 

@@ -14,6 +14,7 @@ export type WordPatch = {
   class_number?: (number | null);
   level?: (number | null);
   meaning?: (string | null);
+  phonetic?: (string | null);
   scope?: (Scope | null);
   word?: (string | null);
 };

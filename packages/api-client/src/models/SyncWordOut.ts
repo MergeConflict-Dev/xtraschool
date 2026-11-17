@@ -17,6 +17,7 @@ export type SyncWordOut = {
   id: string;
   level: number;
   meaning: (string | null);
+  phonetic: (string | null);
   scope: string;
   updated_at: string;
   version: number;

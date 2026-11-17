@@ -7,6 +7,7 @@ export type WordIn = {
   class_number?: (number | null);
   level: number;
   meaning?: (string | null);
+  phonetic?: (string | null);
   scope?: Scope;
   word: string;
 };

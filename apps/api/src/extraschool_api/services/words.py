@@ -114,6 +114,29 @@ def _needs_meaning(level: int, meaning: str | None) -> None:
         )
 
 
+def _needs_phonetic(level: int, scope: Any, phonetic: str | None) -> None:
+    """The national first round shows a transcription and plays nothing.
+
+    The same shape of rule as the meaning one above, and for the same
+    reason: the word cannot be put to a child without it. There the meaning
+    is read out after the audio; here there is no audio at all, and the
+    transcription is the entire question. A row without one would reach the
+    stage as a blank screen in front of a hall.
+
+    Enforced in the service rather than only in the spreadsheet reader, so
+    it holds for a word typed into the portal one at a time, for a PATCH
+    that moves an existing word into that round, and for an import -- all
+    three of which can create one.
+    """
+    if level == 1 and str(scope) == Scope.NATIONAL.value and not (phonetic or "").strip():
+        raise ProblemError(
+            422,
+            ErrorCode.UNPROCESSABLE,
+            "A national Level 1 word needs a pronunciation — it is what the student reads, "
+            "and nothing is played in that round.",
+        )
+
+
 async def list_words(
     session: AsyncSession,
     *,
@@ -170,16 +193,24 @@ async def create_word(
     meaning: str | None,
     level: int,
     scope: Any,
+    phonetic: str | None = None,
     class_number: int | None = None,
 ) -> Word:
     _needs_meaning(level, meaning)
+    _needs_phonetic(level, scope, phonetic)
 
-    existing = await repo.find_by_spelling(session, word, class_number=class_number)
+    existing = await repo.find_by_spelling(session, word, class_number=class_number, scope=scope)
     if existing is not None:
         raise _conflict(existing)
 
     row = await repo.create(
-        session, word=word, meaning=meaning, level=level, scope=scope, class_number=class_number
+        session,
+        word=word,
+        meaning=meaning,
+        phonetic=phonetic,
+        level=level,
+        scope=scope,
+        class_number=class_number,
     )
     await session.commit()
     return row
@@ -199,20 +230,34 @@ async def update_word(session: AsyncSession, word_id: uuid.UUID, changes: dict[s
         changes["word"] = repo.normalise(changes["word"])
     if "meaning" in changes and changes["meaning"] is not None:
         changes["meaning"] = changes["meaning"].strip() or None
+    if "phonetic" in changes and changes["phonetic"] is not None:
+        changes["phonetic"] = changes["phonetic"].strip() or None
 
     level = changes.get("level", row.level)
     meaning = changes.get("meaning", row.meaning)
     _needs_meaning(level, meaning)
+    # Checked against what the row will be once the change lands. An edit
+    # that moves a state word into the national first round, or clears the
+    # transcription of one already there, both arrive here.
+    _needs_phonetic(
+        level,
+        changes.get("scope", row.scope),
+        changes.get("phonetic", row.phonetic),
+    )
 
     # A rename, or a move to another class, can collide. Checked against the
     # class the row will be in once the change lands, not the one it is in
     # now, or moving a word into a class that already has it would pass here
     # and fail on the index as a 500.
-    if "word" in changes or "class_number" in changes:
+    # `scope` joins the list: moving a word between contests can now
+    # collide too, with the copy already sitting in the contest it is moving
+    # into.
+    if "word" in changes or "class_number" in changes or "scope" in changes:
         clash = await repo.find_by_spelling(
             session,
             changes.get("word", row.word),
             class_number=changes.get("class_number", row.class_number),
+            scope=changes.get("scope", row.scope),
             exclude_id=row.id,
         )
         if clash is not None:
@@ -344,6 +389,7 @@ def _changes_for(row: sheets.ParsedRow, existing: Word) -> dict[str, Any]:
     wanted: dict[str, Any] = {
         "word": row.word,
         "meaning": row.meaning,
+        "phonetic": row.phonetic,
         "level": row.level,
         "class_number": row.class_number,
         "scope": row.scope,
@@ -356,8 +402,9 @@ async def import_words(
 ) -> ImportReport:
     """Apply a spreadsheet to the word list.
 
-    Matching is by spelling **and class**, case-insensitively, against words
-    that are not withdrawn -- the same rule `uq_words_word_active` enforces.
+    Matching is by spelling, **class and contest**, case-insensitively,
+    against words that are not withdrawn -- the same rule
+    `uq_words_word_active` enforces.
     A row whose word is already in that class is an edit; anything else is
     an addition. Matching on the spelling alone made importing the Class 2
     handbook rewrite the fifty words it shares with Class 1 instead of
@@ -384,7 +431,7 @@ async def import_words(
     # Within-file duplicates are the common real failure: two people added
     # the same word to different parts of the sheet. The first wins and the
     # second is named, rather than the pair silently becoming one row.
-    seen: dict[tuple[str, int | None], int] = {}
+    seen: dict[tuple[str, int | None, str], int] = {}
 
     for row in parsed.rows:
         if not row.ok:
@@ -394,9 +441,13 @@ async def import_words(
             counts["rejected"] += 1
             continue
 
-        # The same pair the index is unique on, so a file may carry one
-        # word for several classes and only a true repeat is rejected.
-        key = (row.word.lower(), row.class_number)
+        # The same triple the index is unique on, so a file may carry one
+        # word for several classes *and for both contests*, and only a true
+        # repeat is rejected. Without the scope, a sheet holding ELEPHANT as
+        # a state word and again as a national phonetic entry -- which the
+        # real set does -- would have had its second row rejected as a
+        # duplicate of its first.
+        key = (row.word.lower(), row.class_number, row.scope or "")
         if key in seen:
             outcomes.append(
                 RowOutcome(
@@ -417,6 +468,7 @@ async def import_words(
                     session,
                     word=row.word,
                     meaning=row.meaning,
+                    phonetic=row.phonetic,
                     level=row.level or 1,
                     class_number=row.class_number,
                     scope=Scope(row.scope),

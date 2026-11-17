@@ -817,11 +817,10 @@
         "type": "object"
       },
       "Scope": {
-        "description": "Which contest a word belongs to.\n\n`BOTH` is a value rather than the absence of one: a word used in both\ncontests is a deliberate editorial choice, and a NULL meaning \"both\"\nwould make `scope = 'national'` quietly miss every shared word.",
+        "description": "Which contest a word belongs to.\n\nThere were three values. A word used to be able to belong to both\ncontests, which made sense while the list was one undivided pool; the\nbank is now split -- every Level 1 word is a state word, and Level 2 is\nhalved between the two -- so a word belongs to one contest or the other\nand 'both' would mean a word drawn into a round it was not written for.\n\nMigration 0012 converted every row and 0013 stopped new ones being\nwritten.",
         "enum": [
           "national",
-          "state",
-          "both"
+          "state"
         ],
         "title": "Scope",
         "type": "string"
@@ -1131,6 +1130,17 @@
             ],
             "title": "Meaning"
           },
+          "phonetic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phonetic"
+          },
           "scope": {
             "title": "Scope",
             "type": "string"
@@ -1153,6 +1163,7 @@
           "id",
           "word",
           "meaning",
+          "phonetic",
           "level",
           "class_number",
           "scope",
@@ -1471,9 +1482,21 @@
             ],
             "title": "Meaning"
           },
+          "phonetic": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phonetic"
+          },
           "scope": {
             "$ref": "#/components/schemas/Scope",
-            "default": "both"
+            "default": "state"
           },
           "word": {
             "maxLength": 100,
@@ -1553,6 +1576,17 @@
             ],
             "title": "Meaning"
           },
+          "phonetic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phonetic"
+          },
           "scope": {
             "$ref": "#/components/schemas/Scope"
           },
@@ -1625,6 +1659,18 @@
               }
             ],
             "title": "Meaning"
+          },
+          "phonetic": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phonetic"
           },
           "scope": {
             "anyOf": [
@@ -3086,7 +3132,7 @@
             }
           },
           {
-            "description": "Words an examiner running this contest would draw. 'national' includes words marked 'both'.",
+            "description": "Words an examiner running this contest would draw.",
             "in": "query",
             "name": "scope",
             "required": false,
@@ -3099,7 +3145,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Words an examiner running this contest would draw. 'national' includes words marked 'both'.",
+              "description": "Words an examiner running this contest would draw.",
               "title": "Scope"
             }
           },
@@ -3123,7 +3169,7 @@
             }
           },
           {
-            "description": "Numbered pages instead of a cursor, for the portal's word table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+            "description": "Numbered pages instead of a cursor, for the portal's word table. Allowed for admin tables up to OFFSET_ROW_CEILING rows; above that it is a 422. Ignores ?cursor=.",
             "in": "query",
             "name": "page",
             "required": false,
@@ -3137,7 +3183,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Numbered pages instead of a cursor, for the portal's word table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+              "description": "Numbered pages instead of a cursor, for the portal's word table. Allowed for admin tables up to OFFSET_ROW_CEILING rows; above that it is a 422. Ignores ?cursor=.",
               "title": "Page"
             }
           },

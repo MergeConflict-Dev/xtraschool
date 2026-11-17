@@ -263,7 +263,7 @@ export class SpellbeeService {
     level?: (number | null),
     classNumber?: (number | null),
     /**
-     * Words an examiner running this contest would draw. 'national' includes words marked 'both'.
+     * Words an examiner running this contest would draw.
      */
     scope?: (Scope | null),
     /**
@@ -271,7 +271,7 @@ export class SpellbeeService {
      */
     updatedSince?: (string | null),
     /**
-     * Numbered pages instead of a cursor, for the portal's word table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.
+     * Numbered pages instead of a cursor, for the portal's word table. Allowed for admin tables up to OFFSET_ROW_CEILING rows; above that it is a 422. Ignores ?cursor=.
      */
     page?: (number | null),
     pageSize?: number,

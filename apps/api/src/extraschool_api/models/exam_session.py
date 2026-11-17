@@ -39,6 +39,13 @@ class ExamSession(Base, Timestamped):
     __tablename__ = "exam_sessions"
     __table_args__ = (
         CheckConstraint("started_level in (1, 2)", name="started_level_is_1_or_2"),
+        # Wider than `words.scope` on purpose. This records what an examiner
+        # *ran*, and examiners are installed software: a laptop on beta.8 can
+        # still be holding a session recorded as 'both' and waiting for
+        # signal to upload it. Narrowing this would turn that upload into a
+        # 422 the examiner can never clear -- the session is over, the rows
+        # are written, and nothing on that laptop can change what it says.
+        # Narrows once the sessions table holds no 'both' rows.
         CheckConstraint("scope in ('national', 'state', 'both')", name="scope_is_a_known_value"),
         CheckConstraint("ended_at >= started_at", name="ended_at_is_not_before_started_at"),
         # An examiner's own list, newest first, is the only way these are read.

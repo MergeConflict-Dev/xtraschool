@@ -39,6 +39,7 @@ from openpyxl.utils import get_column_letter
 from extraschool_api.models.word import (
     MAX_CLASS,
     MAX_MEANING_LENGTH,
+    MAX_PHONETIC_LENGTH,
     MAX_WORD_LENGTH,
     MIN_CLASS,
     Scope,
@@ -72,6 +73,15 @@ HEADER_ALIASES: dict[str, str] = {
     "list": "scope",
     "contest": "scope",
     "category": "scope",
+    # The national first round shows this instead of playing the word. The
+    # aliases are what people actually type at the top of a column; "ipa" is
+    # there because the people who write transcriptions call it that.
+    "phonetic": "phonetic",
+    "phonetics": "phonetic",
+    "pronunciation": "phonetic",
+    "pronounciation": "phonetic",
+    "ipa": "phonetic",
+    "pronunciationkey": "phonetic",
 }
 
 REQUIRED_COLUMNS = ("word",)
@@ -122,6 +132,12 @@ class SheetError(Exception):
     """The file is unusable as a whole. Rows have reasons; this has one too."""
 
 
+#: A scope cell that was blank, or a scope column that was not there at all.
+#: A distinct value from None, which means the cell held something no alias
+#: matched. `_validate` turns this one into a scope or into an error.
+UNSTATED = ""
+
+
 @dataclass
 class ParsedRow:
     """One spreadsheet row, cleaned, with its original line number.
@@ -133,6 +149,7 @@ class ParsedRow:
     number: int
     word: str
     meaning: str | None
+    phonetic: str | None
     level: int | None
     class_number: int | None
     scope: str | None
@@ -166,14 +183,37 @@ def _validate(row: ParsedRow) -> None:
     if row.meaning and len(row.meaning) > MAX_MEANING_LENGTH:
         row.error = f"The meaning is longer than {MAX_MEANING_LENGTH} characters."
         return
+    if row.phonetic and len(row.phonetic) > MAX_PHONETIC_LENGTH:
+        row.error = f"The pronunciation is longer than {MAX_PHONETIC_LENGTH} characters."
+        return
     if row.level not in (1, 2):
         row.error = "Level must be 1 or 2."
         return
     if row.class_number is not None and not (MIN_CLASS <= row.class_number <= MAX_CLASS):
         row.error = f"Class must be a whole number between {MIN_CLASS} and {MAX_CLASS}."
         return
+    if row.scope == UNSTATED:
+        # The level decides it, so a blank cell is only a question at Level
+        # 2. Every Level 1 word belongs to the state contest, which is a
+        # rule rather than a guess. Level 2 is split between the two
+        # contests and nothing in the row says which half this word is in,
+        # so the sheet has to say.
+        if row.level == 1:
+            # A transcription is only used by the national first round, so a
+            # Level 1 row carrying one has already said which contest it is
+            # for without filling the column in.
+            row.scope = Scope.NATIONAL.value if row.phonetic else Scope.STATE.value
+        else:
+            row.error = "Scope is required for Level 2 words: state or national."
+            return
     if row.scope not in {s.value for s in Scope}:
-        row.error = "Scope must be national, state or both."
+        row.error = "Scope must be national or state."
+        return
+    if row.level == 1 and row.scope == Scope.NATIONAL.value and not row.phonetic:
+        # The same shape of rule as the one below. Nothing is played in that
+        # round and the transcription is the question, so a word without one
+        # cannot be put to a child at all.
+        row.error = "A national Level 1 word needs a pronunciation — it is what the student reads."
         return
     if row.level == 2 and not row.meaning:
         # The same rule the API enforces: Level 2 reveals the meaning after
@@ -204,14 +244,26 @@ def _read_class(raw: str) -> int | None:
 
 
 def _read_scope(raw: str) -> str | None:
-    """Defaults to 'both' when the column is absent or the cell is empty.
+    """The cell as written, or `UNSTATED` when there is nothing in it.
 
-    A word with no scope stated belongs to both contests -- that is the
-    widest, least surprising reading, and the alternative is rejecting a
-    perfectly good two-column sheet of words and meanings.
+    Three outcomes rather than two, because a blank cell and a cell holding
+    nonsense deserve different answers: the first is resolved from the
+    level, the second is the person's mistake and has to be shown to them.
+    `None` is that second case.
+
+    This used to default a blank to 'both', on the grounds that it was the
+    widest reading. There is no longer a widest reading -- a word is in the
+    state contest or the national one -- so `_validate` decides instead,
+    and only Level 2 has a question to answer.
+
+    A sheet exported before the split says 'both' in every row, and now
+    fails every row with "Scope must be national or state". That is the
+    right outcome rather than a regression: those words have since been
+    divided between the contests, and silently re-importing them as
+    anything would undo the division.
     """
     if not raw:
-        return Scope.BOTH.value
+        return UNSTATED
     lowered = raw.lower()
     aliases = {
         "national": Scope.NATIONAL.value,
@@ -220,9 +272,6 @@ def _read_scope(raw: str) -> str | None:
         "state": Scope.STATE.value,
         "states": Scope.STATE.value,
         "s": Scope.STATE.value,
-        "both": Scope.BOTH.value,
-        "all": Scope.BOTH.value,
-        "b": Scope.BOTH.value,
     }
     return aliases.get(lowered)
 
@@ -277,10 +326,12 @@ def parse(data: bytes) -> ParsedSheet:
                 )
 
             meaning = _cell(values, columns, "meaning")
+            phonetic = _cell(values, columns, "phonetic") if "phonetic" in columns else ""
             row = ParsedRow(
                 number=offset,
                 word=_cell(values, columns, "word"),
                 meaning=meaning or None,
+                phonetic=phonetic or None,
                 # Level is required by validation; an absent column means
                 # every row says so, which is the honest outcome.
                 level=(
@@ -309,14 +360,14 @@ def parse(data: bytes) -> ParsedSheet:
 
 # ------------------------------------------------------------------ writing
 
-HEADERS = ("word", "meaning", "level", "class_number", "scope")
+HEADERS = ("word", "meaning", "phonetic", "level", "class_number", "scope")
 
 #: What each column is called on the page, where it differs from the field.
 _HEADING = {"class_number": "Class"}
 
 _HEADER_FILL = PatternFill("solid", fgColor="1F2937")
 _HEADER_FONT = Font(color="FFFFFF", bold=True)
-_WIDTHS = {"word": 24, "meaning": 64, "level": 8, "class_number": 8, "scope": 12}
+_WIDTHS = {"word": 24, "meaning": 64, "phonetic": 22, "level": 8, "class_number": 8, "scope": 12}
 
 
 def _sheet(title: str) -> tuple[Workbook, Any]:
@@ -346,23 +397,33 @@ def _save(book: Workbook) -> bytes:
 
 
 def template() -> bytes:
-    """An empty sheet with the headers, and two rows showing the shape.
+    """An empty sheet with the headers, and three rows showing the shape.
 
-    The examples are real words rather than "example1", because the thing
-    they demonstrate is that Level 2 needs a meaning and Level 1 does not --
-    and a placeholder cannot show that.
+    The examples are real words rather than "example1", because the things
+    they demonstrate cannot be shown by a placeholder:
+
+    * a Level 2 word needs a meaning and a Level 1 word does not;
+    * Level 2 names its contest, because Level 2 is split between the two;
+    * the national first round is a different round again -- nothing is
+      played, so its words carry a pronunciation and need no meaning.
+
+    Three rows rather than two for that last one. Somebody handed a template
+    without it would have no way of knowing where to put a transcription,
+    and would send the file back with a column of their own invention.
     """
     book, sheet = _sheet("Words")
-    sheet.append(["bicycle", "A vehicle with two wheels, pedals and a seat.", 1, 3, "both"])
+    sheet.append(["bicycle", "A vehicle with two wheels, pedals and a seat.", "", 1, 3, "state"])
     sheet.append(
         [
             "acquaintance",
             "A person one knows slightly, but who is not a close friend.",
+            "",
             2,
             7,
             "national",
         ]
     )
+    sheet.append(["abacus", "", "ˈæb.ə.kəs", 1, 3, "national"])
 
     # The instructions live on their own worksheet, not under the data.
     #
@@ -376,7 +437,7 @@ def template() -> bytes:
     for line in (
         "Spell Bee word list — import template",
         "",
-        "Fill in the Words sheet. Delete the two example rows before importing.",
+        "Fill in the Words sheet. Delete the three example rows before importing.",
         "",
         "word      Required. The spelling the student has to produce.",
         "meaning   Required for Level 2, optional for Level 1.",
@@ -384,7 +445,13 @@ def template() -> bytes:
         "class     The school class, 1 to 12. A word with no class is never",
         "          asked: the examiner picks a class when starting a session",
         "          and only that class's words are drawn.",
-        "scope     national, state or both. Leave blank for both.",
+        "phonetic  The pronunciation, for national Level 1 only. That round",
+        "          shows it instead of playing the word, so those rows need",
+        "          one and nothing else does. Leave it blank elsewhere.",
+        "scope     national or state. Required for Level 2, which is split",
+        "          between the two contests. At Level 1, leave it blank: a",
+        "          row with a pronunciation is national, and every other",
+        "          Level 1 word is a state word.",
         "",
         "Columns may be in any order, and extra columns are ignored.",
         "Importing the same file twice changes nothing.",
@@ -408,7 +475,16 @@ def export(rows: list[Any]) -> bytes:
     """
     book, sheet = _sheet("Words")
     for row in rows:
-        sheet.append([row.word, row.meaning or "", row.level, row.class_number, row.scope])
+        sheet.append(
+            [
+                row.word,
+                row.meaning or "",
+                row.phonetic or "",
+                row.level,
+                row.class_number,
+                row.scope,
+            ]
+        )
     return _save(book)
 
 

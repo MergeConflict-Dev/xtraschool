@@ -58,26 +58,39 @@ VERSION_SEQUENCE = "words_version_seq"
 class Scope(StrEnum):
     """Which contest a word belongs to.
 
-    `BOTH` is a value rather than the absence of one: a word used in both
-    contests is a deliberate editorial choice, and a NULL meaning "both"
-    would make `scope = 'national'` quietly miss every shared word.
+    There were three values. A word used to be able to belong to both
+    contests, which made sense while the list was one undivided pool; the
+    bank is now split -- every Level 1 word is a state word, and Level 2 is
+    halved between the two -- so a word belongs to one contest or the other
+    and 'both' would mean a word drawn into a round it was not written for.
+
+    Migration 0012 converted every row and 0013 stopped new ones being
+    written.
     """
 
     NATIONAL = "national"
     STATE = "state"
-    BOTH = "both"
 
 
-#: What an examiner may draw for a given scope. 'both' words appear in every
-#: pool; a 'national' word never appears in a state contest.
+#: What an examiner may draw for a given scope.
+#:
+#: An identity mapping, now that a word belongs to exactly one contest. Kept
+#: as a mapping rather than inlined: it is the one place that answers "which
+#: words may this contest draw", and a future round that borrows from
+#: another pool would be a change here rather than a change everywhere this
+#: is called.
 POOL_FOR = {
-    Scope.NATIONAL: (Scope.NATIONAL, Scope.BOTH),
-    Scope.STATE: (Scope.STATE, Scope.BOTH),
-    Scope.BOTH: (Scope.NATIONAL, Scope.STATE, Scope.BOTH),
+    Scope.NATIONAL: (Scope.NATIONAL,),
+    Scope.STATE: (Scope.STATE,),
 }
 
 LEVELS = (1, 2)
 MAX_WORD_LENGTH = 100
+#: Generous for IPA: the longest word in the bank is 15 letters, and a
+#: transcription with stress marks and length marks runs longer than its
+#: spelling. Bounded all the same, because this is shown on a stage screen
+#: and something paragraph-length arriving here is a mistake, not a word.
+MAX_PHONETIC_LENGTH = 200
 MAX_MEANING_LENGTH = 1000
 
 #: School class a word belongs to. An examiner picks one class when setting
@@ -95,7 +108,7 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
             f"class_number IS NULL OR class_number BETWEEN {MIN_CLASS} AND {MAX_CLASS}",
             name="class_number_is_a_school_class",
         ),
-        CheckConstraint("scope IN ('national', 'state', 'both')", name="scope_is_known"),
+        CheckConstraint("scope IN ('national', 'state')", name="scope_is_known"),
         # Stored trimmed and never empty. A word that is three spaces passes
         # every length check and is unspellable.
         CheckConstraint("word = btrim(word) AND word <> ''", name="word_is_trimmed"),
@@ -125,10 +138,17 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
         # This is also what makes PT-048's "rejected rows, each with a
         # reason" implementable: without a constraint there is nothing to
         # reject against.
+        # ... and `scope`, because a session draws from one class *and one
+        # contest*. ELEPHANT is a Class 1 state word in the audio round and
+        # may also be a Class 1 national word in the phonetic round; those
+        # two can never meet, because no session runs both contests. The
+        # same spelling twice in one class in the *same* contest is still
+        # blocked, which is the collision a session can actually see.
         Index(
             "uq_words_word_active",
             text("lower(word)"),
             text("coalesce(class_number, 0)"),
+            "scope",
             unique=True,
             postgresql_where=text("deleted_at IS NULL"),
         ),
@@ -184,6 +204,13 @@ class Word(Base, UUIDPrimaryKey, Timestamped):
     # Nullable: a word can be added before anyone has written its meaning,
     # and Level 1 never shows one. Level 2 does, which the service checks.
     meaning: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The national contest's first round shows this instead of playing the
+    # word: the student reads the transcription and spells what it says.
+    #
+    # Nullable because only that round uses it. Not a pronunciation guide
+    # for the synthesiser -- that is a separate field doing a separate job,
+    # read by the examiner's voice rather than shown to the student.
+    phonetic: Mapped[str | None] = mapped_column(String(MAX_PHONETIC_LENGTH), nullable=True)
     level: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     # Nullable, and deliberately not backfilled with a guess. Every word that
     # existed before classes were introduced has no class, and a word with no

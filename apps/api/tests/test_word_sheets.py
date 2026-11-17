@@ -26,6 +26,10 @@ from extraschool_api.models.user import User
 from extraschool_api.services import word_sheets as sheets
 
 WORDS = "/api/words"
+# The default `book` header omits class and phonetic. Both matter once the
+# same spelling can appear in two contests, so the scope tests spell out the
+# full sheet the real import uses.
+HEADERS_WITH_CLASS = ["Word", "Meaning", "Phonetic", "Level", "Class", "Scope"]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -60,7 +64,7 @@ def rows_of(data: bytes) -> list[tuple]:
 
 class TestParsing:
     def test_reads_a_plain_sheet(self) -> None:
-        parsed = sheets.parse(book([["atlas", "A book of maps.", 1, "both"]]))
+        parsed = sheets.parse(book([["atlas", "A book of maps.", 1, "state"]]))
         assert len(parsed.rows) == 1
         assert parsed.rows[0].word == "atlas"
         assert parsed.rows[0].level == 1
@@ -78,18 +82,18 @@ class TestParsing:
     def test_columns_may_be_in_any_order(self) -> None:
         parsed = sheets.parse(
             book(
-                [[2, "both", "atlas", "A book of maps."]],
+                [[2, "state", "atlas", "A book of maps."]],
                 headers=["Level", "Scope", "Word", "Meaning"],
             )
         )
         row = parsed.rows[0]
-        assert (row.word, row.level, row.scope) == ("atlas", 2, "both")
+        assert (row.word, row.level, row.scope) == ("atlas", 2, "state")
 
     def test_extra_columns_are_ignored(self) -> None:
         # An export annotated with "checked by" is still a valid import.
         parsed = sheets.parse(
             book(
-                [["atlas", "A book of maps.", 1, "both", "Priya", "2026-01-01"]],
+                [["atlas", "A book of maps.", 1, "state", "Priya", "2026-01-01"]],
                 headers=["Word", "Meaning", "Level", "Scope", "Checked by", "On"],
             )
         )
@@ -98,39 +102,75 @@ class TestParsing:
     def test_a_level_excel_made_a_float_still_reads_as_an_integer(self) -> None:
         # openpyxl hands back 2.0, and str(2.0) is "2.0", which would be
         # rejected as not a level. Every numeric column has this problem.
-        parsed = sheets.parse(book([["atlas", "A book of maps.", 2.0, "both"]]))
+        parsed = sheets.parse(book([["atlas", "A book of maps.", 2.0, "state"]]))
         assert parsed.rows[0].level == 2
         assert parsed.rows[0].ok
 
     def test_whitespace_is_trimmed_and_collapsed(self) -> None:
-        parsed = sheets.parse(book([["  sea   horse  ", "  A fish.  ", 1, " both "]]))
+        parsed = sheets.parse(book([["  sea   horse  ", "  A fish.  ", 1, " state "]]))
         row = parsed.rows[0]
         assert row.word == "sea horse"
         assert row.meaning == "A fish."
-        assert row.scope == "both"
+        assert row.scope == "state"
 
     def test_blank_rows_are_skipped_not_rejected(self) -> None:
         parsed = sheets.parse(
             book(
                 [
-                    ["atlas", "A book of maps.", 1, "both"],
+                    ["atlas", "A book of maps.", 1, "state"],
                     [None, None, None, None],
-                    ["beacon", "", 1, "both"],
+                    ["beacon", "", 1, "state"],
                 ]
             )
         )
         assert [row.word for row in parsed.rows] == ["atlas", "beacon"]
 
-    def test_scope_defaults_to_both_when_the_column_is_missing(self) -> None:
-        # The widest, least surprising reading. The alternative is rejecting
-        # a perfectly good two-column sheet of words and levels.
+    def test_a_level_1_word_with_no_scope_is_a_state_word(self) -> None:
+        # Not a guess: every Level 1 word belongs to the state contest, so a
+        # two-column sheet of words and levels still imports.
         parsed = sheets.parse(book([["atlas", 1]], headers=["Word", "Level"]))
-        assert parsed.rows[0].scope == "both"
+        assert parsed.rows[0].scope == "state"
         assert parsed.rows[0].ok
+
+    def test_a_level_2_word_with_no_scope_is_rejected(self) -> None:
+        """Level 2 is split between the contests, so the sheet has to say.
+
+        This used to default to 'state', which was the widest reading when
+        there was one undivided pool. There is no widest reading now -- a
+        word is in the state contest or the national one -- and guessing
+        would quietly put half a class's words in the wrong contest.
+        """
+        parsed = sheets.parse(
+            book([["atlas", "a book of maps", 2]], headers=["Word", "Meaning", "Level"])
+        )
+        assert not parsed.rows[0].ok
+        assert parsed.rows[0].error == "Scope is required for Level 2 words: state or national."
+
+    def test_a_blank_scope_cell_is_read_the_same_as_a_missing_column(self) -> None:
+        parsed = sheets.parse(book([["atlas", "", 1, ""]]))
+        assert parsed.rows[0].scope == "state"
+        assert parsed.rows[0].ok
+
+    def test_both_is_no_longer_read_at_all(self) -> None:
+        """A sheet exported before the contest split now fails every row.
+
+        That is the right outcome rather than a regression. Those words have
+        since been divided between the two contests, and re-importing the
+        old file as anything -- state, national, or a guess -- would undo
+        the division without telling anybody.
+        """
+        parsed = sheets.parse(book([["atlas", "", 1, "both"]]))
+        assert not parsed.rows[0].ok
+        assert parsed.rows[0].error == "Scope must be national or state."
+
+    def test_an_unreadable_scope_names_only_the_values_on_offer(self) -> None:
+        parsed = sheets.parse(book([["atlas", "", 1, "regional"]]))
+        assert not parsed.rows[0].ok
+        assert parsed.rows[0].error == "Scope must be national or state."
 
     @pytest.mark.parametrize(
         ("raw", "expected"),
-        [("national", "national"), ("N", "national"), ("State", "state"), ("all", "both")],
+        [("national", "national"), ("N", "national"), ("State", "state"), ("s", "state")],
     )
     def test_scope_aliases(self, raw: str, expected: str) -> None:
         parsed = sheets.parse(book([["atlas", "", 1, raw]]))
@@ -139,19 +179,19 @@ class TestParsing:
     def test_row_numbers_are_the_ones_excel_shows(self) -> None:
         # Including the header, because that is the number the person fixing
         # the file is looking at.
-        parsed = sheets.parse(book([["atlas", "", 1, "both"], ["", "", 1, "both"]]))
+        parsed = sheets.parse(book([["atlas", "", 1, "state"], ["", "", 1, "state"]]))
         assert parsed.rows[1].number == 3
 
     @pytest.mark.parametrize(
         ("row", "fragment"),
         [
-            ([" ", "", 1, "both"], "No word"),
-            (["x" * 101, "", 1, "both"], "longer than"),
-            (["atlas", "m" * 1001, 1, "both"], "meaning is longer"),
-            (["atlas", "", 3, "both"], "Level must be"),
-            (["atlas", "", "", "both"], "Level must be"),
+            ([" ", "", 1, "state"], "No word"),
+            (["x" * 101, "", 1, "state"], "longer than"),
+            (["atlas", "m" * 1001, 1, "state"], "meaning is longer"),
+            (["atlas", "", 3, "state"], "Level must be"),
+            (["atlas", "", "", "state"], "Level must be"),
             (["atlas", "", 1, "galactic"], "Scope must be"),
-            (["atlas", "", 2, "both"], "Level 2 words need a meaning"),
+            (["atlas", "", 2, "state"], "Level 2 words need a meaning"),
         ],
     )
     def test_each_rejection_says_why(self, row: list[Any], fragment: str) -> None:
@@ -203,16 +243,18 @@ class TestExport:
                 level: int,
                 scope: str,
                 class_number: int | None = None,
+                phonetic: str | None = None,
             ) -> None:
                 self.word, self.meaning, self.level, self.scope = word, meaning, level, scope
                 self.class_number = class_number
+                self.phonetic = phonetic
 
         data = sheets.export(
             [
                 Row("atlas", "A book of maps.", 2, "national", 7),
                 # No class, which is what every word added before classes
                 # existed looks like. It must still round-trip.
-                Row("bicycle", None, 1, "both"),
+                Row("bicycle", None, 1, "state"),
             ]
         )
         parsed = sheets.parse(data)
@@ -227,12 +269,12 @@ class TestExport:
 class TestImportEndpoint:
     async def test_needs_a_session(self, client: AsyncClient) -> None:
         response = await client.post(
-            f"{WORDS}/import", files={"file": ("w.xlsx", book([["atlas", "", 1, "both"]]), XLSX)}
+            f"{WORDS}/import", files={"file": ("w.xlsx", book([["atlas", "", 1, "state"]]), XLSX)}
         )
         assert response.status_code == 401
 
     async def test_adds_new_words(self, client: AsyncClient, signed_in: User) -> None:
-        report = await upload(client, book([["atlas", "", 1, "both"], ["beacon", "", 1, "state"]]))
+        report = await upload(client, book([["atlas", "", 1, "state"], ["beacon", "", 1, "state"]]))
         assert (report["added"], report["updated"], report["rejected"]) == (2, 0, 0)
 
         listed = (await client.get(WORDS)).json()["data"]
@@ -241,16 +283,16 @@ class TestImportEndpoint:
     async def test_updates_a_word_that_is_already_there(
         self, client: AsyncClient, signed_in: User
     ) -> None:
-        await upload(client, book([["atlas", "Old meaning.", 1, "both"]]))
-        report = await upload(client, book([["atlas", "A book of maps.", 1, "both"]]))
+        await upload(client, book([["atlas", "Old meaning.", 1, "state"]]))
+        report = await upload(client, book([["atlas", "A book of maps.", 1, "state"]]))
 
         assert (report["added"], report["updated"]) == (0, 1)
         listed = (await client.get(WORDS)).json()["data"]
         assert listed[0]["meaning"] == "A book of maps."
 
     async def test_matching_ignores_case(self, client: AsyncClient, signed_in: User) -> None:
-        await upload(client, book([["Atlas", "", 1, "both"]]))
-        report = await upload(client, book([["ATLAS", "A book of maps.", 1, "both"]]))
+        await upload(client, book([["Atlas", "", 1, "state"]]))
+        report = await upload(client, book([["ATLAS", "A book of maps.", 1, "state"]]))
         assert report["updated"] == 1
         assert report["added"] == 0
 
@@ -263,7 +305,7 @@ class TestImportEndpoint:
         re-saves unchanged rows would tell every examiner in the country to
         sync a word list that did not change.
         """
-        data = book([["atlas", "A book of maps.", 1, "both"], ["beacon", "A fire.", 1, "state"]])
+        data = book([["atlas", "A book of maps.", 1, "state"], ["beacon", "A fire.", 1, "state"]])
         await upload(client, data)
         before = {r["word"]: r["version"] for r in (await client.get(WORDS)).json()["data"]}
 
@@ -278,7 +320,7 @@ class TestImportEndpoint:
     ) -> None:
         report = await upload(
             client,
-            book([["atlas", "", 1, "both"], ["", "", 1, "both"], ["beacon", "", 2, "both"]]),
+            book([["atlas", "", 1, "state"], ["", "", 1, "state"], ["beacon", "", 2, "state"]]),
         )
         assert report["added"] == 1
         assert report["rejected"] == 2
@@ -297,7 +339,9 @@ class TestImportEndpoint:
         # different parts of the sheet.
         report = await upload(
             client,
-            book([["atlas", "", 1, "both"], ["beacon", "", 1, "both"], ["Atlas", "", 1, "both"]]),
+            book(
+                [["atlas", "", 1, "state"], ["beacon", "", 1, "state"], ["Atlas", "", 1, "state"]]
+            ),
         )
         assert report["added"] == 2
         assert report["rejected"] == 1
@@ -305,12 +349,87 @@ class TestImportEndpoint:
         assert clash["row"] == 4
         assert "row 2" in clash["reason"]
 
+    async def test_one_spelling_can_be_two_contests_in_one_class(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """The phonetic set overlaps the audio list on purpose.
+
+        ELEPHANT is a Class 1 word in the state audio round and the same
+        Class 1 word in the national reading round, where the child sees a
+        transcription instead of hearing it. They are two rows because they
+        are two different questions. A matching key of (word, class) -- what
+        this was before the contests split -- rejected the second as a
+        duplicate of the first, which would have thrown away the national
+        half of every class on import.
+        """
+        report = await upload(
+            client,
+            book(
+                [
+                    ["elephant", "", "", 1, 1, "state"],
+                    ["elephant", "", "ˈel.ɪ.fənt", 1, 1, "national"],
+                ],
+                headers=HEADERS_WITH_CLASS,
+            ),
+        )
+        assert (report["added"], report["rejected"]) == (2, 0)
+
+        listed = (await client.get(WORDS)).json()["data"]
+        assert sorted(row["scope"] for row in listed) == ["national", "state"]
+
+    async def test_a_true_repeat_is_still_caught_within_one_contest(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        # Widening the key must not widen it so far that nothing clashes.
+        report = await upload(
+            client,
+            book(
+                [
+                    ["elephant", "", "", 1, 1, "state"],
+                    ["Elephant", "", "", 1, 1, "state"],
+                ],
+                headers=HEADERS_WITH_CLASS,
+            ),
+        )
+        assert (report["added"], report["rejected"]) == (1, 1)
+        clash = next(row for row in report["rows"] if row["action"] == "rejected")
+        assert "row 2" in clash["reason"]
+
+    async def test_the_national_row_does_not_rewrite_the_state_one(
+        self, client: AsyncClient, signed_in: User
+    ) -> None:
+        """The two halves arrive in separate files, and the second must add.
+
+        Treated as an edit, importing the phonetic set would have replaced
+        each state word with a transcription that nothing in the state round
+        reads aloud -- a silent round, found on the day.
+        """
+        await upload(
+            client,
+            book([["elephant", "A large animal.", "", 1, 1, "state"]], headers=HEADERS_WITH_CLASS),
+        )
+        before = (await client.get(WORDS)).json()["data"][0]
+
+        report = await upload(
+            client,
+            book([["elephant", "", "ˈel.ɪ.fənt", 1, 1, "national"]], headers=HEADERS_WITH_CLASS),
+        )
+        assert (report["added"], report["updated"]) == (1, 0)
+
+        listed = (await client.get(WORDS)).json()["data"]
+        state = next(row for row in listed if row["scope"] == "state")
+        assert state["meaning"] == "A large animal."
+        assert state["phonetic"] is None
+        # Untouched means untouched: a bumped version is a re-download for
+        # every examiner holding a word that did not change.
+        assert state["version"] == before["version"]
+
     async def test_a_good_row_still_lands_when_another_is_rejected(
         self, client: AsyncClient, signed_in: User
     ) -> None:
         # Per-row, not all-or-nothing: a 500-word import must not be lost
         # because one row has a typo.
-        await upload(client, book([["atlas", "", 1, "both"], ["", "", 1, "both"]]))
+        await upload(client, book([["atlas", "", 1, "state"], ["", "", 1, "state"]]))
         assert len((await client.get(WORDS)).json()["data"]) == 1
 
     async def test_a_word_missing_from_the_file_is_not_withdrawn(
@@ -321,8 +440,8 @@ class TestImportEndpoint:
         Somebody will one day import a file containing only the twelve words
         they just wrote.
         """
-        await upload(client, book([["atlas", "", 1, "both"], ["beacon", "", 1, "both"]]))
-        await upload(client, book([["atlas", "", 1, "both"]]))
+        await upload(client, book([["atlas", "", 1, "state"], ["beacon", "", 1, "state"]]))
+        await upload(client, book([["atlas", "", 1, "state"]]))
         listed = (await client.get(WORDS)).json()["data"]
         assert sorted(row["word"] for row in listed) == ["atlas", "beacon"]
 
@@ -342,7 +461,7 @@ class TestImportEndpoint:
 
 class TestDryRun:
     async def test_reports_without_writing(self, client: AsyncClient, signed_in: User) -> None:
-        report = await upload(client, book([["atlas", "", 1, "both"]]), dry_run=True)
+        report = await upload(client, book([["atlas", "", 1, "state"]]), dry_run=True)
         assert report["dry_run"] is True
         assert report["added"] == 1
         assert (await client.get(WORDS)).json()["data"] == []
@@ -355,8 +474,10 @@ class TestDryRun:
         Same file, same code path, compared field by field apart from the
         flag itself.
         """
-        await upload(client, book([["atlas", "Old.", 1, "both"]]))
-        data = book([["atlas", "New.", 1, "both"], ["beacon", "", 1, "both"], ["", "", 1, "both"]])
+        await upload(client, book([["atlas", "Old.", 1, "state"]]))
+        data = book(
+            [["atlas", "New.", 1, "state"], ["beacon", "", 1, "state"], ["", "", 1, "state"]]
+        )
 
         preview = await upload(client, data, dry_run=True)
         real = await upload(client, data)
@@ -368,7 +489,7 @@ class TestDryRun:
     async def test_leaves_an_existing_word_untouched(
         self, client: AsyncClient, signed_in: User
     ) -> None:
-        await upload(client, book([["atlas", "Old.", 1, "both"]]))
+        await upload(client, book([["atlas", "Old.", 1, "state"]]))
         before = (await client.get(WORDS)).json()["data"][0]
 
         await upload(client, book([["atlas", "New.", 2, "state"]]), dry_run=True)
@@ -400,7 +521,9 @@ class TestTemplateEndpoint:
         # The loop that has to close, end to end over HTTP.
         template = (await client.get(f"{WORDS}/template")).content
         report = await upload(client, template)
-        assert report["added"] == 2
+        # Three example rows now: the template also has to show where a
+        # pronunciation goes, which the two original rows could not.
+        assert report["added"] == 3
         assert report["rejected"] == 0
 
 
@@ -427,18 +550,18 @@ class TestExportEndpoint:
         assert sorted(words) == ["beacon", "cycle"]
 
     async def test_search_narrows_it_too(self, client: AsyncClient, signed_in: User) -> None:
-        await upload(client, book([["atlas", "", 1, "both"], ["beacon", "", 1, "both"]]))
+        await upload(client, book([["atlas", "", 1, "state"], ["beacon", "", 1, "state"]]))
         response = await client.get(f"{WORDS}/export", params={"q": "atl"})
         assert [row[0] for row in rows_of(response.content)[1:]] == ["atlas"]
 
     async def test_is_alphabetical(self, client: AsyncClient, signed_in: User) -> None:
         # For a person to read and edit, not for a machine to sync.
-        await upload(client, book([["cycle", "", 1, "both"], ["atlas", "", 1, "both"]]))
+        await upload(client, book([["cycle", "", 1, "state"], ["atlas", "", 1, "state"]]))
         words = [row[0] for row in rows_of((await client.get(f"{WORDS}/export")).content)[1:]]
         assert words == sorted(words)
 
     async def test_leaves_out_withdrawn_words(self, client: AsyncClient, signed_in: User) -> None:
-        await upload(client, book([["atlas", "", 1, "both"], ["beacon", "", 1, "both"]]))
+        await upload(client, book([["atlas", "", 1, "state"], ["beacon", "", 1, "state"]]))
         listed = (await client.get(WORDS)).json()["data"]
         await client.delete(f"{WORDS}/{listed[0]['id']}")
 
@@ -449,7 +572,7 @@ class TestExportEndpoint:
         self, client: AsyncClient, signed_in: User
     ) -> None:
         # An export of the first 25 words is not an export.
-        await upload(client, book([[f"word{n:03d}", "", 1, "both"] for n in range(60)]))
+        await upload(client, book([[f"word{n:03d}", "", 1, "state"] for n in range(60)]))
         rows = rows_of((await client.get(f"{WORDS}/export")).content)
         assert len(rows) == 61  # 60 words plus the header
 
@@ -463,7 +586,7 @@ class TestExportEndpoint:
         send back -- which for a list that lives in Excel loses the point.
         """
         await upload(
-            client, book([["atlas", "A book of maps.", 2, "national"], ["cycle", "", 1, "both"]])
+            client, book([["atlas", "A book of maps.", 2, "national"], ["cycle", "", 1, "state"]])
         )
         exported = (await client.get(f"{WORDS}/export")).content
 

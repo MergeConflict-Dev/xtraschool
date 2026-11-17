@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Select, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,6 +51,7 @@ async def find_by_spelling(
     word: str,
     *,
     class_number: int | None = None,
+    scope: Any = None,
     exclude_id: uuid.UUID | None = None,
 ) -> Word | None:
     """The row that `uq_words_word_active` would collide with.
@@ -59,9 +61,17 @@ async def find_by_spelling(
     the real guard -- two requests can pass this check at the same instant --
     but the common case gets a message somebody can act on.
 
-    Scoped to one class, because the index is. The same spelling in Class 1
-    and Class 2 is two legitimate rows with their own meanings, and a check
-    that ignored the class would refuse the second book's copy.
+    Scoped to one class *and one contest*, because the index is. The same
+    spelling in Class 1 and Class 2 is two legitimate rows with their own
+    meanings, and a check that ignored the class would refuse the second
+    book's copy. The same holds for the contests: ELEPHANT is a Class 1
+    state word in the audio round and may also be a Class 1 national word
+    in the phonetic round.
+
+    This has to match `uq_words_word_active` exactly. Narrower than the
+    index and the service refuses a row the database would have taken,
+    which reads to the person importing as "duplicate" for a word that is
+    not in the list. Wider and the index catches it instead, as a 500.
     """
     stmt = select(Word).where(
         Word.word.ilike(normalise(word)),
@@ -72,6 +82,8 @@ async def find_by_spelling(
     stmt = stmt.where(
         Word.class_number.is_(None) if class_number is None else Word.class_number == class_number
     )
+    if scope is not None:
+        stmt = stmt.where(Word.scope == scope)
     if exclude_id is not None:
         stmt = stmt.where(Word.id != exclude_id)
     return (await session.execute(stmt)).scalar_one_or_none()
@@ -183,11 +195,13 @@ async def create(
     meaning: str | None,
     level: int,
     scope: Scope,
+    phonetic: str | None = None,
     class_number: int | None = None,
 ) -> Word:
     row = Word(
         word=normalise(word),
         meaning=meaning.strip() if meaning else None,
+        phonetic=phonetic.strip() if phonetic else None,
         level=level,
         class_number=class_number,
         scope=scope.value,
@@ -228,12 +242,18 @@ async def apply_changes(session: AsyncSession, row: Word, changes: dict[str, obj
 
 async def get_many_by_spelling(
     session: AsyncSession, spellings: set[str]
-) -> dict[tuple[str, int | None], Word]:
-    """Existing words for a batch of spellings, keyed by (spelling, class).
+) -> dict[tuple[str, int | None, str], Word]:
+    """Existing words for a batch, keyed by (spelling, class, scope).
 
-    Keyed on the pair because that is what `uq_words_word_active` is unique
-    on. Keying on the spelling alone made an import of the Class 2 book
-    match the Class 1 rows and quietly rewrite them.
+    Keyed on the triple because that is what `uq_words_word_active` is
+    unique on. Keying on the spelling alone made an import of the Class 2
+    book match the Class 1 rows and quietly rewrite them; leaving the scope
+    out had the same shape of fault waiting in the phonetic set, which
+    overlaps the existing list by design. ELEPHANT is a Class 1 state word
+    in the audio round and a Class 1 national word in the reading round,
+    and a key without the scope would have made the second one an edit of
+    the first -- replacing a word in the state list with a transcription
+    nobody there can use.
 
     The query still asks only about spellings, so it returns a word in every
     class that has it. That is wanted: one round trip, and a lookup for the
@@ -248,7 +268,7 @@ async def get_many_by_spelling(
     which leaves room for the rest of the statement without arithmetic
     nobody will re-check.
     """
-    found: dict[tuple[str, int | None], Word] = {}
+    found: dict[tuple[str, int | None, str], Word] = {}
     wanted = [s for s in spellings if s]
     chunk = 5_000
 
@@ -263,6 +283,6 @@ async def get_many_by_spelling(
             )
         ).scalars()
         for row in rows:
-            found[(row.word.lower(), row.class_number)] = row
+            found[(row.word.lower(), row.class_number, row.scope)] = row
 
     return found

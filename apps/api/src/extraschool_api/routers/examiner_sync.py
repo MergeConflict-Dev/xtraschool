@@ -49,6 +49,9 @@ class SyncWordOut(BaseModel):
     id: uuid.UUID
     word: str
     meaning: str | None
+    #: The national contest's first round shows this instead of playing the
+    #: word. Null for every other word.
+    phonetic: str | None
     level: int
     #: Null for words added before classes existed. Those are never drawn.
     class_number: int | None
@@ -64,6 +67,7 @@ class SyncWordOut(BaseModel):
             id=word.id,
             word=word.word,
             meaning=word.meaning,
+            phonetic=word.phonetic,
             level=word.level,
             class_number=word.class_number,
             scope=word.scope,

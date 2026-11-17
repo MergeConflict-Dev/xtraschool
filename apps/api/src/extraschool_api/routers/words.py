@@ -41,6 +41,7 @@ from extraschool_api.db import SessionDep
 from extraschool_api.models.word import (
     MAX_CLASS,
     MAX_MEANING_LENGTH,
+    MAX_PHONETIC_LENGTH,
     MAX_WORD_LENGTH,
     MIN_CLASS,
     Scope,
@@ -63,6 +64,9 @@ class WordOut(BaseModel):
     id: uuid.UUID
     word: str
     meaning: str | None
+    #: Shown instead of the audio in the national contest's first round.
+    #: Null for every other word, which is most of them.
+    phonetic: str | None = None
     level: int
     #: The school class this word is for. Null for words added before
     #: classes existed; those are never drawn into a session.
@@ -95,11 +99,16 @@ class WordIn(BaseModel):
 
     word: str = Field(min_length=1, max_length=MAX_WORD_LENGTH)
     meaning: str | None = Field(default=None, max_length=MAX_MEANING_LENGTH)
+    phonetic: str | None = Field(default=None, max_length=MAX_PHONETIC_LENGTH)
     level: int = Field(ge=1, le=2)
     #: Optional so the existing list and its importer keep working. A word
     #: without one is never drawn, which the portal shows rather than hides.
     class_number: int | None = Field(default=None, ge=MIN_CLASS, le=MAX_CLASS)
-    scope: Scope = Scope.BOTH
+    #: Level 1 is the common case and every Level 1 word is a state word, so
+    #: this is the default that needs changing least often. A Level 2 word
+    #: created through the API without a scope gets state as well, which the
+    #: portal's form makes explicit rather than relying on.
+    scope: Scope = Scope.STATE
 
 
 class WordPatch(BaseModel):
@@ -114,6 +123,7 @@ class WordPatch(BaseModel):
 
     word: str | None = Field(default=None, min_length=1, max_length=MAX_WORD_LENGTH)
     meaning: str | None = Field(default=None, max_length=MAX_MEANING_LENGTH)
+    phonetic: str | None = Field(default=None, max_length=MAX_PHONETIC_LENGTH)
     level: int | None = Field(default=None, ge=1, le=2)
     class_number: int | None = Field(default=None, ge=MIN_CLASS, le=MAX_CLASS)
     scope: Scope | None = None
@@ -133,12 +143,7 @@ async def list_words(
     class_number: Annotated[int | None, Query(ge=MIN_CLASS, le=MAX_CLASS)] = None,
     scope: Annotated[
         Scope | None,
-        Query(
-            description=(
-                "Words an examiner running this contest would draw. "
-                "'national' includes words marked 'both'."
-            )
-        ),
+        Query(description=("Words an examiner running this contest would draw.")),
     ] = None,
     updated_since: Annotated[
         datetime | None,
@@ -418,6 +423,7 @@ async def create_word(
         session,
         word=body.word,
         meaning=body.meaning,
+        phonetic=body.phonetic,
         level=body.level,
         scope=body.scope,
         class_number=body.class_number,
