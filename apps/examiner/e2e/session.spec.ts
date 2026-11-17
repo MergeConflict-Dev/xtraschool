@@ -81,7 +81,23 @@ async function signIn(window: Page, email = 'examiner@school.example'): Promise<
   // would match the wrapping group, not an input.
   await window.getByLabel('Digit 1 of 6').click()
   await window.keyboard.type(code)
-  await expect(window.getByRole('button', { name: /sync/i })).toBeVisible({ timeout: 20_000 })
+  await expect(syncButton(window)).toBeVisible({ timeout: 20_000 })
+}
+
+/**
+ * The Sync button in the top bar.
+ *
+ * Scoped to the banner because there are two of them on the word list: one
+ * in the bar, reachable from every screen, and one on the sync card. Asked
+ * for by name alone the locator matches both, and Playwright refuses to
+ * guess between them rather than picking the first -- which is what had
+ * every test in this file failing before it reached what it was testing.
+ *
+ * The bar is the one to drive: it is the control that exists on all
+ * screens, so a test that uses it keeps working wherever it is used.
+ */
+function syncButton(window: Page) {
+  return window.getByRole('banner').getByRole('button', { name: /sync/i })
 }
 
 async function start(): Promise<Page> {
@@ -99,14 +115,14 @@ test('signs in with a code from the portal', async () => {
   await signIn(window)
 
   // The word list, which only renders once there is a session.
-  await expect(window.getByRole('button', { name: /sync/i })).toBeVisible()
+  await expect(syncButton(window)).toBeVisible()
 })
 
 test('syncs the word list down', async () => {
   const window = await start()
   await signIn(window)
 
-  await window.getByRole('button', { name: /sync/i }).click()
+  await syncButton(window).click()
 
   // The stub seeds a word list; after a sync the table has rows in it.
   await expect(window.getByRole('table')).toBeVisible({ timeout: 30_000 })
@@ -116,7 +132,7 @@ test('syncs the word list down', async () => {
 test('runs a session and reaches the summary', async () => {
   const window = await start()
   await signIn(window)
-  await window.getByRole('button', { name: /sync/i }).click()
+  await syncButton(window).click()
 
   // Enabled, not merely present. The table renders before the sync lands --
   // with "No words yet" in it -- so waiting for the table would click Set up
@@ -126,8 +142,9 @@ test('runs a session and reaches the summary', async () => {
   await setUp.click()
 
   // Scope, then level: an empty combination cannot be chosen at all, so the
-  // order matters to the screen as well as to the examiner.
-  await window.getByRole('radio', { name: /national \+ state/i }).click()
+  // order matters to the screen as well as to the examiner. One contest --
+  // the pools were split in two and the combined option is gone.
+  await window.getByRole('radio', { name: 'State', exact: true }).click()
   await window.getByRole('radio', { name: /level 1/i }).click()
   await window
     .getByRole('button', { name: /continue|start/i })
@@ -139,6 +156,13 @@ test('runs a session and reaches the summary', async () => {
   // already watching.
   await expect(window.getByText(/before you share your screen/i)).toBeVisible({ timeout: 20_000 })
   await window.getByRole('button', { name: /start/i }).last().click()
+
+  // Each round now opens with its instruction slide, which the examiner
+  // reads out before the first word.
+  await expect(window.getByRole('heading', { name: /spelling round/i })).toBeVisible({
+    timeout: 20_000,
+  })
+  await window.getByRole('button', { name: /begin round/i }).click()
 
   // The stage. The word itself must not be on it -- that is the whole point
   // of the examiner's card being a separate window.
