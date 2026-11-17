@@ -45,7 +45,10 @@ function parseClass(value: string | null): number | null {
 }
 
 function parseScope(value: string | null): Scope | null {
-  return value === 'national' || value === 'state' || value === 'both' ? value : null
+  // A URL is typed by hand and shared in chat messages. An old link with
+  // ?scope=both reads as "no scope filter" rather than an error page, which
+  // is what it meant when the list was one pool.
+  return value === 'national' || value === 'state' ? value : null
 }
 
 function parseSort(value: string | null): SortValue {

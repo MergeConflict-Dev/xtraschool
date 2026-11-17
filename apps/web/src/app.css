@@ -1441,6 +1441,26 @@ a.es-btn {
   color: var(--muted);
 }
 
+/* The pronunciation, for the national first round. Slashes are drawn in CSS
+   rather than stored with the value: they are how a dictionary presents a
+   transcription, not part of it, and baking them into the column would send
+   them to the examiner's stage and into every export. */
+.es-wordCell__phonetic {
+  font-size: 13px;
+  color: var(--text2, var(--muted));
+  /* IPA is not in every UI font, and a missing glyph here is an unreadable
+     transcription rather than an ugly one. */
+  font-family: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Segoe UI', serif;
+}
+
+.es-wordCell__phonetic::before {
+  content: '/';
+}
+
+.es-wordCell__phonetic::after {
+  content: '/';
+}
+
 /* The date over whether there is a recording. */
 .es-stack {
   display: flex;

@@ -191,7 +191,6 @@ export function WordFilterBar({
             { value: '', label: 'Any' },
             { value: 'national', label: 'National' },
             { value: 'state', label: 'State' },
-            { value: 'both', label: 'Both' },
           ]}
           onPick={(value) =>
             setFilter({ scope: value === '' ? null : (value as WordFilters['scope']) })

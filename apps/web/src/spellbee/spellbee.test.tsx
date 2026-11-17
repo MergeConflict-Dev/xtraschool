@@ -16,7 +16,7 @@ function aWord(overrides: Partial<WordOut> = {}): WordOut {
     word: 'atlas',
     meaning: 'a book of maps',
     level: 1,
-    scope: 'both',
+    scope: 'state',
     has_audio: false,
     audio_url: null,
     audio_hash: null,
@@ -72,6 +72,27 @@ function levelFilter(): HTMLElement {
 }
 
 describe('the word list', () => {
+  it('shows a word’s pronunciation beside it', async () => {
+    // The national first round shows the transcription instead of playing
+    // the word, so it is the only thing on that row an organiser can check
+    // the round against. A row that showed everything but that would be a
+    // row they have to open to review.
+    listReturns([aWord({ word: 'abacus', phonetic: 'ˈæb.ə.kəs' })], 1)
+    renderSpellBee()
+
+    expect(await screen.findByText('ˈæb.ə.kəs')).toBeInTheDocument()
+  })
+
+  it('leaves the row alone when there is no pronunciation', async () => {
+    // Most words have none. An empty pair of slashes on every row would be
+    // noise on several thousand rows to serve a few hundred.
+    listReturns([aWord()], 1)
+    const { container } = renderSpellBee()
+
+    await screen.findByText('atlas')
+    expect(container.querySelector('.es-wordCell__phonetic')).toBeNull()
+  })
+
   it('shows the words, and the count on the card', async () => {
     // The count used to be a sentence under the title. It lives on the
     // cards now, which carry it per level and per class and follow the

@@ -88,6 +88,17 @@ export function WordTable({ words, speaker, withMeaning, onEdit, onRemove, empty
               </Pill>
             )}
           </span>
+          {/*
+            Beside the word, the way a dictionary prints it, rather than in
+            a column of its own: only the national first round carries one,
+            so a column would be empty on all but a few hundred rows of
+            several thousand.
+          */}
+          {word.phonetic && (
+            <span className="es-wordCell__phonetic" lang="en-fonipa">
+              {word.phonetic}
+            </span>
+          )}
           <span className="es-wordCell__meaning">
             {word.meaning ?? <span className="es-dash">No meaning added</span>}
           </span>
@@ -197,5 +208,4 @@ export function WordTable({ words, speaker, withMeaning, onEdit, onRemove, empty
 const SCOPE_LABEL: Record<WordOut['scope'], string> = {
   national: 'National',
   state: 'State',
-  both: 'Both',
 }
