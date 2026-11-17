@@ -253,5 +253,45 @@ jobs:
             -H 'Content-Type: application/json' \
             -d '{"email":"deploy-smoke-test@example.com"}'
 
+          # SH-007. The security headers are configuration, not code: they
+          # live in firebase.json and in a middleware, and nothing a test
+          # suite can run proves they survived the deploy. A rewrite rule
+          # that stops matching, or a header block edited on one site and
+          # not the other, is invisible until somebody thinks to look.
+          #
+          # Asked of the portal and of the API separately because they are
+          # served by different things -- Hosting and Cloud Run -- and each
+          # sets its own.
+          header_check() {
+            name="$1"; url="$2"; shift 2
+            # Inside `if`, so that a curl failure reports which URL did not
+            # answer rather than aborting the step on pipefail with nothing
+            # printed at all.
+            if ! headers="$(curl -sSL -D - -o /dev/null --max-time 30 "${url}")"; then
+              echo "  FAIL  ${name} did not answer at ${url}"
+              return 1
+            fi
+            headers="$(printf '%s' "${headers}" | tr -d '\r')"
+            for needle in "$@"; do
+              if ! printf '%s' "${headers}" | grep -qiF "${needle}"; then
+                echo "  FAIL  ${name} did not serve: ${needle}"
+                printf '%s\n' "${headers}"
+                return 1
+              fi
+            done
+            echo "  ok    ${name} security headers"
+          }
+
+          header_check "portal" "https://${{ needs.plan.outputs.site }}.web.app/" \
+            "content-security-policy:" \
+            "frame-ancestors 'none'" \
+            "strict-transport-security:" \
+            "x-content-type-options: nosniff"
+
+          header_check "api" "${api_url}/health" \
+            "content-security-policy:" \
+            "strict-transport-security:" \
+            "x-content-type-options: nosniff"
+
           echo "::notice::Portal https://${{ needs.plan.outputs.site }}.web.app"
           echo "::notice::API ${api_url}"

@@ -1,0 +1,119 @@
+name: Security
+
+# SH-007. Three questions, asked on every pull request and again every week.
+#
+# The weekly run is not redundant. A dependency that was clean when it merged
+# becomes vulnerable the day somebody publishes an advisory about it, and no
+# push to this repository will notice. Monday morning, before anyone starts.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # 04:00 UTC is 09:30 in Asia/Kolkata, where the team is.
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22.18.0"
+  # Matches the rev pinned in .pre-commit-config.yaml. The two scans share
+  # .gitleaksignore, and a fingerprint written by one version is not
+  # guaranteed to be understood by another.
+  GITLEAKS_VERSION: "8.30.0"
+
+jobs:
+  secrets:
+    name: Secrets — the whole history
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # The pre-commit hook scans what is being committed, which protects
+      # only the people who ran `pre-commit install`. This scans every commit
+      # that has ever been pushed, which is the set that matters once
+      # something is already in the repository.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The binary, not gitleaks-action: that action asks organisation-owned
+      # repositories for a licence key, and a secret scan that fails because
+      # of billing is a secret scan that gets switched off.
+      - name: Install gitleaks
+        run: |
+          set -euo pipefail
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL "$url" | tar -xz -C /usr/local/bin gitleaks
+          gitleaks version
+
+      # --redact so a finding does not print the secret into a public build
+      # log, which would publish it far more effectively than the commit did.
+      - name: Scan
+        run: gitleaks git --redact --no-banner -v .
+
+  python-dependencies:
+    name: Python — known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      # Audit the lockfile, not an installed environment: the lock is what CI
+      # and the container install from, so it is the thing whose contents are
+      # actually going to run. --no-deps for the same reason -- the set is
+      # already fully resolved and pip must not be allowed to pick anything
+      # that is not in it.
+      #
+      # To accept a finding deliberately, add --ignore-vuln GHSA-xxxx with a
+      # comment saying why and when to look again.
+      - name: pip-audit
+        run: |
+          set -euo pipefail
+          uv export --format requirements-txt --no-emit-project --no-hashes -o requirements.txt
+          uvx pip-audit --disable-pip --no-deps -r requirements.txt
+
+  javascript-dependencies:
+    name: JavaScript — known vulnerabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Everything, not --prod. Electron is a devDependency of the examiner
+      # app and ships inside the installer regardless of which list it is on,
+      # so the distinction npm draws is the wrong one here.
+      #
+      # high and above fails. Moderate findings are reported by the same
+      # command run by hand and are not worth blocking a release on; if one
+      # matters, it will be an advisory somebody raises, not a number.
+      # To accept one deliberately, use pnpm.auditConfig.ignoreCves in the
+      # root package.json, with a comment.
+      - name: pnpm audit
+        run: pnpm audit --audit-level high
