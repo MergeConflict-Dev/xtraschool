@@ -3,10 +3,10 @@ import { Button, Input, toast } from '@extraschool/ui'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { z } from 'zod'
 
 import { api, errorCode, errorMessage } from '../api/client'
 import { Logo } from '../components/Logo'
+import { z } from '../zod'
 
 /**
  * MIN_PASSWORD_LENGTH in the API's settings, whose default this is. The

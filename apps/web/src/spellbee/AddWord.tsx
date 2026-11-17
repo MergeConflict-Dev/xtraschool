@@ -2,9 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Card, Input, Select, toast } from '@extraschool/ui'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { z } from 'zod'
 
 import { errorCode, errorMessage } from '../api/client'
+import { z } from '../zod'
 import { useCreateWord } from './useWords'
 
 /**

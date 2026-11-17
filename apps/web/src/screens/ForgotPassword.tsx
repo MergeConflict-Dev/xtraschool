@@ -3,10 +3,10 @@ import { Button, Input } from '@extraschool/ui'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
-import { z } from 'zod'
 
 import { api, errorMessage } from '../api/client'
 import { Logo } from '../components/Logo'
+import { z } from '../zod'
 
 /**
  * password_reset_ttl_seconds in the API's settings, whose default this is.

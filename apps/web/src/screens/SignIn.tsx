@@ -3,11 +3,11 @@ import { Button, Input } from '@extraschool/ui'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { z } from 'zod'
 
 import { api, errorCode, errorMessage } from '../api/client'
 import { useSession } from '../auth/session'
 import { Logo } from '../components/Logo'
+import { z } from '../zod'
 
 const schema = z.object({
   email: z.email('Enter the email address you were given.'),

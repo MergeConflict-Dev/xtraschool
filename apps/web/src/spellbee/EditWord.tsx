@@ -3,9 +3,9 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Input, Select, SlideOver, toast } from '@extraschool/ui'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { z } from 'zod'
 
 import { errorCode, errorMessage } from '../api/client'
+import { z } from '../zod'
 import { useUpdateWord } from './useWords'
 
 const schema = z

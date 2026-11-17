@@ -1,0 +1,125 @@
+import { themeBootstrapScript } from '@extraschool/ui'
+import { describe, expect, it } from 'vitest'
+
+// ?raw rather than a JSON import: firebase.json sits beside the app, outside
+// `rootDir`, and importing it as a module would fail `tsc --build`. Same
+// trick index.test.ts uses to read index.html.
+import firebaseJson from '../firebase.json?raw'
+
+interface HostingHeader {
+  key: string
+  value: string
+}
+
+interface HostingSite {
+  site: string
+  headers: { source: string; headers: HostingHeader[] }[]
+}
+
+const sites = (JSON.parse(firebaseJson) as { hosting: HostingSite[] }).hosting
+
+function securityHeaders(site: HostingSite): Map<string, string> {
+  const block = site.headers.find((entry) => entry.source === '**')
+  expect(block, `${site.site} has no '**' header block`).toBeDefined()
+  return new Map(block!.headers.map((header) => [header.key, header.value]))
+}
+
+/**
+ * What a browser would accept for the inline script, given its exact bytes.
+ *
+ * Web Crypto rather than node:crypto, so this file needs no Node types in a
+ * project that is otherwise browser-only -- the same reason index.test.ts
+ * reads index.html through `?raw` instead of node:fs.
+ */
+async function cspHash(script: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(script))
+  return `sha256-${btoa(String.fromCharCode(...new Uint8Array(digest)))}`
+}
+
+/**
+ * SH-007. The portal's content security policy is served by Firebase Hosting,
+ * so nothing in the app's own code can be made to depend on it -- and nothing
+ * in the test suite runs under it either, because jsdom does not enforce CSP.
+ *
+ * That leaves two ways for it to rot silently, and these are the two guards.
+ * The policy itself was checked the only way it can be: by serving the built
+ * dist under exactly these headers in a real Chromium and watching for
+ * violations.
+ */
+describe('the content security policy', () => {
+  it('allows the exact inline bootstrap index.html carries', async () => {
+    const expected = await cspHash(themeBootstrapScript)
+
+    for (const site of sites) {
+      const csp = securityHeaders(site).get('Content-Security-Policy') ?? ''
+      // If this fails, the bootstrap script changed and the policy did not.
+      // The hash to paste into firebase.json is in the message.
+      expect(csp, `${site.site} must allow '${expected}'`).toContain(expected)
+    }
+  })
+
+  it('denies everything it does not name', () => {
+    for (const site of sites) {
+      const csp = securityHeaders(site).get('Content-Security-Policy') ?? ''
+      expect(csp).toContain("default-src 'none'")
+      expect(csp).toContain("object-src 'none'")
+      expect(csp).toContain("base-uri 'none'")
+      // Clickjacking. There is no X-Frame-Options alongside it: every browser
+      // that can run this app honours frame-ancestors, and two headers saying
+      // the same thing is two headers that can disagree.
+      expect(csp).toContain("frame-ancestors 'none'")
+      // No 'unsafe-inline' and no 'unsafe-eval', ever. Either one gives most
+      // of the policy back to whoever gets a string onto the page.
+      expect(csp).not.toContain('unsafe-')
+    }
+  })
+
+  /**
+   * Staging and production are two objects in one file, with no way to share
+   * a value between them. A header added to the first and forgotten on the
+   * second would mean the environment nobody tests is the hardened one.
+   */
+  it('is the same on staging as on production', () => {
+    const [staging, production] = sites
+    expect(sites).toHaveLength(2)
+    expect([...securityHeaders(production!)]).toEqual([...securityHeaders(staging!)])
+  })
+
+  it('tells browsers to keep using https, and to trust nothing about a type', () => {
+    for (const site of sites) {
+      const headers = securityHeaders(site)
+      expect(headers.get('Strict-Transport-Security')).toMatch(/max-age=31536000/)
+      expect(headers.get('X-Content-Type-Options')).toBe('nosniff')
+    }
+  })
+})
+
+/**
+ * Zod 4 probes for `new Function` support when a schema is built, which the
+ * policy blocks. Zod catches it and carries on, so the only symptom is a
+ * violation report on every page load -- which is exactly the kind of noise
+ * that teaches people to ignore the report. src/zod.ts turns the JIT off
+ * before any schema exists; this keeps every screen going through it.
+ */
+describe('zod', () => {
+  const sources = import.meta.glob<string>('./**/*.{ts,tsx}', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  })
+
+  it('is imported through src/zod.ts and nowhere else', () => {
+    // A glob that stops matching would make this test pass for ever while
+    // checking nothing, so prove it reached the files first.
+    expect(Object.keys(sources)).toContain('./zod.ts')
+
+    // Test files are left out: they ship to nobody, and this file would
+    // otherwise match itself on the string it is looking for.
+    const direct = Object.entries(sources)
+      .filter(([path]) => path !== './zod.ts' && !path.includes('.test.'))
+      .filter(([, source]) => /from ['"]zod['"]/.test(source))
+      .map(([path]) => path)
+
+    expect(direct, 'import { z } from "../zod" instead').toEqual([])
+  })
+})
