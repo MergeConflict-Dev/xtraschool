@@ -305,6 +305,7 @@ Rules: numeric marks `numeric(8,3)`; ranks computed in SQL with `RANK()` so ties
 ### 7.2 Security and privacy
 - Children's data: only roll number, name, school, organiser, state, class; images of work only; per-evaluation export and deletion; retention 24 months default; provider contracts exclude training on submitted data; India-region hosting.
 - Signed URLs 15 min; private buckets; TLS 1.2+; HSTS; secrets in Secret Manager; dependency scanning (Dependabot, `pip-audit`, `npm audit`); OWASP ASVS L2 checklist before release.
+- The checklist is `docs/security/asvs-l2.md` (SH-007). It is kept as a list of what is true and what is missing, not a list of ticks, and it is the input to the pre-release review (SH-025).
 
 ### 7.3 Observability
 - Structured JSON logs (structlog), OpenTelemetry traces (API → worker → model call), Sentry for errors on all three apps, dashboards: queue depth, scoring throughput, model latency and cost per folder, error rate, p95 latency.
