@@ -22,7 +22,13 @@
 # generic-api-key fires on GOOGLE_APPLICATION_CREDENTIALS= — an EMPTY value.
 # The path to a key file is filled in locally and the file itself never enters
 # the repository; production has no key at all (ADR 0004).
-.env.example:generic-api-key:56
+#
+# 56 until SH-017, and stale long before that: the line is at 67 and has been
+# since the file grew. Nobody noticed because the pre-commit hook scans the
+# staged patch, so an unchanged line is never looked at again — the entry only
+# earns its keep when somebody runs `gitleaks dir .`, which is exactly what
+# the note above tells them to do.
+.env.example:generic-api-key:67
 
 # The same false positive, in history rather than in the working tree.
 #
