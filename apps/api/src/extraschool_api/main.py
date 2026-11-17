@@ -18,6 +18,7 @@ from fastapi.routing import APIRoute
 
 from extraschool_api.api.errors import register_error_handlers
 from extraschool_api.api.middleware import RequestContextMiddleware, configure_logging
+from extraschool_api.api.security_headers import SecurityHeadersMiddleware
 from extraschool_api.db import dispose_engine, init_engine
 from extraschool_api.routers import (
     auth,
@@ -121,8 +122,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
 
-    # Order matters: this is outermost, so the request id exists before any
-    # other middleware or handler can want to log one.
+    # Order matters, and reads backwards: Starlette's add_middleware inserts
+    # each one at the front of the stack, so the last registered is the
+    # outermost. Registering this first puts it closest to the handlers,
+    # which is what it is for -- the request id exists before any handler or
+    # dependency can want to log one.
     app.add_middleware(RequestContextMiddleware)
 
     if settings.cors_origins:
@@ -138,6 +142,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             allow_headers=["Content-Type", "X-Request-Id", "X-CSRF-Token"],
             expose_headers=["X-Request-Id"],
         )
+
+    # Last, and therefore outermost of the three: a CORS preflight and a 404
+    # are responses too, and they are the ones a reader would forget to cover
+    # by hand. The 500 for an unhandled exception is written further out than
+    # any middleware; errors.py covers that one.
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        # Local has no TLS, and HSTS on http://localhost would pin that
+        # origin to https in the developer's browser for a year.
+        hsts=settings.environment != "local",
+        csp_exempt=(app.docs_url,) if app.docs_url else (),
+    )
 
     register_error_handlers(app)
 

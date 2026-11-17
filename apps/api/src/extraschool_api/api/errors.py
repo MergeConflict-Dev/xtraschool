@@ -22,6 +22,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from extraschool_api.api.security_headers import headers_for_error_responses
+
 CONTENT_TYPE = "application/problem+json"
 
 
@@ -140,8 +142,16 @@ def problem_response(
         body["request_id"] = request_id
     if errors:
         body["errors"] = errors
+    # Security headers are merged here rather than left to the middleware,
+    # because an unhandled exception is answered above it -- the docstring
+    # on headers_for_error_responses has the detail. The caller's own
+    # headers win: a 401 carries WWW-Authenticate and a 429 a Retry-After,
+    # and neither is negotiable.
     return JSONResponse(
-        status_code=status_code, content=body, media_type=CONTENT_TYPE, headers=headers
+        status_code=status_code,
+        content=body,
+        media_type=CONTENT_TYPE,
+        headers={**headers_for_error_responses(), **(headers or {})},
     )
 
 
