@@ -245,7 +245,37 @@ and `alan` is the one chosen, so a fresh integration buys nothing here.
 
 ### The plan — `say_as` on the word, edited in the portal
 
-Agreed 2026-11-17. The next piece of work on this.
+~~Agreed 2026-11-17.~~ **Dropped 2026-11-18, before any of it was built.**
+
+What shipped instead, the same day, is the pair of acoustic fixes below —
+fault 1 only. Fault 2, espeak reading 601 of 2,304 words differently from a
+curated lexicon, is **not fixed and is not being fixed by this**. The words
+it gets wrong stay wrong until something else addresses them, and the list
+of candidates from the scan (`brahnch`, `crahft`, `chahnt`, `advahnce`,
+`broadcahst`, `contrahst`, `accumplish`) is kept below only as a record of
+what a respelling would have looked like.
+
+Everything from the sentence after this one to the end of the section
+describes work that was **not** carried out. It is left in place because it
+records why a compiled espeak dictionary is the wrong mechanism and what
+the cache-key trap is — both of which were true, and the second of which
+`PIPELINE` now handles.
+
+The two fixes that did ship, and were the reason this section existed:
+
+- **200 ms lead-in silence** on every generated word. Piper left 46 ms at
+  the median and 9 ms at worst (CACOPHONY), and the start of playback ate
+  it.
+- **Loudness to RMS 0.23**, with a tanh soft knee above 0.85 and a 0.97
+  ceiling. Peak normalisation was not an option: every Piper file already
+  peaks at exactly 1.000, so only the average differs. Spread across words:
+  5.2 dB before, 0.4 dB after.
+
+Both live in `apps/examiner/src/main/tts/wav.ts`. The cache invalidation
+they needed is `PIPELINE`, a number folded into the cache key, plus a
+startup check that clears the cache whenever the app version changes, plus
+a **Reset audio** button in the bar for the machine that goes wrong on its
+own.
 
 **Why not a compiled espeak dictionary.** espeak-ng accepts a custom
 dictionary (`espeak-ng-data/en_dict`), which would fix all 601 at source, in

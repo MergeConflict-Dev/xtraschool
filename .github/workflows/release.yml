@@ -295,3 +295,7 @@ jobs:
           echo "1. Install it on a Windows machine and sign in." >> "$GITHUB_STEP_SUMMARY"
           echo "2. Run EX-018 against it: share the screen in Teams and in Zoom and confirm the examiner's card never appears." >> "$GITHUB_STEP_SUMMARY"
           echo "3. Publish the release. Channel: \`${{ steps.meta.outputs.channel }}\`." >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "> **Did this release change \`tts/wav.ts\` or \`forSynthesis\`?**" >> "$GITHUB_STEP_SUMMARY"
+          echo "> Then \`PIPELINE\` in \`tts/piper.ts\` had to go up in the same commit, or every" >> "$GITHUB_STEP_SUMMARY"
+          echo "> laptop keeps playing recordings the old build made. See DEVELOPMENT.md 3.7." >> "$GITHUB_STEP_SUMMARY"

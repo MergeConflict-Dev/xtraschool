@@ -232,6 +232,30 @@ check has to keep working.
 `audio_url` and `audio_hash` because an installed app already speaks that
 shape.
 
+> **⚠️ BEFORE TAGGING A RELEASE — raise `PIPELINE` if the audio changed.**
+>
+> `PIPELINE` is a number in `apps/examiner/src/main/tts/piper.ts`, and it is
+> part of every cached recording's filename. **Raise it in the same commit
+> as any change to `tts/wav.ts` or `forSynthesis`.**
+>
+> A recording is cached under a hash of the voice, the pipeline number and
+> the text. Change how a word is *processed* without moving that number and
+> the filename does not move either, so every laptop that has already said
+> the word plays the old recording for ever. Reinstalling does not help:
+> the cache lives in the user data folder, which an installer deliberately
+> leaves alone, exactly as it leaves the word list and unsent sessions.
+>
+> Two things catch a miss, and neither is a reason to skip this:
+>
+> - A test in `piper.test.ts` is pinned against the pre-padding hash, so the
+>   number cannot silently return to where it was.
+> - On startup the app compares its own version against
+>   `app_state.audio_built_by` and clears the whole cache when they differ,
+>   so a forgotten bump costs a needless regeneration rather than a wrong
+>   word. That is the safety net, not the mechanism — it regenerates every
+>   recording on every upgrade, where the number regenerates only what
+>   actually changed.
+
 ### 3.8 Transactional email (SMTP)
 
 One mailer service sends everything: examiner sign-in OTPs and portal password-reset links. It connects to the configured SMTP host on **port 587 with STARTTLS** — Cloud Run blocks outbound port 25, so 587 or 465 only. Host, username and app password live in Secret Manager and are never in the repo or in `.env` outside local development.
