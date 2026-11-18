@@ -216,6 +216,77 @@ class TestListing:
         assert (await client.get("/api/users?sort=last_login_at")).status_code == 422
 
 
+class TestNumberedPages:
+    """PT-002. The screen's pager jumps to a page; a cursor cannot.
+
+    DEVELOPMENT.md 3.2 allows offset paging for an admin table, and this is
+    the admin table it means.
+    """
+
+    async def test_a_page_can_be_asked_for_by_number(
+        self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
+    ) -> None:
+        await _as_admin(signed_in_as)
+        for index in range(5):
+            make_user(email=f"u{index}@school.example", name=f"User {index}")
+
+        second = (await client.get("/api/users?page=2&page_size=2&sort=name")).json()
+        first = (await client.get("/api/users?page=1&page_size=2&sort=name")).json()
+
+        assert len(second["data"]) == 2
+        # No overlap: page 2 is the next two rows, not the same two again.
+        assert not {u["id"] for u in first["data"]} & {u["id"] for u in second["data"]}
+
+    async def test_it_reports_a_total_so_the_pager_has_a_last_page(
+        self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
+    ) -> None:
+        await _as_admin(signed_in_as)
+        make_user(email="one@school.example", name="One")
+        make_user(email="two@school.example", name="Two")
+
+        meta = (await client.get("/api/users?page=1&page_size=1")).json()["meta"]
+        # Three, not two: the signed-in administrator is a user as well.
+        assert meta["total"] == 3
+
+    async def test_the_filters_still_apply(
+        self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
+    ) -> None:
+        """A pager that pages the unfiltered list is worse than no pager:
+        the count agrees with nothing on screen."""
+        await _as_admin(signed_in_as)
+        make_user(email="asha@school.example", name="Asha Venkatesh")
+        make_user(email="rohan@school.example", name="Rohan Kumar")
+
+        body = (await client.get("/api/users?page=1&q=venkat")).json()
+        assert [u["email"] for u in body["data"]] == ["asha@school.example"]
+
+    async def test_page_wins_over_cursor(
+        self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
+    ) -> None:
+        """Both cannot be honoured, and a client that sent both has already
+        decided. Erroring would make the screen's first request fragile for
+        no gain."""
+        await _as_admin(signed_in_as)
+        make_user(email="asha@school.example", name="Asha Venkatesh")
+
+        first = (await client.get("/api/users?limit=1&sort=name")).json()
+        cursor = first["meta"]["next_cursor"]
+        assert cursor
+
+        both = await client.get(f"/api/users?page=1&page_size=50&cursor={cursor}&sort=name")
+        assert both.status_code == 200
+        assert len(both.json()["data"]) >= 2
+
+    async def test_a_page_past_the_end_is_empty_rather_than_an_error(
+        self, client: AsyncClient, signed_in_as: SignIn
+    ) -> None:
+        """Somebody who filters while on page 6 lands here. An error would
+        read as a broken screen; an empty page reads as "nothing matches"."""
+        await _as_admin(signed_in_as)
+        body = (await client.get("/api/users?page=99")).json()
+        assert body["data"] == []
+
+
 class TestEditing:
     async def test_changes_a_name(
         self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]

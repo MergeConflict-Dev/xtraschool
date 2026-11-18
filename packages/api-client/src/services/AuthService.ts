@@ -2,9 +2,9 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_SignedIn_ } from '../models/Envelope_SignedIn_';
 import type { Envelope_UserOut_ } from '../models/Envelope_UserOut_';
-import type { extraschool_api__api__envelope__Envelope_Acknowledged___1 } from '../models/extraschool_api__api__envelope__Envelope_Acknowledged___1';
 import type { LoginIn } from '../models/LoginIn';
 import type { PasswordChangeIn } from '../models/PasswordChangeIn';
 import type { ResetConfirmIn } from '../models/ResetConfirmIn';
@@ -35,10 +35,10 @@ export class AuthService {
   }
   /**
    * Sign out
-   * @returns extraschool_api__api__envelope__Envelope_Acknowledged___1 Successful Response
+   * @returns Envelope_Acknowledged_ Successful Response
    * @throws ApiError
    */
-  public logout(): CancelablePromise<extraschool_api__api__envelope__Envelope_Acknowledged___1> {
+  public logout(): CancelablePromise<Envelope_Acknowledged_> {
     return this.httpRequest.request({
       method: 'POST',
       url: '/api/auth/logout',
@@ -93,14 +93,14 @@ export class AuthService {
    * Whoever followed the link proved they can read the mailbox, which is not
    * the same as proving they are the account holder. They sign in afterwards,
    * with the password they just chose.
-   * @returns extraschool_api__api__envelope__Envelope_Acknowledged___1 Successful Response
+   * @returns Envelope_Acknowledged_ Successful Response
    * @throws ApiError
    */
   public confirmReset({
     requestBody,
   }: {
     requestBody: ResetConfirmIn,
-  }): CancelablePromise<extraschool_api__api__envelope__Envelope_Acknowledged___1> {
+  }): CancelablePromise<Envelope_Acknowledged_> {
     return this.httpRequest.request({
       method: 'POST',
       url: '/api/auth/reset/confirm',
@@ -119,14 +119,14 @@ export class AuthService {
    * difference -- status, wording, even a measurably different latency -- turns
    * this into a way to ask whether a given person has an account here. They
    * are children's teachers and organisers; that is not a question to answer.
-   * @returns extraschool_api__api__envelope__Envelope_Acknowledged___1 Successful Response
+   * @returns Envelope_Acknowledged_ Successful Response
    * @throws ApiError
    */
   public requestReset({
     requestBody,
   }: {
     requestBody: ResetRequestIn,
-  }): CancelablePromise<extraschool_api__api__envelope__Envelope_Acknowledged___1> {
+  }): CancelablePromise<Envelope_Acknowledged_> {
     return this.httpRequest.request({
       method: 'POST',
       url: '/api/auth/reset/request',

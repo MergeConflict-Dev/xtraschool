@@ -2,8 +2,8 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { DeviceOut } from './DeviceOut';
 import type { ExaminerOut } from './ExaminerOut';
-import type { extraschool_api__routers__examiner_auth__DeviceOut } from './extraschool_api__routers__examiner_auth__DeviceOut';
 /**
  * The examiner and the device this token belongs to.
  *
@@ -15,6 +15,6 @@ import type { extraschool_api__routers__examiner_auth__DeviceOut } from './extra
  * rather than a failing test here.
  */
 export type MeOut = {
-  device: extraschool_api__routers__examiner_auth__DeviceOut;
+  device: DeviceOut;
   examiner: ExaminerOut;
 };

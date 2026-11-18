@@ -129,6 +129,32 @@ class TestOpenAPI:
         schema = (await client.get("/openapi.json")).json()
         assert schema["info"]["title"] == "ExtraSchool API"
 
+    async def test_no_schema_name_is_qualified_with_its_module(self, client: AsyncClient) -> None:
+        """Two schemas sharing a name is a silent break of the client.
+
+        FastAPI resolves the clash by qualifying BOTH with their module
+        paths, so `UserOut` becomes
+        `extraschool_api__routers__users__UserOut` and the name every
+        consumer imports simply vanishes -- including the one that was not
+        renamed and whose author did nothing wrong.
+
+        This has happened three times: UserOut (PT-001), SessionOut (PT-043)
+        and DeviceOut (found while building PT-002). Each was caught by
+        regenerating the client and reading the diff, which is a check that
+        depends on somebody looking.
+        """
+        schema = (await client.get("/openapi.json")).json()
+        # "extraschool_api__", not "__": a generic wrapper is legitimately
+        # called Envelope_list_DeviceDetail__, and FastAPI builds a
+        # qualified name from the module path, which always starts with
+        # the package.
+        qualified = [
+            name for name in schema["components"]["schemas"] if "extraschool_api__" in name
+        ]
+        assert qualified == [], (
+            f"these schema names collide; rename one of each pair (as UserDetail did): {qualified}"
+        )
+
     async def test_every_route_is_tagged(self, client: AsyncClient) -> None:
         """Tags become namespaces in the generated TypeScript client.
 

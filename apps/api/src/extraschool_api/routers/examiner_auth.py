@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, Header, Request, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from extraschool_api.api.deps import TaskQueueDep
-from extraschool_api.api.envelope import Envelope, envelope
+from extraschool_api.api.envelope import Acknowledged, Envelope, envelope
 from extraschool_api.api.errors import ErrorCode, ProblemError
 from extraschool_api.db import SessionDep, SettingsDep
 from extraschool_api.models.examiner import ExaminerDevice, ExaminerSession
@@ -100,10 +100,6 @@ class SignOutIn(BaseModel):
 
     #: True revokes every device, not only this one.
     everywhere: bool = False
-
-
-class Acknowledged(BaseModel):
-    ok: bool = True
 
 
 def _rid(request: Request) -> str | None:

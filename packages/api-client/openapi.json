@@ -1,6 +1,18 @@
 {
   "components": {
     "schemas": {
+      "Acknowledged": {
+        "description": "A body for endpoints that have nothing to say.\n\n204 would be the usual answer, but it forbids a body and the envelope is\nthe API's one response shape. One empty-ish object everywhere beats two\nshapes a client has to branch on.\n\nHere rather than in a router because it was in two of them, identically,\nand FastAPI resolves a name clash by qualifying BOTH schemas with their\nmodule paths -- so the generated client exported\n`extraschool_api__routers__auth__Acknowledged` and no clean name existed\nfor either. Found by the guard in test_conventions.",
+        "properties": {
+          "ok": {
+            "default": true,
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "title": "Acknowledged",
+        "type": "object"
+      },
       "Body_import_words": {
         "properties": {
           "file": {
@@ -14,6 +26,49 @@
           "file"
         ],
         "title": "Body_import_words",
+        "type": "object"
+      },
+      "DeviceDetail": {
+        "description": "An examiner's laptop, as the admin screen sees it.\n\nDeliberately NOT named `DeviceOut`, for the same reason UserDetail is not\n`UserOut`: examiner_auth already has a `DeviceOut`, and two schemas with\none name make FastAPI qualify both with their module path -- the client\nthen exports `extraschool_api__routers__users__DeviceOut` and the name a\nconsumer would import does not exist. It had already happened here;\ntest_conventions now fails on any qualified name rather than waiting for\nsomebody to notice a fourth time.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform",
+          "last_seen_at"
+        ],
+        "title": "DeviceDetail",
         "type": "object"
       },
       "DeviceIn": {
@@ -46,10 +101,34 @@
         "title": "DeviceIn",
         "type": "object"
       },
-      "Envelope_DeviceOut_": {
+      "DeviceOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "platform": {
+            "title": "Platform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "platform"
+        ],
+        "title": "DeviceOut",
+        "type": "object"
+      },
+      "Envelope_Acknowledged_": {
         "properties": {
           "data": {
-            "$ref": "#/components/schemas/extraschool_api__routers__users__DeviceOut"
+            "$ref": "#/components/schemas/Acknowledged"
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
@@ -58,7 +137,22 @@
         "required": [
           "data"
         ],
-        "title": "Envelope[DeviceOut]",
+        "title": "Envelope[Acknowledged]",
+        "type": "object"
+      },
+      "Envelope_DeviceDetail_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DeviceDetail"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[DeviceDetail]",
         "type": "object"
       },
       "Envelope_ExamSessionDetailOut_": {
@@ -301,11 +395,11 @@
         "title": "Envelope[WordOut]",
         "type": "object"
       },
-      "Envelope_list_DeviceOut__": {
+      "Envelope_list_DeviceDetail__": {
         "properties": {
           "data": {
             "items": {
-              "$ref": "#/components/schemas/extraschool_api__routers__users__DeviceOut"
+              "$ref": "#/components/schemas/DeviceDetail"
             },
             "title": "Data",
             "type": "array"
@@ -317,7 +411,7 @@
         "required": [
           "data"
         ],
-        "title": "Envelope[list[DeviceOut]]",
+        "title": "Envelope[list[DeviceDetail]]",
         "type": "object"
       },
       "ExamSessionDetailOut": {
@@ -739,7 +833,7 @@
         "description": "The examiner and the device this token belongs to.\n\nThe device is here because the desktop app shows \"signed in on\nDESKTOP-HALL\" and because an examiner who has been signed out remotely\nshould be able to see which machine the organiser revoked. Found by\nrunning contract.test.ts against this API: the client reads\n`me.device.name`, and an answer without it is a crash on their laptop\nrather than a failing test here.",
         "properties": {
           "device": {
-            "$ref": "#/components/schemas/extraschool_api__routers__examiner_auth__DeviceOut"
+            "$ref": "#/components/schemas/DeviceOut"
           },
           "examiner": {
             "$ref": "#/components/schemas/ExaminerOut"
@@ -1966,125 +2060,6 @@
         },
         "title": "WordPatch",
         "type": "object"
-      },
-      "extraschool_api__api__envelope__Envelope_Acknowledged___1": {
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/extraschool_api__routers__auth__Acknowledged"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/Meta"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "title": "Envelope[Acknowledged]",
-        "type": "object"
-      },
-      "extraschool_api__api__envelope__Envelope_Acknowledged___2": {
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/extraschool_api__routers__examiner_auth__Acknowledged"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/Meta"
-          }
-        },
-        "required": [
-          "data"
-        ],
-        "title": "Envelope[Acknowledged]",
-        "type": "object"
-      },
-      "extraschool_api__routers__auth__Acknowledged": {
-        "description": "A body for endpoints that have nothing to say.\n\n204 would be the usual answer, but it forbids a body and the envelope is\nthe API's one response shape. One empty-ish object everywhere beats two\nshapes a client has to branch on.",
-        "properties": {
-          "ok": {
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "title": "Acknowledged",
-        "type": "object"
-      },
-      "extraschool_api__routers__examiner_auth__Acknowledged": {
-        "properties": {
-          "ok": {
-            "default": true,
-            "title": "Ok",
-            "type": "boolean"
-          }
-        },
-        "title": "Acknowledged",
-        "type": "object"
-      },
-      "extraschool_api__routers__examiner_auth__DeviceOut": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "platform": {
-            "title": "Platform",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "platform"
-        ],
-        "title": "DeviceOut",
-        "type": "object"
-      },
-      "extraschool_api__routers__users__DeviceOut": {
-        "properties": {
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last_seen_at": {
-            "format": "date-time",
-            "title": "Last Seen At",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "platform": {
-            "title": "Platform",
-            "type": "string"
-          },
-          "revoked_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revoked At"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "platform",
-          "last_seen_at"
-        ],
-        "title": "DeviceOut",
-        "type": "object"
       }
     }
   },
@@ -2306,7 +2281,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___2"
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
                 }
               }
             },
@@ -2378,7 +2353,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___1"
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
                 }
               }
             },
@@ -2474,7 +2449,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___1"
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
                 }
               }
             },
@@ -2516,7 +2491,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/extraschool_api__api__envelope__Envelope_Acknowledged___1"
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
                 }
               }
             },
@@ -3176,6 +3151,7 @@
     },
     "/api/users": {
       "get": {
+        "description": "Cursor-paged by default; numbered when `page` is given.\n\nNumbered for PT-002, which is the admin table 3.2 makes the exception\nfor: an administrator hunting for one person jumps to a page rather than\nwalking to it. `page` wins over `cursor` rather than erroring, as it does\nfor words -- the two cannot both be honoured and a client that sent both\nhas already decided.",
         "operationId": "list_users",
         "parameters": [
           {
@@ -3231,6 +3207,37 @@
               ],
               "description": "Disabled accounts are included by default.",
               "title": "Is Active"
+            }
+          },
+          {
+            "description": "Numbered pages instead of a cursor, for the portal's users table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Numbered pages instead of a cursor, for the portal's users table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
             }
           },
           {
@@ -3521,7 +3528,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope_list_DeviceOut__"
+                  "$ref": "#/components/schemas/Envelope_list_DeviceDetail__"
                 }
               }
             },
@@ -3575,7 +3582,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope_DeviceOut_"
+                  "$ref": "#/components/schemas/Envelope_DeviceDetail_"
                 }
               }
             },

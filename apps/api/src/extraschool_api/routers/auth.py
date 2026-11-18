@@ -29,7 +29,7 @@ from extraschool_api.api.deps import (
     client_ip,
     set_session_cookies,
 )
-from extraschool_api.api.envelope import Envelope, envelope
+from extraschool_api.api.envelope import Acknowledged, Envelope, envelope
 from extraschool_api.db import SessionDep, SettingsDep
 from extraschool_api.models.user import User
 from extraschool_api.security.authorize import load_roles
@@ -104,17 +104,6 @@ class ResetRequestIn(BaseModel):
 class ResetConfirmIn(BaseModel):
     token: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
-
-
-class Acknowledged(BaseModel):
-    """A body for endpoints that have nothing to say.
-
-    204 would be the usual answer, but it forbids a body and the envelope is
-    the API's one response shape. One empty-ish object everywhere beats two
-    shapes a client has to branch on.
-    """
-
-    ok: bool = True
 
 
 def _rid(request: Request) -> str | None:

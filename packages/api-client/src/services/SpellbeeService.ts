@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { Body_import_words } from '../models/Body_import_words';
+import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_ExamSessionDetailOut_ } from '../models/Envelope_ExamSessionDetailOut_';
 import type { Envelope_ImportReportOut_ } from '../models/Envelope_ImportReportOut_';
 import type { Envelope_MeOut_ } from '../models/Envelope_MeOut_';
@@ -14,7 +15,6 @@ import type { Envelope_SyncDeltaOut_ } from '../models/Envelope_SyncDeltaOut_';
 import type { Envelope_SyncStatusOut_ } from '../models/Envelope_SyncStatusOut_';
 import type { Envelope_WordCountsOut_ } from '../models/Envelope_WordCountsOut_';
 import type { Envelope_WordOut_ } from '../models/Envelope_WordOut_';
-import type { extraschool_api__api__envelope__Envelope_Acknowledged___2 } from '../models/extraschool_api__api__envelope__Envelope_Acknowledged___2';
 import type { Page_ExamSessionOut_ } from '../models/Page_ExamSessionOut_';
 import type { Page_WordOut_ } from '../models/Page_WordOut_';
 import type { RefreshIn } from '../models/RefreshIn';
@@ -124,7 +124,7 @@ export class SpellbeeService {
   }
   /**
    * Sign out
-   * @returns extraschool_api__api__envelope__Envelope_Acknowledged___2 Successful Response
+   * @returns Envelope_Acknowledged_ Successful Response
    * @throws ApiError
    */
   public signOut({
@@ -133,7 +133,7 @@ export class SpellbeeService {
   }: {
     requestBody: SignOutIn,
     authorization?: (string | null),
-  }): CancelablePromise<extraschool_api__api__envelope__Envelope_Acknowledged___2> {
+  }): CancelablePromise<Envelope_Acknowledged_> {
     return this.httpRequest.request({
       method: 'POST',
       url: '/api/auth/examiner/signout',

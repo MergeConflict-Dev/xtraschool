@@ -21,9 +21,14 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from extraschool_api.api.deps import Principal, TaskQueueDep, require
 from extraschool_api.api.envelope import Envelope, Page, envelope
 from extraschool_api.api.errors import ErrorCode, ProblemError
-from extraschool_api.api.pagination import PageParamsDep
+from extraschool_api.api.pagination import (
+    DEFAULT_PAGE_SIZE,
+    MAX_LIMIT,
+    OffsetParams,
+    PageParamsDep,
+)
 from extraschool_api.db import SessionDep, SettingsDep
-from extraschool_api.models.examiner import ExaminerDevice  # noqa: F401 - DeviceOut reads it
+from extraschool_api.models.examiner import ExaminerDevice  # noqa: F401 - DeviceDetail reads it
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.permissions import Permission, Role
@@ -139,7 +144,39 @@ async def list_users(
     is_active: Annotated[
         bool | None, Query(description="Disabled accounts are included by default.")
     ] = None,
+    page: Annotated[
+        int | None,
+        Query(
+            ge=1,
+            description=(
+                "Numbered pages instead of a cursor, for the portal's users "
+                "table. Section 3.2 allows this for admin tables under 10k "
+                "rows; above that it is a 422. Ignores ?cursor=."
+            ),
+        ),
+    ] = None,
+    page_size: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_PAGE_SIZE,
 ) -> Page[UserDetail]:
+    """Cursor-paged by default; numbered when `page` is given.
+
+    Numbered for PT-002, which is the admin table 3.2 makes the exception
+    for: an administrator hunting for one person jumps to a page rather than
+    walking to it. `page` wins over `cursor` rather than erroring, as it does
+    for words -- the two cannot both be honoured and a client that sent both
+    has already decided.
+    """
+    if page is not None:
+        numbered, grants = await service.list_users_by_page(
+            session,
+            params=OffsetParams(page=page, page_size=page_size, sort=params.sort),
+            q=q,
+            role=role,
+            is_active=is_active,
+        )
+        rows = [UserDetail.of(user, grants.get(user.id, [])) for user in numbered.rows]
+        meta = numbered.meta.model_copy(update={"request_id": _rid(request)})
+        return Page[UserDetail](data=rows, meta=meta)
+
     result, grants = await service.list_users(
         session, params=params, q=q, role=role, is_active=is_active
     )
@@ -287,7 +324,18 @@ def _refuse_self(principal: Principal, user_id: uuid.UUID, action: str) -> None:
 # a second place to remember to guard.
 
 
-class DeviceOut(BaseModel):
+class DeviceDetail(BaseModel):
+    """An examiner's laptop, as the admin screen sees it.
+
+    Deliberately NOT named `DeviceOut`, for the same reason UserDetail is not
+    `UserOut`: examiner_auth already has a `DeviceOut`, and two schemas with
+    one name make FastAPI qualify both with their module path -- the client
+    then exports `extraschool_api__routers__users__DeviceOut` and the name a
+    consumer would import does not exist. It had already happened here;
+    test_conventions now fails on any qualified name rather than waiting for
+    somebody to notice a fourth time.
+    """
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -303,11 +351,11 @@ ManageExaminersDep = Annotated[Principal, Depends(require(Permission.EXAMINERS_M
 @router.get(
     "/{user_id}/devices",
     summary="An examiner's devices",
-    response_model=Envelope[list[DeviceOut]],
+    response_model=Envelope[list[DeviceDetail]],
 )
 async def list_devices(
     request: Request, session: SessionDep, _principal: ManageExaminersDep, user_id: uuid.UUID
-) -> Envelope[list[DeviceOut]]:
+) -> Envelope[list[DeviceDetail]]:
     """Name, operating system and when it was last used.
 
     Revoked devices are included. An organiser working out which laptop went
@@ -316,13 +364,13 @@ async def list_devices(
     """
     await service.get_user(session, user_id)  # 404s for an unknown or removed user
     devices = await service.list_devices(session, user_id)
-    return envelope([DeviceOut.model_validate(d) for d in devices], _rid(request))
+    return envelope([DeviceDetail.model_validate(d) for d in devices], _rid(request))
 
 
 @router.post(
     "/{user_id}/devices/{device_id}/revoke",
     summary="Revoke a device",
-    response_model=Envelope[DeviceOut],
+    response_model=Envelope[DeviceDetail],
 )
 async def revoke_device(
     request: Request,
@@ -330,7 +378,7 @@ async def revoke_device(
     _principal: ManageExaminersDep,
     user_id: uuid.UUID,
     device_id: uuid.UUID,
-) -> Envelope[DeviceOut]:
+) -> Envelope[DeviceDetail]:
     """Signs that laptop out, now.
 
     The tokens are rows rather than signed blobs (security/tokens.py), so
@@ -343,4 +391,4 @@ async def revoke_device(
     a session rather than the person.
     """
     device = await service.revoke_device(session, user_id, device_id)
-    return envelope(DeviceOut.model_validate(device), _rid(request))
+    return envelope(DeviceDetail.model_validate(device), _rid(request))

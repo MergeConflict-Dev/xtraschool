@@ -29,7 +29,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
-from extraschool_api.api.pagination import PageParams, PageResult, Sorting, paginate
+from extraschool_api.api.pagination import (
+    OffsetParams,
+    OffsetResult,
+    PageParams,
+    PageResult,
+    Sorting,
+    paginate,
+    paginate_by_offset,
+)
 from extraschool_api.models.examiner import ExaminerDevice
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
@@ -117,6 +125,30 @@ async def list_users(
     per row.
     """
     page = await paginate(
+        db, repo.listing(q=q, role=role, is_active=is_active), params=params, sorting=SORTING
+    )
+    grants = await repo.grants_for_many(db, [user.id for user in page.rows])
+    return page, grants
+
+
+async def list_users_by_page(
+    db: AsyncSession,
+    *,
+    params: OffsetParams,
+    q: str | None = None,
+    role: Role | None = None,
+    is_active: bool | None = None,
+) -> tuple[OffsetResult[User], dict[uuid.UUID, list[RoleGrant]]]:
+    """The same list, numbered.
+
+    Added for PT-002. The users screen is the admin table DEVELOPMENT.md 3.2
+    makes the offset exception for: an administrator looking for one person
+    jumps to a page, and a cursor cannot express "page 7" without having
+    walked the six before it. `paginate_by_offset` refuses above 10k rows,
+    which is the guard that stops this spreading somewhere it does not
+    belong.
+    """
+    page = await paginate_by_offset(
         db, repo.listing(q=q, role=role, is_active=is_active), params=params, sorting=SORTING
     )
     grants = await repo.grants_for_many(db, [user.id for user in page.rows])
