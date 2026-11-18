@@ -1,12 +1,9 @@
 import type { Scope } from '@extraschool/api-client'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 
 /** PT-040's acceptance: 20 per page. */
 export const PAGE_SIZE = 20
-
-/** DEVELOPMENT.md 5: debounced search, 300 ms. */
-export const SEARCH_DEBOUNCE_MS = 300
 
 export const SORTS = [
   { value: 'word', label: 'Word A–Z' },
@@ -118,40 +115,4 @@ export function useWordFilters(): {
     filters.scope !== null
 
   return { filters, setFilter, reset, isFiltered }
-}
-
-/**
- * The search box types faster than the API can answer.
- *
- * The committed value trails the typed one by 300 ms. Returning both is the
- * point: the input stays responsive because it renders `text`, while the
- * query only moves when typing stops.
- */
-export function useDebounced(
-  initial: string,
-  commit: (value: string) => void,
-): [string, (value: string) => void] {
-  const [text, setText] = useState(initial)
-  const [known, setKnown] = useState(initial)
-
-  // The URL is the source of truth, so a Back press or a cleared filter has
-  // to pull the box with it -- otherwise the input keeps the old text while
-  // the list shows something else.
-  //
-  // Adjusted during render rather than in an effect. React documents this
-  // shape for exactly this case ("adjusting state when a prop changes"): it
-  // re-renders before touching the DOM, where an effect paints the stale
-  // value first and corrects it afterwards.
-  if (initial !== known) {
-    setKnown(initial)
-    setText(initial)
-  }
-
-  useEffect(() => {
-    if (text === initial) return
-    const timer = window.setTimeout(() => commit(text), SEARCH_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [text, initial, commit])
-
-  return [text, setText]
 }

@@ -1,7 +1,8 @@
 import { Card, Select } from '@extraschool/ui'
 
-import { SORTS, useDebounced, type SortValue, type WordFilters } from './filters'
-import { Pick } from './Pick'
+import { Pick } from '../filters/Pick'
+import { SearchBox } from '../filters/SearchBox'
+import { SORTS, type SortValue, type WordFilters } from './filters'
 import type { Speaker } from './useSpeak'
 
 interface Props {
@@ -27,28 +28,14 @@ export function WordFilterBar({
   setWithMeaning,
   classes,
 }: Props) {
-  const [text, setText] = useDebounced(filters.q, (value) => setFilter({ q: value }))
-
   return (
     <Card className="es-filters">
       <div className="es-filters__top">
-        <div className="es-search">
-          <span className="es-search__icon" aria-hidden="true">
-            {/* Inline rather than an icon font: two paths, and the CSP
-                allows no stylesheet host that would carry one. */}
-            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor">
-              <circle cx="7" cy="7" r="4.5" strokeWidth="1.6" />
-              <path d="M10.5 10.5 14 14" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </span>
-          <input
-            type="search"
-            aria-label="Search"
-            placeholder="Search word or meaning"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </div>
+        <SearchBox
+          value={filters.q}
+          onSearch={(value) => setFilter({ q: value })}
+          placeholder="Search word or meaning"
+        />
 
         {/* The voice belongs to playback, not to the filters, so it is
             tinted and set apart rather than sitting in the same row as

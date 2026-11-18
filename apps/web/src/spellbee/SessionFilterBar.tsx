@@ -1,7 +1,7 @@
 import { Card, Select } from '@extraschool/ui'
 
-import { useDebounced } from './filters'
-import { Pick, PickDate } from './Pick'
+import { Pick, PickDate } from '../filters/Pick'
+import { SearchBox } from '../filters/SearchBox'
 import { SESSION_SORTS, type SessionFilters, type SessionSortValue } from './sessionFilters'
 
 interface Props {
@@ -20,26 +20,14 @@ interface Props {
  * bug in the filter rather than as a feature.
  */
 export function SessionFilterBar({ filters, setFilter, reset, isFiltered }: Props) {
-  const [text, setText] = useDebounced(filters.q, (value) => setFilter({ q: value }))
-
   return (
     <Card className="es-filters">
       <div className="es-filters__top">
-        <div className="es-search">
-          <span className="es-search__icon" aria-hidden="true">
-            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor">
-              <circle cx="7" cy="7" r="4.5" strokeWidth="1.6" />
-              <path d="M10.5 10.5 14 14" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </span>
-          <input
-            type="search"
-            aria-label="Search"
-            placeholder="Search examiner name or email"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </div>
+        <SearchBox
+          value={filters.q}
+          onSearch={(value) => setFilter({ q: value })}
+          placeholder="Search examiner name or email"
+        />
       </div>
 
       <div className="es-filters__row">
