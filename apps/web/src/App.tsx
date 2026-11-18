@@ -8,6 +8,7 @@ import { SessionProvider } from './auth/session'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Shell } from './components/Shell'
 import { ChangePassword } from './screens/ChangePassword'
+import { EvaluationOverview } from './screens/EvaluationOverview'
 import { Evaluations } from './screens/Evaluations'
 import { ForgotPassword } from './screens/ForgotPassword'
 import { Modules } from './screens/Modules'
@@ -89,6 +90,10 @@ export function AppRoutes() {
           <Route path="/" element={<Navigate to="/modules" replace />} />
           <Route path="/modules" element={<Modules />} />
           <Route path="/evaluations" element={<Evaluations />} />
+          {/* `evaluationId`, matching the API's path parameter. The API
+              scopes grants by that name; keeping the portal's the same
+              means one word for one thing on both sides. */}
+          <Route path="/evaluations/:evaluationId" element={<EvaluationOverview />} />
           <Route path="/spell-bee" element={<SpellBee />} />
           {/* Nested under the module, so Shell's breadcrumbs read
               Modules / Spell Bee / Sessions without a TITLES entry. */}

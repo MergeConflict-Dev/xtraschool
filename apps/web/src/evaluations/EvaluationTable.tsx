@@ -21,13 +21,13 @@ export const MODULE_LABEL: Record<string, string> = {
   drawing: 'Drawing',
 }
 
-const STATUS_TONE = {
+export const STATUS_TONE = {
   open: 'success',
   finalised: 'accent',
   archived: 'neutral',
 } as const
 
-const STATUS_LABEL = {
+export const STATUS_LABEL = {
   open: 'Open',
   finalised: 'Finalised',
   archived: 'Archived',

@@ -43,9 +43,22 @@ export function crumbsFor(pathname: string): Crumb[] {
   let path = ''
   for (const segment of segments) {
     path += `/${segment}`
-    crumbs.push({ label: TITLES[segment] ?? titleCase(segment), to: path })
+    crumbs.push({ label: TITLES[segment] ?? labelFor(segment), to: path })
   }
   return crumbs
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * An id in the path is a contest, and "6bd5aa1c B68b 443d…" is not a crumb.
+ *
+ * The crumb is derived from the URL and the URL does not carry the name, so
+ * this says what the thing is rather than which one. The page's own heading
+ * names it, a line below.
+ */
+function labelFor(segment: string): string {
+  return UUID.test(segment) ? 'Contest' : titleCase(segment)
 }
 
 function titleCase(segment: string): string {

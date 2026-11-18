@@ -59,3 +59,40 @@ export function useSetPinned() {
     },
   })
 }
+
+/** One contest. Fetching it is also what makes it "recent" for this reader. */
+export function useEvaluation(evaluationId: string) {
+  return useQuery({
+    queryKey: [...EVALUATIONS_KEY, 'one', evaluationId] as const,
+    queryFn: () => api.evaluation.getEvaluation({ evaluationId }),
+  })
+}
+
+export const FOLDERS_KEY = ['evaluation-folders'] as const
+
+export function useFolderTree(evaluationId: string) {
+  return useQuery({
+    queryKey: [...FOLDERS_KEY, evaluationId] as const,
+    queryFn: () => api.evaluation.getTree({ evaluationId }),
+  })
+}
+
+export type LifecycleVerb = 'finalise' | 'archive' | 'reopen'
+
+/**
+ * Finalise, archive, reopen.
+ *
+ * One hook for the three because they share everything but the endpoint:
+ * each changes the status, each changes what the list and the shortlist
+ * say, and each answers with the contest as it now stands.
+ */
+export function useLifecycle(evaluationId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (verb: LifecycleVerb) => api.evaluation[verb]({ evaluationId }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: EVALUATIONS_KEY })
+      await queryClient.invalidateQueries({ queryKey: SHORTLIST_KEY })
+    },
+  })
+}

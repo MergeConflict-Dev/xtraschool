@@ -1,0 +1,206 @@
+import type { FolderNode } from '@extraschool/api-client'
+import {
+  Button,
+  Card,
+  ConfirmModal,
+  Pill,
+  StepStrip,
+  evaluationSteps,
+  toast,
+} from '@extraschool/ui'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+
+import { errorCode, errorMessage } from '../api/client'
+import { useCurrentSession } from '../auth/session'
+import { MODULE_LABEL, STATUS_LABEL, STATUS_TONE } from '../evaluations/EvaluationTable'
+import {
+  useEvaluation,
+  useFolderTree,
+  useLifecycle,
+  type LifecycleVerb,
+} from '../evaluations/useEvaluations'
+
+const WHEN = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+
+const CONFIRM: Record<LifecycleVerb, { title: string; message: string; label: string }> = {
+  finalise: {
+    title: 'Finalise this contest?',
+    message:
+      'The marks become final and the results may be published. It can be reopened if something turns out to be wrong.',
+    label: 'Finalise',
+  },
+  archive: {
+    title: 'Archive this contest?',
+    message:
+      'It moves out of the way and keeps everything in it. Reopen brings it back, and its name becomes free for a new contest meanwhile.',
+    label: 'Archive',
+  },
+  reopen: {
+    title: 'Reopen this contest?',
+    message: 'It goes back to open, and can be worked on and edited again.',
+    label: 'Reopen',
+  },
+}
+
+/**
+ * One contest: what it is, how it is organised, and the three things that
+ * can be done to its life.
+ *
+ * This is the first page of the contest, not the whole of PT-037. The
+ * Overview in DESIGN.md 3.5 is mostly numbers -- students, sheets uploaded,
+ * marked by the AI, checked by a person -- and every one of them counts a
+ * table that does not exist yet. What exists is the record (PT-003) and the
+ * folder tree (PT-008), so that is what is here. Before this, opening a
+ * contest from the list landed on "Not found", which reads as a broken link
+ * rather than as an unbuilt screen.
+ */
+export function EvaluationOverview() {
+  const { evaluationId = '' } = useParams()
+  const { role } = useCurrentSession()
+  const evaluation = useEvaluation(evaluationId)
+  const folders = useFolderTree(evaluationId)
+  const lifecycle = useLifecycle(evaluationId)
+  const [pending, setPending] = useState<LifecycleVerb | null>(null)
+
+  if (evaluation.isPending) {
+    return <div className="es-page es-muted">Loading…</div>
+  }
+
+  if (evaluation.isError) {
+    // 403 and 404 are different facts to the API and the same fact to the
+    // person: this is not a contest they can open. Saying "forbidden" would
+    // confirm that an id they guessed exists.
+    const gone = ['not_found', 'forbidden'].includes(errorCode(evaluation.error) ?? '')
+    return (
+      <div className="es-page">
+        <p className="es-notice" role="alert">
+          {gone
+            ? 'That contest does not exist, or you have not been given access to it.'
+            : errorMessage(evaluation.error, 'The contest could not be loaded.')}{' '}
+          <Link className="es-linkBtn" to="/evaluations">
+            Back to the list
+          </Link>
+        </p>
+      </div>
+    )
+  }
+
+  const contest = evaluation.data.data
+  const tree = folders.data?.data ?? []
+  // A courtesy, like every role check in the portal: the API decides, and
+  // answers 403 to anybody this lets through by mistake.
+  const mayEnd = role === 'admin' || role === 'organiser'
+
+  async function act(verb: LifecycleVerb) {
+    try {
+      await lifecycle.mutateAsync(verb)
+      toast.success(`${contest.name} is now ${verb === 'reopen' ? 'open' : `${verb}d`}.`)
+    } catch (error) {
+      toast.error(errorMessage(error, 'That could not be done. Try again.'))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  return (
+    <div className="es-page">
+      <header className="es-hero es-hero--plain">
+        <div className="es-hero__top">
+          <div>
+            <h1>{contest.name}</h1>
+            <p className="es-hero__lede">
+              {MODULE_LABEL[contest.module] ?? contest.module} · {contest.year}
+              {contest.theme ? ` · ${contest.theme}` : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="es-hero__bar">
+          <p className="es-hero__note">
+            <Pill tone={STATUS_TONE[contest.status] ?? 'neutral'} dot>
+              {STATUS_LABEL[contest.status] ?? contest.status}
+            </Pill>{' '}
+            <span className="es-muted">Added {WHEN.format(new Date(contest.created_at))}</span>
+          </p>
+
+          {mayEnd && (
+            <div className="es-hero__actions">
+              {contest.status === 'open' ? (
+                <>
+                  <Button variant="secondary" onClick={() => setPending('archive')}>
+                    Archive
+                  </Button>
+                  <Button variant="primary" onClick={() => setPending('finalise')}>
+                    Finalise
+                  </Button>
+                </>
+              ) : (
+                <>
+                  {contest.status === 'finalised' && (
+                    <Button variant="secondary" onClick={() => setPending('archive')}>
+                      Archive
+                    </Button>
+                  )}
+                  <Button variant="primary" onClick={() => setPending('reopen')}>
+                    Reopen
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* The path every contest walks (DESIGN.md principle 2). Only the
+          first step exists, so the rest are shown and not reachable --
+          which is the honest picture of where the module is. */}
+      <StepStrip label="Steps of this contest" steps={evaluationSteps('Overview')} />
+
+      <Card>
+        <h2 className="es-panelHeading">Folders</h2>
+        {folders.isPending ? (
+          <p className="es-muted">Loading…</p>
+        ) : folders.isError ? (
+          <p className="es-notice" role="alert">
+            {errorMessage(folders.error, 'The folders could not be loaded.')}
+          </p>
+        ) : tree.length === 0 ? (
+          <p className="es-muted">
+            No folders yet. They are built from the student master — one per state, and one per
+            class inside it — when it is uploaded.
+          </p>
+        ) : (
+          <FolderList nodes={tree} />
+        )}
+      </Card>
+
+      <ConfirmModal
+        open={pending !== null}
+        onCancel={() => setPending(null)}
+        onConfirm={() => void act(pending ?? 'reopen')}
+        loading={lifecycle.isPending}
+        title={CONFIRM[pending ?? 'reopen'].title}
+        message={CONFIRM[pending ?? 'reopen'].message}
+        confirmLabel={CONFIRM[pending ?? 'reopen'].label}
+      />
+    </div>
+  )
+}
+
+/** A real nested list, so a screen reader announces the depth for free. */
+function FolderList({ nodes }: { nodes: readonly FolderNode[] }) {
+  return (
+    <ul className="es-tree">
+      {nodes.map((node) => (
+        <li key={node.id}>
+          <span className="es-tree__row">
+            <span className="es-tree__name">{node.name}</span>
+            <span className="es-tree__kind">{node.kind === 'state' ? 'State' : 'Class'}</span>
+          </span>
+          {node.children && node.children.length > 0 && <FolderList nodes={node.children} />}
+        </li>
+      ))}
+    </ul>
+  )
+}

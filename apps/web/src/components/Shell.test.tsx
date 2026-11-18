@@ -33,6 +33,13 @@ describe('crumbsFor', () => {
     expect(last[last.length - 1]?.label).toBe('New thing')
   })
 
+  it('does not print an id as a crumb', () => {
+    // The URL carries the contest's id, not its name. A crumb reading
+    // "6bd5aa1c B68b 443d…" is worse than one that says what the thing is.
+    const crumbs = crumbsFor('/evaluations/6bd5aa1c-b68b-443d-9913-7a318ce481b9')
+    expect(crumbs.map((crumb) => crumb.label)).toEqual(['Modules', 'Evaluation', 'Contest'])
+  })
+
   it('survives the root path', () => {
     expect(crumbsFor('/')).toEqual([{ label: 'Modules', to: '/modules' }])
   })

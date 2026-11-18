@@ -1797,3 +1797,40 @@ a.es-btn {
 .es-pin[aria-pressed='true'] {
   color: var(--gold, #b8860b);
 }
+
+/* ------------------------------------- one contest (PT-003, PT-008) */
+
+/* The folder tree. Nested lists, indented by depth, with a rule down the
+   side so a class reads as belonging to the state above it. */
+.es-tree {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-tree .es-tree {
+  margin-left: 10px;
+  padding-left: 14px;
+  border-left: 1px solid var(--rule);
+}
+
+.es-tree__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+}
+
+.es-tree__name {
+  font-weight: 500;
+}
+
+.es-tree .es-tree .es-tree__name {
+  font-weight: 400;
+}
+
+.es-tree__kind {
+  font-size: 12px;
+  color: var(--faint);
+}
