@@ -128,7 +128,7 @@ jobs:
       # whether that fetch costs a download or nothing. Keyed on the script,
       # because that is where the versions and the digests live.
       - name: Cache Piper
-        uses: actions/cache@v4.2.3
+        uses: actions/cache@v6.1.0
         with:
           path: apps/examiner/resources/piper
           key: piper-${{ runner.os }}-${{ hashFiles('apps/examiner/scripts/fetch-piper.mjs') }}
@@ -274,7 +274,7 @@ jobs:
 
           echo "Release $id titled and described."
       - name: Keep the installer even if the release is discarded
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: examiner-${{ steps.meta.outputs.version }}-win
           path: |
