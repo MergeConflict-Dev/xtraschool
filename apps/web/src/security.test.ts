@@ -95,6 +95,51 @@ describe('the content security policy', () => {
 })
 
 /**
+ * Firebase matches a header rule against the REQUEST path, not the file it
+ * resolves to. The rule here used to be `/index.html`, which is the one URL
+ * nobody visits: `/` and every client-routed path fell through to Hosting's
+ * own one-hour default, so a returning browser could keep running the
+ * previous deploy for an hour -- and since the assets are hashed and
+ * immutable, the stale shell loaded stale assets that still existed and
+ * nothing looked wrong.
+ *
+ * Measured on staging before the change: /index.html no-cache, / and
+ * /spell-bee max-age=3600.
+ */
+describe('caching', () => {
+  function headerFor(site: HostingSite, source: string, key: string): string | undefined {
+    const block = site.headers.find((entry) => entry.source === source)
+    return block?.headers.find((header) => header.key === key)?.value
+  }
+
+  it('never caches the app shell, at any path', () => {
+    for (const site of sites) {
+      // On `**`, so it covers /spell-bee and /admin/users as well as /.
+      expect(headerFor(site, '**', 'Cache-Control')).toBe('no-cache')
+    }
+  })
+
+  it('still caches the hashed assets for a year', () => {
+    for (const site of sites) {
+      expect(headerFor(site, '/assets/**', 'Cache-Control')).toContain('immutable')
+    }
+  })
+
+  /**
+   * Both rules match a request for /assets/index-abc.js. Verified against the
+   * deployed site rather than assumed, because Firebase does not document it:
+   * the asset came back carrying the security headers from `**` AND
+   * `immutable` from `/assets/**`. Rules stack, and the later one wins a key.
+   */
+  it('orders the general rule before the specific one', () => {
+    for (const site of sites) {
+      const sources = site.headers.map((entry) => entry.source)
+      expect(sources.indexOf('**')).toBeLessThan(sources.indexOf('/assets/**'))
+    }
+  })
+})
+
+/**
  * Zod 4 probes for `new Function` support when a schema is built, which the
  * policy blocks. Zod catches it and carries on, so the only symptom is a
  * violation report on every page load -- which is exactly the kind of noise
