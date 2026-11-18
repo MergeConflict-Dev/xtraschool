@@ -22,6 +22,8 @@ import type { SyncDelta, SyncWord } from '../api/sync-contract'
 export const SyncKey = {
   version: 'words_version',
   lastSyncedAt: 'words_last_synced_at',
+  /** Which portal the words in this database came from. See `adoptPortal`. */
+  portal: 'words_portal',
 } as const
 
 export interface ApplyCounts {
@@ -153,6 +155,53 @@ export function wordsNeedingAudio(db: Database): SyncWord[] {
 /** Clears the local word list and the version. Used when the portal answers
  *  `sync_reset`: the version this machine holds is no longer a valid
  *  starting point, so the only correct move is to fetch everything again. */
+/**
+ * Make sure the word list belongs to the portal now configured.
+ *
+ * Sync is a delta by version, so a word that is simply *absent* from the
+ * portal is indistinguishable from one that has not changed: there is no
+ * instruction to delete it, and it stays for ever. Withdrawing a word is
+ * fine -- that is a soft delete, the version moves, and the delta carries
+ * it. Pointing the app at a different portal is not: the whole of the old
+ * portal's list is inherited permanently, mixed in with the new one's and
+ * indistinguishable from it on screen.
+ *
+ * Found on 2026-11-18 on a development machine that had synced against
+ * localhost and then against staging: 3,674 words from the first were still
+ * there, including 240 carrying a placeholder meaning that had never
+ * existed outside that laptop. The shipped build bakes one URL and cannot
+ * change it, which is why this had not bitten -- but the URL *does* change
+ * between builds, and the release that first points at production would
+ * have handed every upgraded laptop the whole of staging.
+ *
+ * So the list is stamped with its portal, and a portal it does not
+ * recognise means start again. Returns true when it dropped the list.
+ */
+export function adoptPortal(db: Database, portal: string, now: string): boolean {
+  const row = db.prepare(`SELECT value FROM sync_state WHERE key = ?`).get(SyncKey.portal) as
+    { value: string } | undefined
+
+  const current = (portal ?? '').trim()
+  if (row?.value === current) return false
+
+  // An unstamped database is either brand new, or one that synced before
+  // this existed. Both are only safe to keep if they are empty: anything
+  // already downloaded came from a portal nobody recorded, and guessing it
+  // was this one is the bug all over again.
+  const empty = (db.prepare(`SELECT count(*) AS n FROM words`).get() as { n: number }).n === 0
+  const stamping = row === undefined && empty
+
+  const run = db.transaction(() => {
+    if (!stamping) {
+      db.prepare(`DELETE FROM words`).run()
+      putState(db, SyncKey.version, '0', now)
+    }
+    putState(db, SyncKey.portal, current, now)
+  })
+  run()
+  return !stamping
+}
+
 export function resetWords(db: Database, now: string): void {
   const run = db.transaction(() => {
     // audio rows cascade from words; session_words does not reference them.

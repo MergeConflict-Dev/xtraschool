@@ -23,11 +23,28 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+
+import { polish } from './wav'
 
 /** Mirrors the voice in resources/. Part of the cache key, see `keyFor`. */
 export const VOICE = 'en_GB-alan-medium'
+
+/**
+ * The version of everything done to the audio after Piper writes it.
+ *
+ * Bumped whenever that processing changes, because otherwise it changes
+ * nothing anybody hears. The cache is a file per key, and the key is a hash
+ * of the voice and the text -- neither of which moves when the padding or
+ * the loudness curve does. Without this, a laptop that already said a word
+ * keeps playing the old recording for ever, and no amount of reinstalling
+ * helps: the cache lives in the user data folder, which an installer
+ * deliberately leaves alone.
+ *
+ * 1 was bare Piper output. 2 adds the 200 ms lead-in and RMS normalisation.
+ */
+export const PIPELINE = 2
 
 export interface PiperPaths {
   /** The directory holding `piper/piper.exe` and the .onnx model. */
@@ -50,7 +67,7 @@ export function keyFor(text: string): string {
   // what makes a clipped recording regenerate rather than be served from
   // its old name forever.
   return createHash('sha256')
-    .update(`${VOICE}\n${forSynthesis(text)}`)
+    .update(`${VOICE}\n${PIPELINE}\n${forSynthesis(text)}`)
     .digest('hex')
     .slice(0, 32)
 }
@@ -161,13 +178,30 @@ export class Piper {
         done(null)
       }, 5_000)
 
+      // Piper's file is not the file that gets played: it is padded and
+      // levelled first. Done here rather than at playback because it is the
+      // cached artefact that should be correct -- processing on every play
+      // would repeat the work for every replay, and a word is asked again
+      // precisely when the room did not hear it the first time.
+      const finish = async (): Promise<string | null> => {
+        if (!existsSync(target)) return null
+        try {
+          await writeFile(target, polish(await readFile(target)))
+        } catch {
+          // The raw file is still a usable word. Silence here is the trade
+          // this module makes everywhere: never fail a word over an
+          // improvement to it.
+        }
+        return target
+      }
+
       const onLine = (chunk: Buffer) => {
         // piper prints the output path per line it finishes.
         if (!chunk.toString().includes(name)) return
-        done(existsSync(target) ? target : null)
+        void finish().then(done, () => done(null))
       }
       const onError = () => done(null)
-      const onExit = () => done(existsSync(target) ? target : null)
+      const onExit = () => void finish().then(done, () => done(null))
 
       child.stdout.on('data', onLine)
       child.on('error', onError)
@@ -216,6 +250,40 @@ export class Piper {
   /** Called when the app quits. A live child would outlive the window. */
   stop(): void {
     this.#kill()
+  }
+
+  /**
+   * Throw away every recording this machine has made.
+   *
+   * Offered to the examiner because the cache has no other way out. A
+   * recording is named for its text, so changing a word orphans its file
+   * rather than replacing it, and `pruneAudio` sweeps only the .mp3 files
+   * the portal used to send -- a .wav written here is never collected. Over
+   * a season the folder only grows, and a word that cached badly stays bad.
+   *
+   * Safe at any time: the next word asked is generated again.
+   */
+  async clearCache(): Promise<number> {
+    let names: string[]
+    try {
+      names = await readdir(this.#paths.audioDir)
+    } catch {
+      // No folder means nothing has ever been spoken on this machine.
+      return 0
+    }
+
+    let removed = 0
+    for (const name of names) {
+      if (!name.endsWith('.wav')) continue
+      try {
+        await rm(join(this.#paths.audioDir, name), { force: true })
+        removed += 1
+      } catch {
+        // Held open by the player. It will still be here next time, and the
+        // count is what was actually removed.
+      }
+    }
+    return removed
   }
 
   /** Remove a cached file. Used when a word's text changes in the portal. */

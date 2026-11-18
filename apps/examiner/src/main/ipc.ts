@@ -200,6 +200,15 @@ export function registerIpc({
     speakPhrase(piper, sync.audioDir, text),
   )
 
+  // Refused mid-session for the same reason Sync is: the pool must not
+  // change under a child. Here the words would survive and only the
+  // recordings would go, but the first word after it would be a synthesis
+  // rather than a file, and the moment not to find that out is in a hall.
+  ipcMain.handle(IpcChannel.audioReset, async () => {
+    if (exam.current() !== null) return 0
+    return await piper.clearCache()
+  })
+
   // --- sync (EX-004, EX-005)
 
   ipcMain.handle(IpcChannel.syncState, () => sync.state())

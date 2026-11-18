@@ -1,10 +1,10 @@
-import { existsSync } from 'node:fs'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { forSynthesis, keyFor, Piper, VOICE } from './piper'
+import { forSynthesis, keyFor, PIPELINE, Piper, VOICE } from './piper'
 
 /**
  * Speaking a word locally.
@@ -40,6 +40,55 @@ describe('the cache key', () => {
 
   it('is stable for the same word', () => {
     expect(keyFor('atlas')).toBe(keyFor('atlas'))
+  })
+
+  it('moves when the processing after Piper moves', () => {
+    // The trap this exists to close. Padding and levelling change what is
+    // heard but not what is said, so without the pipeline in the key a
+    // laptop that already cached a word plays the old recording for ever
+    // -- and reinstalling does not help, because an installer deliberately
+    // leaves the user data folder alone.
+    //
+    // Pinned against the key as it stood before the padding and levelling
+    // landed, so raising PIPELINE without this failing is not possible.
+    const beforePipeline = createHash('sha256')
+      .update(
+        `${VOICE}
+${forSynthesis('atlas')}`,
+      )
+      .digest('hex')
+      .slice(0, 32)
+
+    expect(PIPELINE).toBeGreaterThanOrEqual(2)
+    expect(keyFor('atlas')).not.toBe(beforePipeline)
+  })
+})
+
+describe('clearing the cache', () => {
+  it('removes the recordings and reports how many', async () => {
+    const piper = new Piper({ resources: join(dir, 'nothing'), audioDir: dir })
+    writeFileSync(join(dir, `${keyFor('atlas')}.wav`), 'a')
+    writeFileSync(join(dir, `${keyFor('beacon')}.wav`), 'b')
+
+    await expect(piper.clearCache()).resolves.toBe(2)
+    expect(existsSync(join(dir, `${keyFor('atlas')}.wav`))).toBe(false)
+  })
+
+  it('leaves everything that is not a recording alone', async () => {
+    // The audio folder is also where the portal's .mp3 downloads land, and
+    // pruneAudio owns those. Two sweepers deleting each other's files is
+    // how a word goes silent for a reason nobody can reconstruct.
+    const piper = new Piper({ resources: join(dir, 'nothing'), audioDir: dir })
+    writeFileSync(join(dir, 'kept.mp3'), 'm')
+    writeFileSync(join(dir, `${keyFor('atlas')}.wav`), 'a')
+
+    await expect(piper.clearCache()).resolves.toBe(1)
+    expect(existsSync(join(dir, 'kept.mp3'))).toBe(true)
+  })
+
+  it('is fine on a machine that has never spoken a word', async () => {
+    const piper = new Piper({ resources: dir, audioDir: join(dir, 'never-made') })
+    await expect(piper.clearCache()).resolves.toBe(0)
   })
 })
 

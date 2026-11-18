@@ -89,6 +89,8 @@ export const IpcChannel = {
   audioGet: 'audio:get',
   /** Speak a phrase that is not on the word list (EX-017's pre-flight). */
   audioSay: 'audio:say',
+  /** Throw away every recording this machine has made. */
+  audioReset: 'audio:reset',
 
   // --- sync (EX-004, EX-005)
   syncState: 'sync:state',
@@ -171,6 +173,17 @@ export interface ExaminerApi {
    * is already sharing is exam content given away.
    */
   sayPhrase: (text: string) => Promise<{ bytes: Uint8Array; hash: string } | null>
+
+  /**
+   * Delete every cached recording. Resolves with how many files went.
+   *
+   * The cache has no other way out. A recording is named for the text it
+   * says, so correcting a word in the portal orphans the old file instead
+   * of replacing it, and nothing sweeps a .wav. Refused while a session is
+   * running, the same as Sync: a word is generated on first use, and the
+   * one moment not to discover that is in front of a child.
+   */
+  resetAudio: () => Promise<number>
 
   // --- sync (EX-004). The engine lives in main, beside the database it
   // writes to; the renderer starts it and watches.

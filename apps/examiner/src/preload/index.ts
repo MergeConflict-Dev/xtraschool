@@ -60,6 +60,8 @@ const api: ExaminerApi = {
       hash: string
     } | null>,
 
+  resetAudio: () => ipcRenderer.invoke(IpcChannel.audioReset) as Promise<number>,
+
   getSyncState: () => ipcRenderer.invoke(IpcChannel.syncState) as Promise<SyncState>,
   syncNow: () => ipcRenderer.invoke(IpcChannel.syncNow) as Promise<SyncOutcome>,
   checkForUpdates: () =>

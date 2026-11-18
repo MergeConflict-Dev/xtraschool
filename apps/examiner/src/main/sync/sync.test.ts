@@ -9,7 +9,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SyncDelta, SyncWord } from '../api/sync-contract'
 import { closeDatabase, openDatabase } from '../db'
 import type { Database as Db } from '../db'
-import { applyDelta, readLastSyncedAt, readVersion, resetWords, wordsNeedingAudio } from './apply'
+import {
+  adoptPortal,
+  applyDelta,
+  readLastSyncedAt,
+  readVersion,
+  resetWords,
+  wordsNeedingAudio,
+} from './apply'
 import { audioPath, downloadAll, downloadOne, pruneAudio } from './audio'
 
 /**
@@ -187,6 +194,65 @@ describe('resetting', () => {
     resetWords(db, NOW)
     expect(rows()).toHaveLength(0)
     expect(readVersion(db)).toBe(0)
+  })
+})
+
+describe('the portal the list came from', () => {
+  const STAGING = 'https://staging.example/api'
+  const PRODUCTION = 'https://live.example/api'
+
+  it('stamps an empty database without throwing anything away', () => {
+    expect(adoptPortal(db, STAGING, NOW)).toBe(false)
+    expect(rows()).toHaveLength(0)
+  })
+
+  it('leaves the list alone when the portal has not moved', () => {
+    adoptPortal(db, STAGING, NOW)
+    applyDelta(db, delta({ words: [word()], server_version: 12 }), NOW)
+
+    expect(adoptPortal(db, STAGING, NOW)).toBe(false)
+    expect(rows()).toHaveLength(1)
+    expect(readVersion(db)).toBe(12)
+  })
+
+  it('drops the list when the portal changes', () => {
+    // The real case: a build pointed at staging is replaced by one pointed
+    // at production. Sync is a delta, so staging's words are never
+    // mentioned again and would otherwise stay for ever -- mixed into
+    // production's list and indistinguishable from it on screen.
+    adoptPortal(db, STAGING, NOW)
+    applyDelta(db, delta({ words: [word()], server_version: 12 }), NOW)
+
+    expect(adoptPortal(db, PRODUCTION, NOW)).toBe(true)
+    expect(rows()).toHaveLength(0)
+    // The cursor goes with the words. Left at 12, the next sync would ask
+    // the new portal for changes since a version that means nothing there,
+    // and everything below it would simply never arrive.
+    expect(readVersion(db)).toBe(0)
+  })
+
+  it('drops a list that predates the stamp', () => {
+    // An installed app upgrading into this build has words and no stamp.
+    // They came from a portal nobody recorded, and assuming it was this one
+    // is the bug this exists to prevent.
+    applyDelta(db, delta({ words: [word()], server_version: 12 }), NOW)
+
+    expect(adoptPortal(db, STAGING, NOW)).toBe(true)
+    expect(rows()).toHaveLength(0)
+  })
+
+  it('remembers across calls, so it only drops once', () => {
+    applyDelta(db, delta({ words: [word()], server_version: 12 }), NOW)
+    adoptPortal(db, STAGING, NOW)
+
+    applyDelta(db, delta({ words: [word()], server_version: 20 }), NOW)
+    expect(adoptPortal(db, STAGING, NOW)).toBe(false)
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('does not care about surrounding whitespace', () => {
+    adoptPortal(db, STAGING, NOW)
+    expect(adoptPortal(db, `  ${STAGING}  `, NOW)).toBe(false)
   })
 })
 

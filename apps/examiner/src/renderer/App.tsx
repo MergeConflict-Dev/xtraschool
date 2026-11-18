@@ -55,6 +55,10 @@ export function App() {
   const [storage, setStorage] = useState<StorageStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
+  // The audio cache has no other way out: a recording is named for the text
+  // it says, so a corrected word orphans its file rather than replacing it.
+  const [confirmingReset, setConfirmingReset] = useState(false)
+  const [resetting, setResetting] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [session, setSession] = useState<SessionView | null>(null)
   /**
@@ -310,6 +314,22 @@ export function App() {
             {newWords.pending > 0 && !sync.syncing ? `Sync ${newWords.pending} new` : 'Sync words'}
           </Button>
 
+          {/* Beside Sync, because it is the other thing that changes what
+              the laptop holds, and because the two fail in opposite
+              directions: Sync fetches what is missing, this discards what
+              is stale. Refused during a session for the same reason Sync
+              is -- the first word after it is a synthesis rather than a
+              file, and a hall is not where to find that out. */}
+          <Button
+            className="shell__sync"
+            disabled={session !== null || resetting}
+            loading={resetting}
+            title={session !== null ? 'Not while a session is running' : undefined}
+            onClick={() => setConfirmingReset(true)}
+          >
+            Reset audio
+          </Button>
+
           {/* Out in the bar rather than inside the menu: appearance is
               flipped by the hour as the light in a hall changes, and a
               switch shows which one you are in as well as offering the
@@ -539,6 +559,34 @@ export function App() {
           )}
         </>
       )}
+
+      {/* Says what goes and what happens next, rather than asking whether
+          the examiner is sure -- which is a question nobody can answer
+          without the sentence this one is supposed to give them. */}
+      <ConfirmModal
+        open={confirmingReset}
+        onCancel={() => setConfirmingReset(false)}
+        onConfirm={() => {
+          setConfirmingReset(false)
+          setResetting(true)
+          void window.examiner
+            .resetAudio()
+            .then((removed) => {
+              toast.success(
+                removed === 0
+                  ? 'There was no saved audio to remove.'
+                  : `Removed ${removed} saved ${removed === 1 ? 'recording' : 'recordings'}. Each word is spoken again the next time it is asked.`,
+              )
+            })
+            .catch(() => toast.error('The saved audio could not be removed.'))
+            .finally(() => setResetting(false))
+        }}
+        title="Remove all saved audio"
+        message="Every recording saved on this computer is deleted. Nothing else goes: the word list, the pronunciations and any session waiting to upload all stay. Each word is spoken again, and saved again, the first time it is asked in a session."
+        confirmLabel="Remove all saved audio"
+        destructive
+        loading={resetting}
+      />
 
       <ConfirmModal
         open={confirmingSignOut}

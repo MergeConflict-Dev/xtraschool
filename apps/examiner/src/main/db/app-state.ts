@@ -13,9 +13,22 @@ export const AppStateKey = {
   shareChecklistSeen: 'share_checklist_seen',
   /** Words asked at Level 1 before Level 2 starts by itself. */
   wordsPerLevel: 'words_per_level',
+  /** The app version that made the recordings now in the audio folder. */
+  audioBuiltBy: 'audio_built_by',
 } as const
 
 export type AppStateKey = (typeof AppStateKey)[keyof typeof AppStateKey]
+
+/** A stored string, or null when nothing has been written yet. */
+export function readText(db: Database, key: AppStateKey): string | null {
+  const row = db.prepare(`SELECT value FROM app_state WHERE key = ?`).get(key) as
+    { value: string } | undefined
+  return row?.value ?? null
+}
+
+export function writeText(db: Database, key: AppStateKey, value: string, now: string): void {
+  write(db, key, value, now)
+}
 
 export function readFlag(db: Database, key: AppStateKey): boolean {
   const row = db.prepare(`SELECT value FROM app_state WHERE key = ?`).get(key) as

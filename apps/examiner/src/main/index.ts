@@ -11,6 +11,9 @@ import { registerIpc } from './ipc'
 import { Piper, VOICE } from './tts/piper'
 import { installLogging } from './log'
 import { SyncService } from './sync'
+import { adoptPortal } from './sync/apply'
+import { AppStateKey, readText, writeText } from './db/app-state'
+import { portalBaseUrl } from './config'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
 import { hardenSession, installNavigationGuards } from './security'
 import { primeSecretStorage } from './secrets'
@@ -108,6 +111,13 @@ if (!app.requestSingleInstanceLock()) {
       const auth = createAuthService(broadcastAuthState)
       const exam = new ExamService(db)
 
+      // Before anything reads the word list. A database carrying another
+      // portal's words is not a smaller problem than an empty one: the two
+      // lists look identical on screen and the wrong word reaches a child.
+      if (adoptPortal(db, portalBaseUrl(), new Date().toISOString())) {
+        console.warn('[sync] the portal changed; the word list was dropped and will resync')
+      }
+
       const sync = new SyncService({
         db,
         auth,
@@ -146,6 +156,31 @@ if (!app.requestSingleInstanceLock()) {
           : join(import.meta.dirname, '..', '..', 'resources', 'piper'),
         audioDir: sync.audioDir,
       })
+
+      // A new build throws away the recordings the old one made.
+      //
+      // Belt and braces with `PIPELINE` in the cache key, and deliberately
+      // so: the key is exact -- it regenerates only what the audio code
+      // actually changed -- but it depends on a human remembering to raise
+      // a constant. This does not. If a release ever changes how a word
+      // sounds and nobody bumps the number, the words are still correct on
+      // every laptop the first time each is asked.
+      //
+      // The cost is a release that touched nothing about audio still
+      // regenerating the cache. That is ~30 ms a word, prefetched by the
+      // stage, once per upgrade -- a price worth paying to never ship a
+      // fault that the fix cannot reach.
+      const builtBy = readText(db, AppStateKey.audioBuiltBy)
+      const version = app.getVersion()
+      if (builtBy !== version) {
+        // Not on a first run: there is nothing to clear, and saying so
+        // would be noise in the log of every fresh install.
+        if (builtBy !== null) {
+          const removed = await piper.clearCache()
+          console.warn(`[tts] ${version} replaced ${builtBy}; dropped ${removed} recording(s)`)
+        }
+        writeText(db, AppStateKey.audioBuiltBy, version, new Date().toISOString())
+      }
 
       if (!piper.available) {
         // Silence here would be a laptop quietly reading British words in
