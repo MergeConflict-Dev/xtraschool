@@ -9,6 +9,12 @@ created.
 from extraschool_api.models.auth import LoginAttempt, PasswordResetToken, Session
 from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
 from extraschool_api.models.email import EmailLog, EmailStatus, EmailSuppression
+from extraschool_api.models.evaluation import (
+    Evaluation,
+    EvaluationBookmark,
+    EvaluationStatus,
+    Module,
+)
 from extraschool_api.models.exam_session import ExamSession, ExamSessionWord
 from extraschool_api.models.examiner import (
     ExaminerCodeRequest,
@@ -26,6 +32,9 @@ __all__ = [
     "EmailLog",
     "EmailStatus",
     "EmailSuppression",
+    "Evaluation",
+    "EvaluationBookmark",
+    "EvaluationStatus",
     "ExamSession",
     "ExamSessionWord",
     "ExaminerCodeRequest",
@@ -33,6 +42,7 @@ __all__ = [
     "ExaminerOtp",
     "ExaminerSession",
     "LoginAttempt",
+    "Module",
     "PasswordResetToken",
     "RoleGrant",
     "Scope",

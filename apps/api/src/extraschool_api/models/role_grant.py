@@ -69,10 +69,21 @@ class RoleGrant(Base, UUIDPrimaryKey, Timestamped):
         nullable=False,
     )
 
-    #: Null means every evaluation, present and future. No foreign key yet:
-    #: the `evaluations` table arrives with PT-003, and a constraint cannot
-    #: reference a table that does not exist. PT-003 adds it.
-    evaluation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    #: Null means every evaluation, present and future.
+    #:
+    #: The foreign key arrived with PT-003, as this comment used to promise:
+    #: `evaluations` did not exist when SH-014 wrote the column, and a
+    #: constraint cannot reference a table that is not there. CASCADE
+    #: because a grant scoped to a contest that has been deleted authorises
+    #: nothing and is left behind to confuse the next person reading the
+    #: table. Deleting an evaluation is a hard delete done by hand -- the
+    #: product archives rather than deletes -- so this fires rarely and
+    #: should be tidy when it does.
+    evaluation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("evaluations.id", ondelete="CASCADE"),
+        nullable=True,
+    )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         where = self.evaluation_id or "everywhere"

@@ -22,6 +22,7 @@ from extraschool_api.api.security_headers import SecurityHeadersMiddleware
 from extraschool_api.db import dispose_engine, init_engine
 from extraschool_api.routers import (
     auth,
+    evaluations,
     exam_sessions,
     examiner_auth,
     examiner_sync,
@@ -163,6 +164,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router, prefix=settings.api_prefix)
     app.include_router(examiner_auth.router, prefix=settings.api_prefix)
     app.include_router(examiner_sync.router, prefix=settings.api_prefix)
+    app.include_router(evaluations.router, prefix=settings.api_prefix)
     app.include_router(exam_sessions.router, prefix=settings.api_prefix)
     app.include_router(users.router, prefix=settings.api_prefix)
     app.include_router(words.router, prefix=settings.api_prefix)
