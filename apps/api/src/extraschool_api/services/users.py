@@ -144,9 +144,11 @@ async def list_users_by_page(
     Added for PT-002. The users screen is the admin table DEVELOPMENT.md 3.2
     makes the offset exception for: an administrator looking for one person
     jumps to a page, and a cursor cannot express "page 7" without having
-    walked the six before it. `paginate_by_offset` refuses above 10k rows,
-    which is the guard that stops this spreading somewhere it does not
-    belong.
+    walked the six before it. `paginate_by_offset` refuses above its row
+    ceiling, which is the guard that stops this spreading somewhere it
+    does not belong -- see the number and the measurement behind it in
+    api/pagination.py rather than repeating it here, where it would go
+    stale the next time somebody measures.
     """
     page = await paginate_by_offset(
         db, repo.listing(q=q, role=role, is_active=is_active), params=params, sorting=SORTING

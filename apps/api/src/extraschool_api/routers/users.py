@@ -150,8 +150,9 @@ async def list_users(
             ge=1,
             description=(
                 "Numbered pages instead of a cursor, for the portal's users "
-                "table. Section 3.2 allows this for admin tables under 10k "
-                "rows; above that it is a 422. Ignores ?cursor=."
+                "table. Section 3.2 allows this for admin tables; past the "
+                "row ceiling in api/pagination.py it is a 422. "
+                "Ignores ?cursor=."
             ),
         ),
     ] = None,
