@@ -1,7 +1,7 @@
 """an index for the organiser's sessions report
 
-Revision ID: 0011_exam_sessions_started_index
-Revises: 0010_word_unique_per_class
+Revision ID: 0015_exam_sessions_started_index
+Revises: 0014_word_phonetic
 Created: 2026-11-16 11:00:00.000000
 
 `exam_sessions` was given one index, `(examiner_id, started_at)`, and the
@@ -30,8 +30,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0011_exam_sessions_started_index"
-down_revision: str | None = "0010_word_unique_per_class"
+revision: str = "0015_exam_sessions_started_index"
+down_revision: str | None = "0014_word_phonetic"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
