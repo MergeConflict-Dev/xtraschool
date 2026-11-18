@@ -8,6 +8,7 @@ import { SessionProvider } from './auth/session'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Shell } from './components/Shell'
 import { ChangePassword } from './screens/ChangePassword'
+import { Evaluations } from './screens/Evaluations'
 import { ForgotPassword } from './screens/ForgotPassword'
 import { Modules } from './screens/Modules'
 import { NotFound } from './screens/NotFound'
@@ -87,6 +88,7 @@ export function AppRoutes() {
         <Route element={<Shell />}>
           <Route path="/" element={<Navigate to="/modules" replace />} />
           <Route path="/modules" element={<Modules />} />
+          <Route path="/evaluations" element={<Evaluations />} />
           <Route path="/spell-bee" element={<SpellBee />} />
           {/* Nested under the module, so Shell's breadcrumbs read
               Modules / Spell Bee / Sessions without a TITLES entry. */}

@@ -4,10 +4,15 @@
 /* eslint-disable */
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
+import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
 import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_EvaluationOut__';
+import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
+import type { Envelope_list_FolderOut__ } from '../models/Envelope_list_FolderOut__';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
 import type { EvaluationStatus } from '../models/EvaluationStatus';
+import type { FolderIn } from '../models/FolderIn';
+import type { FolderPatch } from '../models/FolderPatch';
 import type { Module } from '../models/Module';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
 import type { CancelablePromise } from '../core/CancelablePromise';
@@ -214,6 +219,137 @@ export class EvaluationService {
       url: '/api/evaluations/{evaluation_id}/finalise',
       path: {
         'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The folder tree
+   * @returns Envelope_list_FolderNode__ Successful Response
+   * @throws ApiError
+   */
+  public getTree({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_list_FolderNode__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/folders',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Create a folder
+   * Mostly PT-006's job, through the service rather than here.
+   *
+   * Kept as an endpoint because a contest sometimes grows a class the master
+   * did not have, and because a tree that can only be built by an import is
+   * a tree nobody can correct.
+   * @returns Envelope_FolderOut_ Successful Response
+   * @throws ApiError
+   */
+  public createFolder({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: FolderIn,
+  }): CancelablePromise<Envelope_FolderOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/folders',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Delete an empty folder
+   * @returns void
+   * @throws ApiError
+   */
+  public deleteFolder({
+    evaluationId,
+    folderId,
+  }: {
+    evaluationId: string,
+    folderId: string,
+  }): CancelablePromise<void> {
+    return this.httpRequest.request({
+      method: 'DELETE',
+      url: '/api/evaluations/{evaluation_id}/folders/{folder_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'folder_id': folderId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Rename a folder
+   * @returns Envelope_FolderOut_ Successful Response
+   * @throws ApiError
+   */
+  public renameFolder({
+    evaluationId,
+    folderId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    folderId: string,
+    requestBody: FolderPatch,
+  }): CancelablePromise<Envelope_FolderOut_> {
+    return this.httpRequest.request({
+      method: 'PATCH',
+      url: '/api/evaluations/{evaluation_id}/folders/{folder_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'folder_id': folderId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * A folder and everything under it
+   * What "evaluate this state" means, listed.
+   *
+   * Inclusive of the folder itself, which is the half people assume and the
+   * half that would be wrong to leave out.
+   * @returns Envelope_list_FolderOut__ Successful Response
+   * @throws ApiError
+   */
+  public getSubtree({
+    evaluationId,
+    folderId,
+  }: {
+    evaluationId: string,
+    folderId: string,
+  }): CancelablePromise<Envelope_list_FolderOut__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/folders/{folder_id}/subtree',
+      path: {
+        'evaluation_id': evaluationId,
+        'folder_id': folderId,
       },
       errors: {
         422: `Validation Error`,

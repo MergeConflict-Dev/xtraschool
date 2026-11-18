@@ -106,16 +106,25 @@ function SpellBeeCard() {
 }
 
 /**
- * No evaluations API exists yet — `PT-003` builds it, in phase 4.
+ * The module is reachable from PT-003 and PT-004 onwards.
  *
- * So this card says so, and does not link anywhere. The alternative was a
- * card showing "0 evaluations", which is a different claim entirely: it says
- * the module works and is empty, and someone would go looking for the button
- * to create one.
+ * It used to say "Not yet built" and link nowhere, on the grounds that a
+ * card showing "0 evaluations" claims the module works and is empty. That
+ * is now the true claim, so the card counts and links like Spell Bee's --
+ * and the count is per reader, because the API shows somebody only the
+ * contests they hold a grant on.
  */
 function EvaluationCard() {
+  const evaluations = useQuery({
+    queryKey: ['evaluations', { limit: 1, includeTotal: true }],
+    queryFn: () => api.evaluation.listEvaluations({ limit: 1, includeTotal: true }),
+    staleTime: 60_000,
+  })
+
+  const total = evaluations.data?.meta?.total ?? null
+
   return (
-    <div className="es-module es-module--evaluation es-module--soon">
+    <Link to="/evaluations" className="es-module es-module--evaluation">
       <Waves />
 
       <div className="es-module__top">
@@ -126,24 +135,34 @@ function EvaluationCard() {
           <span className="es-module__eyebrow">Assessment</span>
           <h2>Evaluation</h2>
         </div>
+        <span className="es-module__open" aria-hidden="true">
+          Open <span className="es-module__arrow">→</span>
+        </span>
       </div>
 
-      <p className="es-module__badge">
-        <ClockIcon />
-        Not yet built
+      <p className="es-module__count">
+        {evaluations.isPending ? (
+          <span className="es-skeleton" aria-label="Counting contests" />
+        ) : evaluations.isError ? (
+          <span className="es-module__unavailable">Count unavailable</span>
+        ) : (
+          <>
+            <strong>{total === null ? '—' : total.toLocaleString('en-IN')}</strong>
+            <span className="es-module__unit">{total === 1 ? 'contest' : 'contests'}</span>
+          </>
+        )}
       </p>
 
-      <p className="es-module__headline">Handwriting and drawing</p>
-
       <div className="es-module__facts">
-        <p className="es-module__detail">
-          <span className="es-module__arrow" aria-hidden="true">
-            →
-          </span>{' '}
-          Arrives after the Spell Bee release.
-        </p>
+        <div>
+          <span className="es-module__label">Modules</span>
+          <span className="es-module__tags">
+            <span className="es-module__tag">Handwriting</span>
+            <span className="es-module__tag">Drawing</span>
+          </span>
+        </div>
       </div>
-    </div>
+    </Link>
   )
 }
 
@@ -173,27 +192,6 @@ function Waves() {
         <circle cx="132" cy="78" r="22" />
         <path d="M112 16l24 24M136 16l-24 24" />
       </g>
-    </svg>
-  )
-}
-
-/** A line icon, per the guide: 16px, currentColor, 2px round strokes. */
-function ClockIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
     </svg>
   )
 }
