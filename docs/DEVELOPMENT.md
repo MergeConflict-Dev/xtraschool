@@ -54,7 +54,7 @@ Prototypes that define expected behaviour: `prototype/extraschool-evaluation-dem
 
 The examiner app is a participant in someone else's video call, never the host of one. Examiners run Teams or Zoom themselves and share their screen; the app drives the exam, plays the audio and hides the answer card from capture.
 
-Principles: one API for both clients · the API never carries image bytes (presigned upload/download) · all slow work on the queue · every write audited · pagination on every list endpoint · idempotent background jobs.
+Principles: one API for both clients · the API never carries image bytes (presigned upload/download) · an entry is a **submission** of one or more sheets, identified by the code on its first (ADR 0011) · all slow work on the queue · every write audited · pagination on every list endpoint · idempotent background jobs.
 
 ### 2.1 Repository layout (monorepo)
 
@@ -175,9 +175,9 @@ Rubrics and references: `GET/PUT /evaluations/{id}/rubric` (draft/save; save bum
 
 Barcodes: `POST /{id}/barcodes/print` → job → PDF in GCS, `GET /{id}/barcodes/runs`.
 
-Entries: `POST /{id}/entries/upload-url` (presigned PUT, returns `entry_id`), `POST /entries/{id}/complete` (queues intake: decode barcode, match, hash, thumbnails), `GET /{id}/entries` (filters: kind=matched|flagged|duplicate|unknown|nocode, status, `q`, sort; cursor), `DELETE /entries/{id}`, `GET /{id}/reconcile` (counts + missing/duplicate/unknown lists, paged), `POST /entries/{id}/assign`, `POST /entries/{id}/keep` (resolve duplicate).
+Entries: `POST /{id}/entries/upload-url` (presigned PUT, returns `entry_id`; body carries `batch_id` and `sequence` — the operator's scan order, fixed before the first upload starts, because uploads run four at a time and arrival order is not scan order), `POST /entries/{id}/complete` (queues intake: decode barcode, match, hash, thumbnails), `GET /{id}/entries` (filters: kind=matched|flagged|duplicate|unknown|nocode, status, `q`, sort; cursor), `DELETE /entries/{id}`, `GET /{id}/reconcile` (counts + missing/duplicate/unknown lists, paged), `POST /entries/{id}/assign`, `POST /entries/{id}/keep` (resolve duplicate).
 
-Evaluation runs: `POST /{id}/evaluate?folder=` (enqueues `score_entry` for pending; returns run id), `POST /{id}/re-evaluate?folder=` (stale rubric), `GET /runs/{id}` (progress, cost), `POST /runs/{id}/stop`, `POST /entries/{id}/evaluate` (single).
+Evaluation runs: `GET /{id}/evaluate/estimate?folder=` (submissions, sheets and what scoring them will cost, **before** anything is enqueued — organisers are quoted a batch in advance), `POST /{id}/evaluate?folder=` (enqueues `score_entry` for pending; returns run id), `POST /{id}/re-evaluate?folder=` (stale rubric), `GET /runs/{id}` (progress, cost), `POST /runs/{id}/stop`, `POST /entries/{id}/evaluate` (single).
 
 Human check: `GET /{id}/human-check?folder=` (slice: top N per scope + flagged + sample; search/filter/sort/cursor), `PUT /{id}/human-check/rule`, `POST /entries/{id}/accept`, `POST /entries/{id}/marks` (scores + reason; reason required when differing), `POST /{id}/human-check/accept-all?folder=`, `POST /entries/{id}/flag`, `POST /{id}/bulk-confirm?folder=`.
 
