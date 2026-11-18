@@ -1628,7 +1628,7 @@ a.es-btn {
    hero is the heading and the one action rather than the patterned block
    the Spell Bee screens use. */
 .es-hero--plain {
-  background: var(--surface);
+  background: var(--panel);
   padding: 24px;
 }
 
@@ -1730,6 +1730,70 @@ a.es-btn {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+/* --------------------------------------- evaluations list (PT-004) */
+
+/* Pinned and recent, above the table. A row of shortcuts, not a second
+   table: it answers "take me back to what I was doing", and anything that
+   needed scanning would be the list again. */
+.es-shortlist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.es-shortlist__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.es-shortlist__item:hover {
+  border-color: var(--text);
+}
+
+.es-shortlist__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.es-shortlist__star {
+  color: var(--gold, #b8860b);
+}
+
+/* The pin lives inside a clickable row, so it needs its own hit area and
+   its own focus ring -- a star that only worked by mouse would be a control
+   a keyboard user can see and cannot reach. */
+.es-pin {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.es-pin:hover {
+  color: var(--text);
+  background: var(--page);
+}
+
+.es-pin[aria-pressed='true'] {
+  color: var(--gold, #b8860b);
 }
