@@ -67,7 +67,7 @@ _TABLES = (
     "users, role_grants, examiner_devices, examiner_otp_codes, examiner_sessions, "
     "examiner_code_requests, "
     "sessions, password_reset_tokens, login_attempts, words, task_runs, email_log, "
-    "evaluations, evaluation_bookmarks, "
+    "evaluations, evaluation_bookmarks, folders, "
     "email_suppressions"
 )
 

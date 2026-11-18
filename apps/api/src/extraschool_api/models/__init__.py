@@ -22,6 +22,7 @@ from extraschool_api.models.examiner import (
     ExaminerOtp,
     ExaminerSession,
 )
+from extraschool_api.models.folder import Folder, FolderKind
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.task_run import TaskRun, TaskStatus
 from extraschool_api.models.user import User
@@ -41,6 +42,8 @@ __all__ = [
     "ExaminerDevice",
     "ExaminerOtp",
     "ExaminerSession",
+    "Folder",
+    "FolderKind",
     "LoginAttempt",
     "Module",
     "PasswordResetToken",
