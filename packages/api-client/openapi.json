@@ -155,6 +155,21 @@
         "title": "Envelope[DeviceDetail]",
         "type": "object"
       },
+      "Envelope_EvaluationOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EvaluationOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[EvaluationOut]",
+        "type": "object"
+      },
       "Envelope_ExamSessionDetailOut_": {
         "properties": {
           "data": {
@@ -413,6 +428,228 @@
         ],
         "title": "Envelope[list[DeviceDetail]]",
         "type": "object"
+      },
+      "Envelope_list_EvaluationOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[list[EvaluationOut]]",
+        "type": "object"
+      },
+      "EvaluationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "module": {
+            "$ref": "#/components/schemas/Module"
+          },
+          "name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          },
+          "year": {
+            "maximum": 2100.0,
+            "minimum": 2000.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "year",
+          "module"
+        ],
+        "title": "EvaluationIn",
+        "type": "object"
+      },
+      "EvaluationOut": {
+        "properties": {
+          "archived_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived At"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "finalised_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finalised At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "module": {
+            "$ref": "#/components/schemas/Module"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pinned": {
+            "default": false,
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvaluationStatus"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "year",
+          "module",
+          "status",
+          "created_at"
+        ],
+        "title": "EvaluationOut",
+        "type": "object"
+      },
+      "EvaluationPatch": {
+        "additionalProperties": false,
+        "description": "Only what is present is changed.\n\n`module` is absent on purpose and cannot be added: the two contests are\nscored by different code against different rubrics, so switching one\nafter entries exist leaves marks nothing can explain.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 160,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "maximum": 2100.0,
+                "minimum": 2000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "title": "EvaluationPatch",
+        "type": "object"
+      },
+      "EvaluationStatus": {
+        "description": "Where a contest is in its life.\n\nThree, not four. A `draft` status was considered and left out: nothing\ncould move a contest off it until PT-006 loads a student master, and a\nstatus with no exit is a trap rather than a state. PT-005 creates an\nevaluation together with its master, so a contest is open from the\nmoment it exists.\n\n`archived` and `finalised` are different facts and both are needed.\nFinalised means the marks are final and results may be published.\nArchived means nobody is working on it any more -- which can be true of\na contest that was abandoned half way and never finalised at all.",
+        "enum": [
+          "open",
+          "finalised",
+          "archived"
+        ],
+        "title": "EvaluationStatus",
+        "type": "string"
       },
       "ExamSessionDetailOut": {
         "properties": {
@@ -864,6 +1101,15 @@
         "title": "Meta",
         "type": "object"
       },
+      "Module": {
+        "description": "Which contest this is. Stored as text, so never rename one.",
+        "enum": [
+          "handwriting",
+          "drawing"
+        ],
+        "title": "Module",
+        "type": "string"
+      },
       "PageMeta": {
         "description": "List metadata. SH-012 builds the keyset helper that populates it.",
         "properties": {
@@ -909,6 +1155,25 @@
           }
         },
         "title": "PageMeta",
+        "type": "object"
+      },
+      "Page_EvaluationOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Page[EvaluationOut]",
         "type": "object"
       },
       "Page_ExamSessionOut_": {
@@ -2514,6 +2779,577 @@
         ]
       }
     },
+    "/api/evaluations": {
+      "get": {
+        "description": "Every contest this person may see.\n\nScoped by grant rather than by a permission dependency. The route names\nno evaluation, so `load_roles` would see global grants only, and an\nEvaluator whose one grant is on a single contest would be refused the\nlist and left with no way to reach it.\n\nThere is no `state` filter yet. A contest's states are the states of its\nstudents, and students arrive with PT-006 -- a filter over a table that\ndoes not exist would be a parameter that silently matches everything.",
+        "operationId": "list_evaluations",
+        "parameters": [
+          {
+            "description": "Part of a name or a theme.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Part of a name or a theme.",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2100,
+                  "minimum": 2000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "module",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Module"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Module"
+            }
+          },
+          {
+            "description": "Archived contests are included by default.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/EvaluationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Archived contests are included by default.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Numbered pages instead of a cursor, for the portal's table. Section 3.2 allows this for admin tables; past the row ceiling in api/pagination.py it is a 422. Ignores ?cursor=.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Numbered pages instead of a cursor, for the portal's table. Section 3.2 allows this for admin tables; past the row ceiling in api/pagination.py it is a 422. Ignores ?cursor=.",
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many rows to return. At most 200.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "description": "How many rows to return. At most 200.",
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "From meta.next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From meta.next_cursor of the previous page.",
+              "title": "Cursor"
+            }
+          },
+          {
+            "description": "Comma-separated whitelisted fields, each optionally prefixed with '-' for descending. For example: -level,word",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Comma-separated whitelisted fields, each optionally prefixed with '-' for descending. For example: -level,word",
+              "title": "Sort"
+            }
+          },
+          {
+            "description": "Also count every match. Costs a second query.",
+            "in": "query",
+            "name": "include_total",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also count every match. Costs a second query.",
+              "title": "Include Total",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_EvaluationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List contests",
+        "tags": [
+          "evaluation"
+        ]
+      },
+      "post": {
+        "operationId": "create_evaluation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EvaluationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/shortlist": {
+      "get": {
+        "description": "What this person was last working on.\n\nNo permission dependency, because there is no evaluation in the path to\nscope one against -- `visible_to` does the work instead, and a reader\nwith no grant anywhere gets an empty list rather than a 403.",
+        "operationId": "shortlist",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_EvaluationOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Pinned and recently opened",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}": {
+      "get": {
+        "description": "Opening a contest is what makes it 'recent' for this person.",
+        "operationId": "get_evaluation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EvaluationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One contest",
+        "tags": [
+          "evaluation"
+        ]
+      },
+      "patch": {
+        "operationId": "update_evaluation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluationPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EvaluationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/archive": {
+      "post": {
+        "description": "Put it away. `reopen` brings it back -- see the service.",
+        "operationId": "archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EvaluationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/finalise": {
+      "post": {
+        "description": "The marks are final and the results may be published.",
+        "operationId": "finalise",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EvaluationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finalise a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/pin": {
+      "delete": {
+        "operationId": "unpin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unpin a contest",
+        "tags": [
+          "evaluation"
+        ]
+      },
+      "put": {
+        "description": "A shortcut for this reader only. Pinning changes nothing for anybody else.",
+        "operationId": "pin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pin a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/reopen": {
+      "post": {
+        "description": "Back to open, from finalised or from archived.",
+        "operationId": "reopen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EvaluationOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reopen a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
     "/api/exam-sessions": {
       "get": {
         "description": "Newest first by default.\n\nCursor-paged unless `page` is given, matching the word list: the portal's\ntables carry a numbered pager that a cursor cannot drive, while anything\nwalking the whole report wants cursors.",
@@ -3210,7 +4046,7 @@
             }
           },
           {
-            "description": "Numbered pages instead of a cursor, for the portal's users table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+            "description": "Numbered pages instead of a cursor, for the portal's users table. Section 3.2 allows this for admin tables; past the row ceiling in api/pagination.py it is a 422. Ignores ?cursor=.",
             "in": "query",
             "name": "page",
             "required": false,
@@ -3224,7 +4060,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Numbered pages instead of a cursor, for the portal's users table. Section 3.2 allows this for admin tables under 10k rows; above that it is a 422. Ignores ?cursor=.",
+              "description": "Numbered pages instead of a cursor, for the portal's users table. Section 3.2 allows this for admin tables; past the row ceiling in api/pagination.py it is a 422. Ignores ?cursor=.",
               "title": "Page"
             }
           },

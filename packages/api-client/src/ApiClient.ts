@@ -6,12 +6,14 @@ import type { BaseHttpRequest } from './core/BaseHttpRequest';
 import type { OpenAPIConfig } from './core/OpenAPI';
 import { FetchHttpRequest } from './core/FetchHttpRequest';
 import { AuthService } from './services/AuthService';
+import { EvaluationService } from './services/EvaluationService';
 import { HealthService } from './services/HealthService';
 import { SpellbeeService } from './services/SpellbeeService';
 import { UsersService } from './services/UsersService';
 type HttpRequestConstructor = new (config: OpenAPIConfig) => BaseHttpRequest;
 export class ApiClient {
   public readonly auth: AuthService;
+  public readonly evaluation: EvaluationService;
   public readonly health: HealthService;
   public readonly spellbee: SpellbeeService;
   public readonly users: UsersService;
@@ -29,6 +31,7 @@ export class ApiClient {
       ENCODE_PATH: config?.ENCODE_PATH,
     });
     this.auth = new AuthService(this.request);
+    this.evaluation = new EvaluationService(this.request);
     this.health = new HealthService(this.request);
     this.spellbee = new SpellbeeService(this.request);
     this.users = new UsersService(this.request);

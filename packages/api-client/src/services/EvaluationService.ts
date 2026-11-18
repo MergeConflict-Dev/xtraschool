@@ -1,0 +1,288 @@
+/* generated using openapi-typescript-codegen -- do not edit */
+/* istanbul ignore file */
+/* tslint:disable */
+/* eslint-disable */
+import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
+import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
+import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_EvaluationOut__';
+import type { EvaluationIn } from '../models/EvaluationIn';
+import type { EvaluationPatch } from '../models/EvaluationPatch';
+import type { EvaluationStatus } from '../models/EvaluationStatus';
+import type { Module } from '../models/Module';
+import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
+import type { CancelablePromise } from '../core/CancelablePromise';
+import type { BaseHttpRequest } from '../core/BaseHttpRequest';
+export class EvaluationService {
+  constructor(public readonly httpRequest: BaseHttpRequest) {}
+  /**
+   * List contests
+   * Every contest this person may see.
+   *
+   * Scoped by grant rather than by a permission dependency. The route names
+   * no evaluation, so `load_roles` would see global grants only, and an
+   * Evaluator whose one grant is on a single contest would be refused the
+   * list and left with no way to reach it.
+   *
+   * There is no `state` filter yet. A contest's states are the states of its
+   * students, and students arrive with PT-006 -- a filter over a table that
+   * does not exist would be a parameter that silently matches everything.
+   * @returns Page_EvaluationOut_ Successful Response
+   * @throws ApiError
+   */
+  public listEvaluations({
+    q,
+    year,
+    module,
+    status,
+    page,
+    pageSize = 20,
+    limit = 25,
+    cursor,
+    sort,
+    includeTotal = false,
+  }: {
+    /**
+     * Part of a name or a theme.
+     */
+    q?: (string | null),
+    year?: (number | null),
+    module?: (Module | null),
+    /**
+     * Archived contests are included by default.
+     */
+    status?: (EvaluationStatus | null),
+    /**
+     * Numbered pages instead of a cursor, for the portal's table. Section 3.2 allows this for admin tables; past the row ceiling in api/pagination.py it is a 422. Ignores ?cursor=.
+     */
+    page?: (number | null),
+    pageSize?: number,
+    /**
+     * How many rows to return. At most 200.
+     */
+    limit?: number,
+    /**
+     * From meta.next_cursor of the previous page.
+     */
+    cursor?: (string | null),
+    /**
+     * Comma-separated whitelisted fields, each optionally prefixed with '-' for descending. For example: -level,word
+     */
+    sort?: (string | null),
+    /**
+     * Also count every match. Costs a second query.
+     */
+    includeTotal?: boolean,
+  }): CancelablePromise<Page_EvaluationOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations',
+      query: {
+        'q': q,
+        'year': year,
+        'module': module,
+        'status': status,
+        'page': page,
+        'page_size': pageSize,
+        'limit': limit,
+        'cursor': cursor,
+        'sort': sort,
+        'include_total': includeTotal,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Create a contest
+   * @returns Envelope_EvaluationOut_ Successful Response
+   * @throws ApiError
+   */
+  public createEvaluation({
+    requestBody,
+  }: {
+    requestBody: EvaluationIn,
+  }): CancelablePromise<Envelope_EvaluationOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations',
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Pinned and recently opened
+   * What this person was last working on.
+   *
+   * No permission dependency, because there is no evaluation in the path to
+   * scope one against -- `visible_to` does the work instead, and a reader
+   * with no grant anywhere gets an empty list rather than a 403.
+   * @returns Envelope_list_EvaluationOut__ Successful Response
+   * @throws ApiError
+   */
+  public shortlist(): CancelablePromise<Envelope_list_EvaluationOut__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/shortlist',
+    });
+  }
+  /**
+   * One contest
+   * Opening a contest is what makes it 'recent' for this person.
+   * @returns Envelope_EvaluationOut_ Successful Response
+   * @throws ApiError
+   */
+  public getEvaluation({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_EvaluationOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Edit a contest
+   * @returns Envelope_EvaluationOut_ Successful Response
+   * @throws ApiError
+   */
+  public updateEvaluation({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: EvaluationPatch,
+  }): CancelablePromise<Envelope_EvaluationOut_> {
+    return this.httpRequest.request({
+      method: 'PATCH',
+      url: '/api/evaluations/{evaluation_id}',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Archive a contest
+   * Put it away. `reopen` brings it back -- see the service.
+   * @returns Envelope_EvaluationOut_ Successful Response
+   * @throws ApiError
+   */
+  public archive({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_EvaluationOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/archive',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Finalise a contest
+   * The marks are final and the results may be published.
+   * @returns Envelope_EvaluationOut_ Successful Response
+   * @throws ApiError
+   */
+  public finalise({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_EvaluationOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/finalise',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Unpin a contest
+   * @returns Envelope_Acknowledged_ Successful Response
+   * @throws ApiError
+   */
+  public unpin({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_Acknowledged_> {
+    return this.httpRequest.request({
+      method: 'DELETE',
+      url: '/api/evaluations/{evaluation_id}/pin',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Pin a contest
+   * A shortcut for this reader only. Pinning changes nothing for anybody else.
+   * @returns Envelope_Acknowledged_ Successful Response
+   * @throws ApiError
+   */
+  public pin({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_Acknowledged_> {
+    return this.httpRequest.request({
+      method: 'PUT',
+      url: '/api/evaluations/{evaluation_id}/pin',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Reopen a contest
+   * Back to open, from finalised or from archived.
+   * @returns Envelope_EvaluationOut_ Successful Response
+   * @throws ApiError
+   */
+  public reopen({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_EvaluationOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/reopen',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+}
