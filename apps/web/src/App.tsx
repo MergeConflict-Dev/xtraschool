@@ -15,6 +15,7 @@ import { ResetPassword } from './screens/ResetPassword'
 import { Sessions } from './screens/Sessions'
 import { SignIn } from './screens/SignIn'
 import { SpellBee } from './screens/SpellBee'
+import { Users } from './screens/Users'
 
 /**
  * Retrying a 401 is pointless and harmful: it is a definite answer, and
@@ -92,12 +93,13 @@ export function AppRoutes() {
           <Route path="/spell-bee/sessions" element={<Sessions />} />
 
           {/*
-            The first role-guarded route. Everything resolves to admin until
-            SH-014, so this currently admits everyone — see auth/roles.ts.
-            PT-002 builds the screen behind it.
+            Administrators only. SH-014 made that real -- the guard reads the
+            roles /auth/me returns, and every endpoint behind the screen
+            requires a permission only Admin holds, so a guard resolved
+            wrongly here hides a page rather than exposing one.
           */}
           <Route element={<RequireRole allow={['admin']} />}>
-            <Route path="/admin/users" element={<NotFound />} />
+            <Route path="/admin/users" element={<Users />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />

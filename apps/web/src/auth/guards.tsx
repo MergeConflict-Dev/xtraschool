@@ -45,10 +45,10 @@ export function RequireAuth() {
 /**
  * A role check on a route.
  *
- * Read `roles.ts` before relying on this: every signed-in user currently
- * resolves to `admin`, so this allows everything until `SH-014` lands. The
- * mechanism is here so that adding the real grant is a one-line change
- * rather than an audit of every route.
+ * Read `roles.ts` before relying on this. SH-014 made it real: `/auth/me`
+ * returns the roles a user holds globally, and `roleOf` resolves the most
+ * capable of them. Until it landed every user resolved to `admin` and this
+ * allowed everything.
  *
  * It is a redirect, not a 403 page. Someone who cannot open a page did not
  * ask to see an error — they followed a link that was not for them — and

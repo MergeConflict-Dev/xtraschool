@@ -125,3 +125,30 @@ describe('the placeholder tools', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/evaluations module/i)
   })
 })
+
+/**
+ * PT-002 put the users screen behind a role-guarded route, and the account
+ * menu is the only way to it. A link that bounces the person who clicks it
+ * back to Modules is worse than no link, so it is only rendered for the
+ * role that can open it.
+ */
+describe('the link to users and privileges', () => {
+  it('is in the account menu for an administrator', async () => {
+    renderHeader(aUser({ roles: ['admin'] }))
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /asha venkatesh/i }))
+    expect(screen.getByRole('menuitem', { name: /users and privileges/i })).toHaveAttribute(
+      'href',
+      '/admin/users',
+    )
+  })
+
+  it('is absent for everybody else', async () => {
+    renderHeader(aUser({ roles: ['organiser'] }))
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: /asha venkatesh/i }))
+    expect(screen.queryByRole('menuitem', { name: /users and privileges/i })).toBeNull()
+  })
+})

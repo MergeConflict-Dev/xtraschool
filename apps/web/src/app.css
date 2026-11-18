@@ -1621,3 +1621,115 @@ a.es-btn {
   font-variant-numeric: tabular-nums;
   color: var(--faint);
 }
+
+/* ----------------------------------- users and privileges (PT-002) */
+
+/* The users screen has no illustration and no module behind it, so the
+   hero is the heading and the one action rather than the patterned block
+   the Spell Bee screens use. */
+.es-hero--plain {
+  background: var(--surface);
+  padding: 24px;
+}
+
+.es-hero--plain .es-hero__top {
+  margin-bottom: 16px;
+}
+
+/* Roles wrap onto a second line rather than widening the column: six is
+   possible, and a row that grows sideways pushes Status off the screen. */
+.es-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.es-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.es-form > :is(.es-field, .es-signin__failure) {
+  align-self: stretch;
+}
+
+.es-roles {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.es-roles__row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: start;
+  cursor: pointer;
+}
+
+.es-roles__row input {
+  margin-top: 2px;
+}
+
+.es-roles__name {
+  display: block;
+  font-weight: 500;
+}
+
+/* The explanation is the point of the control: six role names mean nothing
+   to somebody adding their first colleague. */
+.es-roles__hint {
+  display: block;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-roles__scoped {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-userPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.es-userPanel section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.es-panelActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.es-devices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.es-devices li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

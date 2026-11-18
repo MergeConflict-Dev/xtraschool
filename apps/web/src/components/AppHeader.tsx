@@ -204,6 +204,14 @@ function AccountMenu() {
       {open && (
         <div className="es-account__menu" role="menu">
           <p className="es-account__email">{user.email}</p>
+          {/* Only an administrator can open it, and the route sends anyone
+              else back to Modules -- a link that bounces you is worse than
+              no link. */}
+          {role === 'admin' && (
+            <Link to="/admin/users" role="menuitem" onClick={() => setOpen(false)}>
+              Users and privileges
+            </Link>
+          )}
           <Link to="/change-password" role="menuitem" onClick={() => setOpen(false)}>
             Change password
           </Link>
