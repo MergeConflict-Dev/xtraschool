@@ -13,7 +13,6 @@ that a grant removed is a privilege lost.
 from __future__ import annotations
 
 import itertools
-import uuid
 from collections.abc import Awaitable, Callable
 
 import pytest
@@ -21,6 +20,7 @@ from httpx import AsyncClient
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session as SyncSession
 
+from extraschool_api.models.evaluation import Evaluation
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.permissions import (
@@ -199,6 +199,7 @@ class TestScope:
         self,
         client: AsyncClient,
         signed_in_as: SignIn,
+        make_evaluation: Callable[..., Evaluation],
     ) -> None:
         """The word list belongs to no evaluation.
 
@@ -207,7 +208,10 @@ class TestScope:
         separate. A scoped grant is not a weaker global one -- it says
         nothing at all outside its evaluation.
         """
-        await signed_in_as(Role.ORGANISER, evaluation_id=uuid.uuid4())
+        # A real contest, because role_grants.evaluation_id has had a
+        # foreign key since PT-003 -- an invented uuid cannot be granted on.
+        contest = make_evaluation()
+        await signed_in_as(Role.ORGANISER, evaluation_id=contest.id)
         assert (await client.get("/api/words")).status_code == 403
 
     async def test_a_global_grant_authorises_everything_it_covers(

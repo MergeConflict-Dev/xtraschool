@@ -38,6 +38,7 @@ from extraschool_api.api.pagination import (
     paginate,
     paginate_by_offset,
 )
+from extraschool_api.models.evaluation import Evaluation
 from extraschool_api.models.examiner import ExaminerDevice
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
@@ -258,6 +259,32 @@ async def delete_user(db: AsyncSession, user_id: uuid.UUID) -> User:
     return user
 
 
+async def _refuse_unknown_evaluations(db: AsyncSession, grants: Sequence[GrantIn]) -> None:
+    """A grant must name a contest that exists.
+
+    `role_grants.evaluation_id` has had a foreign key since PT-003, so this
+    is the difference between a sentence an administrator can act on and a
+    500 from an IntegrityError. Before the key existed the row was simply
+    written, and a grant pointing at nothing sat in the table authorising
+    nothing -- which is the worse of the two failures, because it looks like
+    a privilege somebody has been given.
+    """
+    wanted = {g.evaluation_id for g in grants if g.evaluation_id is not None}
+    if not wanted:
+        return
+
+    found = set(
+        (await db.execute(select(Evaluation.id).where(Evaluation.id.in_(wanted)))).scalars()
+    )
+    missing = sorted(str(one) for one in wanted - found)
+    if missing:
+        raise ProblemError(
+            404,
+            ErrorCode.NOT_FOUND,
+            f"No contest with id {missing[0]}. A role can only be given on one that exists.",
+        )
+
+
 async def replace_grants(
     db: AsyncSession, user_id: uuid.UUID, grants: Sequence[GrantIn]
 ) -> tuple[User, list[RoleGrant]]:
@@ -267,6 +294,7 @@ async def replace_grants(
 
     keeps_admin = any(g.role == Role.ADMIN and g.evaluation_id is None for g in grants)
     await _refuse_if_last_admin(db, user, action="demoted", keeping_admin=keeps_admin)
+    await _refuse_unknown_evaluations(db, grants)
 
     await repo.replace_grants(db, user_id, [(g.role, g.evaluation_id) for g in grants])
     await db.commit()

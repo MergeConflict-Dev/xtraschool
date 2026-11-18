@@ -23,6 +23,7 @@ from __future__ import annotations
 import os
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from datetime import UTC, datetime
 from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
@@ -39,6 +40,7 @@ from sqlalchemy.orm import Session as SyncSession
 from extraschool_api.db import get_session
 from extraschool_api.main import create_app
 from extraschool_api.models import Base
+from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.passwords import hash_password
@@ -65,6 +67,7 @@ _TABLES = (
     "users, role_grants, examiner_devices, examiner_otp_codes, examiner_sessions, "
     "examiner_code_requests, "
     "sessions, password_reset_tokens, login_attempts, words, task_runs, email_log, "
+    "evaluations, evaluation_bookmarks, "
     "email_suppressions"
 )
 
@@ -158,6 +161,46 @@ def make_user(sync_engine: Engine) -> Callable[..., User]:
             db.refresh(user)
             db.expunge(user)
             return user
+
+    return _make
+
+
+@pytest.fixture
+def make_evaluation(sync_engine: Engine) -> Callable[..., Evaluation]:
+    """A contest, created directly.
+
+    Needed by any test that grants a role scoped to one: PT-003 gave
+    `role_grants.evaluation_id` the foreign key SH-014 promised it, so a
+    made-up uuid is an IntegrityError rather than a grant nobody can use.
+    """
+
+    def _make(
+        name: str = "Handwriting 2026",
+        *,
+        year: int = 2026,
+        module: Module = Module.HANDWRITING,
+        theme: str | None = None,
+        status: EvaluationStatus = EvaluationStatus.OPEN,
+    ) -> Evaluation:
+        # The status and its timestamp cannot disagree -- the model has a
+        # CHECK that says so, and it caught this fixture setting `archived`
+        # with no `archived_at` the first time it was used.
+        now = datetime.now(UTC)
+        with SyncSession(sync_engine) as db:
+            evaluation = Evaluation(
+                name=name,
+                year=year,
+                module=module.value,
+                theme=theme,
+                status=status.value,
+                finalised_at=now if status is EvaluationStatus.FINALISED else None,
+                archived_at=now if status is EvaluationStatus.ARCHIVED else None,
+            )
+            db.add(evaluation)
+            db.commit()
+            db.refresh(evaluation)
+            db.expunge(evaluation)
+            return evaluation
 
     return _make
 

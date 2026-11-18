@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as SyncSession
 
 from extraschool_api.api.errors import ProblemError
+from extraschool_api.models.evaluation import Evaluation
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.permissions import Role
@@ -178,12 +179,14 @@ class TestListing:
         signed_in_as: SignIn,
         make_user: Callable[..., User],
         grant: Callable[..., RoleGrant],
+        make_evaluation: Callable[..., Evaluation],
     ) -> None:
         """A join would list them once per grant. One person, one row."""
         await _as_admin(signed_in_as)
         person = make_user(email="busy@school.example", name="Busy")
-        grant(person, Role.EVALUATOR, evaluation_id=uuid.uuid4())
-        grant(person, Role.EVALUATOR, evaluation_id=uuid.uuid4())
+        # Two real contests: PT-003 gave the column a foreign key.
+        grant(person, Role.EVALUATOR, evaluation_id=make_evaluation("One").id)
+        grant(person, Role.EVALUATOR, evaluation_id=make_evaluation("Two").id)
 
         rows = (await client.get("/api/users?role=evaluator")).json()["data"]
         assert len([u for u in rows if u["email"] == "busy@school.example"]) == 1
@@ -425,11 +428,15 @@ class TestGrants:
         assert len(response.json()["data"]["grants"]) == 1
 
     async def test_a_scoped_grant_keeps_its_evaluation(
-        self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_user: Callable[..., User],
+        make_evaluation: Callable[..., Evaluation],
     ) -> None:
         await _as_admin(signed_in_as)
         person = make_user(email="scoped@school.example", name="Scoped")
-        evaluation_id = str(uuid.uuid4())
+        evaluation_id = str(make_evaluation().id)
 
         body = (
             await client.put(
@@ -438,6 +445,22 @@ class TestGrants:
             )
         ).json()["data"]
         assert body["grants"][0]["evaluation_id"] == evaluation_id
+
+    async def test_a_grant_on_a_contest_that_does_not_exist_is_refused(
+        self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
+    ) -> None:
+        """PT-003 gave the column a foreign key, so this would otherwise be a
+        500. Before the key it was worse: the row was written, and a grant
+        authorising nothing sat in the table looking like a privilege."""
+        await _as_admin(signed_in_as)
+        person = make_user(email="nowhere@school.example", name="Nowhere")
+
+        response = await client.put(
+            f"/api/users/{person.id}/grants",
+            json={"grants": [{"role": "evaluator", "evaluation_id": str(uuid.uuid4())}]},
+        )
+        assert response.status_code == 404
+        assert "contest" in response.json()["detail"]
 
     async def test_a_new_grant_takes_effect_at_once(
         self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
@@ -603,13 +626,14 @@ class TestTheLastAdministratorGuard:
         db_session: AsyncSession,
         make_user: Callable[..., User],
         grant: Callable[..., RoleGrant],
+        make_evaluation: Callable[..., Evaluation],
     ) -> None:
         """An Admin of one evaluation cannot reach the users screen at all,
         so they are no help if the global one goes."""
         globally = make_user(email="global@school.example", name="Global Admin")
         scoped = make_user(email="scoped-admin@school.example", name="Scoped Admin")
         grant(globally, Role.ADMIN)
-        grant(scoped, Role.ADMIN, evaluation_id=uuid.uuid4())
+        grant(scoped, Role.ADMIN, evaluation_id=make_evaluation().id)
 
         with pytest.raises(ProblemError):
             await users_service.delete_user(db_session, globally.id)
