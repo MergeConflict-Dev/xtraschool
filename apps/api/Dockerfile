@@ -42,7 +42,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # ----------------------------------------------------------------- runtime
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.15-slim-bookworm AS runtime
 
 # Not root. Cloud Run would run this as root otherwise, and nothing in here
 # needs to write outside /tmp.
