@@ -1852,50 +1852,233 @@ a.es-btn {
 
 /* ------------------------------------- one contest (PT-003, PT-008) */
 
-/* The folder tree. Nested lists, indented by depth, with a rule down the
-   side so a class reads as belonging to the state above it. */
-.es-tree {
+/* Students by school (PT-006). States are headings, schools are rows in
+   the table style of DESIGN.md 2.4 -- 44 px, rule lines, hover -- so a
+   count reads across to its school however wide the screen is. */
+.es-schools {
+  display: grid;
+  gap: 18px;
+}
+
+.es-schools__search {
+  max-width: 420px;
+}
+
+.es-schools__input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--page);
+  color: var(--text);
+  font: inherit;
+}
+
+.es-schools__input:focus {
+  outline: none;
+  border-color: var(--acc);
+  background: var(--panel);
+  box-shadow: 0 0 0 3px var(--accs);
+}
+
+.es-schools__stateHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.es-schools__stateName {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.es-schools__meta {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.es-schools__list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.es-tree .es-tree {
-  margin-left: 10px;
-  padding-left: 14px;
-  border-left: 1px solid var(--rule);
+.es-schools__item {
+  border-bottom: 1px solid var(--rule);
 }
 
-.es-tree__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+/* Column labels: once per state, quiet, on the same grid as the rows so
+   they sit over what they name. */
+.es-schools__columns {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto 72px;
   gap: 12px;
-  padding: 7px 0;
-}
-
-.es-tree__name {
-  flex: 1;
-  font-weight: 500;
-}
-
-.es-tree .es-tree .es-tree__name {
-  font-weight: 400;
-}
-
-.es-tree__kind {
-  font-size: 12px;
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--faint);
 }
 
-/* Students at or below a folder, beside its kind. Fixed width so the
-   column lines up down the tree. */
-.es-tree__count {
-  min-width: 96px;
+.es-schools__columns span:last-child {
+  text-align: right;
+}
+
+.es-schools__row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto 72px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-control) var(--ease-out);
+}
+
+.es-schools__row:hover,
+.es-schools__row[aria-expanded='true'] {
+  background: var(--hover);
+}
+
+.es-schools__name {
+  overflow: hidden;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.es-schools__range {
   font-size: 13px;
   color: var(--muted);
+  white-space: nowrap;
+}
+
+.es-schools__count {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.es-chevron {
+  color: var(--faint);
+  transition: transform var(--dur-control) var(--ease-out);
+}
+
+.es-chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+/* A school's classes: a grid of cells, sections on one line inside each. */
+.es-classes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 4px 8px 14px 40px;
+  list-style: none;
+}
+
+.es-classes__cell {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-control);
+  background: var(--panel);
+}
+
+.es-classes__name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.es-classes__count {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-classes__sections {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.es-classes__n {
+  font-family: var(--font-mono);
+  color: var(--text);
+}
+
+/* Nothing uploaded yet: one sentence and the one thing to do. */
+.es-empty {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 8px 0 4px;
+  color: var(--muted);
+}
+
+.es-empty p {
+  margin: 0;
+}
+
+.es-empty strong {
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .es-schools__row {
+    grid-template-columns: 20px minmax(0, 1fr) 56px;
+  }
+
+  .es-schools__range,
+  .es-schools__columns span:nth-child(3) {
+    display: none;
+  }
+
+  .es-schools__columns {
+    grid-template-columns: 20px minmax(0, 1fr) 56px;
+  }
+
+  /* A school is told apart by the town after its comma, which is the part
+     an ellipsis cut off. On a phone the name wraps instead. */
+  .es-schools__name {
+    padding: 10px 0;
+    white-space: normal;
+  }
+
+  .es-classes {
+    padding-left: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-chevron,
+  .es-schools__row {
+    transition: none;
+  }
 }
 
 /* A card heading with an action beside it (PT-006). */

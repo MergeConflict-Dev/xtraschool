@@ -1,4 +1,3 @@
-import type { FolderNode } from '@extraschool/api-client'
 import {
   Button,
   Card,
@@ -14,6 +13,7 @@ import { Link, useParams } from 'react-router'
 import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { MODULE_LABEL, STATUS_LABEL, STATUS_TONE } from '../evaluations/EvaluationTable'
+import { StudentsBySchool, studentTotals } from '../evaluations/StudentsBySchool'
 import { UploadMaster } from '../evaluations/UploadMaster'
 import {
   useEvaluation,
@@ -97,7 +97,7 @@ export function EvaluationOverview() {
   // evaluator; and only while the contest is open, which the API enforces.
   const mayUpload =
     (role === 'admin' || role === 'organiser' || role === 'evaluator') && contest.status === 'open'
-  const total = tree.reduce((sum, node) => sum + (node.students ?? 0), 0)
+  const totals = studentTotals(tree)
 
   async function act(verb: LifecycleVerb) {
     try {
@@ -117,19 +117,29 @@ export function EvaluationOverview() {
           <div>
             <h1>{contest.name}</h1>
             <p className="es-hero__lede">
+              <Pill tone={STATUS_TONE[contest.status] ?? 'neutral'} dot>
+                {STATUS_LABEL[contest.status] ?? contest.status}
+              </Pill>{' '}
               {MODULE_LABEL[contest.module] ?? contest.module} · {contest.year}
               {contest.theme ? ` · ${contest.theme}` : ''}
+              <span className="es-muted"> · added {WHEN.format(new Date(contest.created_at))}</span>
             </p>
           </div>
         </div>
 
         <div className="es-hero__bar">
-          <p className="es-hero__note">
-            <Pill tone={STATUS_TONE[contest.status] ?? 'neutral'} dot>
-              {STATUS_LABEL[contest.status] ?? contest.status}
-            </Pill>{' '}
-            <span className="es-muted">Added {WHEN.format(new Date(contest.created_at))}</span>
-          </p>
+          {/* DESIGN.md 3.6 opens the Overview on a row of figures. These are
+              the ones that exist before any sheet is scanned. */}
+          {totals.students > 0 ? (
+            <dl className="es-stats" role="group" aria-label="Students in this contest">
+              <Figure label="Students" value={totals.students} />
+              <Figure label={totals.states === 1 ? 'State' : 'States'} value={totals.states} />
+              <Figure label={totals.schools === 1 ? 'School' : 'Schools'} value={totals.schools} />
+              <Figure label={totals.classes === 1 ? 'Class' : 'Classes'} value={totals.classes} />
+            </dl>
+          ) : (
+            <span />
+          )}
 
           {mayEnd && (
             <div className="es-hero__actions">
@@ -166,16 +176,8 @@ export function EvaluationOverview() {
 
       <Card>
         <div className="es-panelHead">
-          <h2 className="es-panelHeading">
-            Folders
-            {total > 0 && (
-              <span className="es-muted">
-                {' '}
-                · {total} {total === 1 ? 'student' : 'students'}
-              </span>
-            )}
-          </h2>
-          {mayUpload && (
+          <h2 className="es-panelHeading">Students by school</h2>
+          {mayUpload && totals.students > 0 && (
             <Button variant="secondary" onClick={() => setUploading(true)}>
               Upload student master
             </Button>
@@ -188,12 +190,19 @@ export function EvaluationOverview() {
             {errorMessage(folders.error, 'The folders could not be loaded.')}
           </p>
         ) : tree.length === 0 ? (
-          <p className="es-muted">
-            No folders yet. They are built from the student master when it is uploaded: state, then
-            school, then class, then section.
-          </p>
+          <div className="es-empty">
+            <p>
+              <strong>No students yet.</strong> Upload the school&apos;s master sheet and the
+              states, schools, classes and sections are built from it.
+            </p>
+            {mayUpload && (
+              <Button variant="primary" onClick={() => setUploading(true)}>
+                Upload student master
+              </Button>
+            )}
+          </div>
         ) : (
-          <FolderList nodes={tree} />
+          <StudentsBySchool tree={tree} />
         )}
       </Card>
 
@@ -216,31 +225,13 @@ export function EvaluationOverview() {
   )
 }
 
-const KIND_LABEL: Record<FolderNode['kind'], string> = {
-  state: 'State',
-  school: 'School',
-  class: 'Class',
-  section: 'Section',
-}
+const COUNT = new Intl.NumberFormat('en-IN')
 
-/** A real nested list, so a screen reader announces the depth for free. */
-function FolderList({ nodes }: { nodes: readonly FolderNode[] }) {
+function Figure({ label, value }: { label: string; value: number }) {
   return (
-    <ul className="es-tree">
-      {nodes.map((node) => (
-        <li key={node.id}>
-          <span className="es-tree__row">
-            <span className="es-tree__name">{node.name}</span>
-            <span className="es-tree__kind">{KIND_LABEL[node.kind]}</span>
-            {(node.students ?? 0) > 0 && (
-              <span className="es-tree__count">
-                {node.students} {node.students === 1 ? 'student' : 'students'}
-              </span>
-            )}
-          </span>
-          {node.children && node.children.length > 0 && <FolderList nodes={node.children} />}
-        </li>
-      ))}
-    </ul>
+    <div className="es-stat">
+      <dt>{label}</dt>
+      <dd>{COUNT.format(value)}</dd>
+    </div>
   )
 }

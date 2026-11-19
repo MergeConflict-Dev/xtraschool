@@ -26,17 +26,27 @@ function aContest(overrides: Partial<EvaluationOut> = {}): EvaluationOut {
   }
 }
 
-const KERALA: FolderNode = {
-  id: 'f-1',
-  parent_id: null,
-  name: 'Kerala',
-  kind: 'state',
-  depth: 0,
-  children: [
-    { id: 'f-2', parent_id: 'f-1', name: 'Class 3', kind: 'class', depth: 1, children: [] },
-    { id: 'f-3', parent_id: 'f-1', name: 'Class 4', kind: 'class', depth: 1, children: [] },
-  ],
+function folder(
+  id: string,
+  name: string,
+  kind: FolderNode['kind'],
+  students: number,
+  children: FolderNode[] = [],
+): FolderNode {
+  return { id, parent_id: null, name, kind, depth: 0, students, children }
 }
+
+// Shaped like the client's master: State > School > Class > Section.
+const TAMIL_NADU = folder('f-1', 'TAMIL NADU', 'state', 29, [
+  folder('f-2', 'ACHYUTA PUBLIC SCHOOL, DINDIGUL', 'school', 29, [
+    folder('f-3', 'LKG', 'class', 23, [
+      folder('f-4', 'A1', 'section', 7),
+      folder('f-5', 'A2', 'section', 4),
+      folder('f-6', 'A3', 'section', 12),
+    ]),
+    folder('f-7', 'UKG', 'class', 6, [folder('f-8', 'A1', 'section', 6)]),
+  ]),
+])
 
 function renderOverview({
   contest = aContest(),
@@ -74,19 +84,51 @@ describe('one contest', () => {
     expect(screen.getByText('Open')).toBeInTheDocument()
   })
 
-  it('shows the states and the classes inside them', async () => {
-    renderOverview({ tree: [KERALA] })
+  /**
+   * A real master is over a thousand students. Every school starts closed,
+   * so the page is a row per school rather than a row per section.
+   */
+  it('lists schools under their state, closed until opened', async () => {
+    renderOverview({ tree: [TAMIL_NADU] })
 
-    const state = (await screen.findByText('Kerala')).closest('li')
-    expect(state).not.toBeNull()
-    expect(within(state as HTMLElement).getByText('Class 3')).toBeInTheDocument()
-    expect(within(state as HTMLElement).getByText('Class 4')).toBeInTheDocument()
+    const school = await screen.findByRole('button', { name: /ACHYUTA PUBLIC SCHOOL/ })
+    expect(school).toHaveAttribute('aria-expanded', 'false')
+    expect(within(school).getByText('2 classes')).toBeInTheDocument()
+    expect(screen.queryByText('LKG')).toBeNull()
+
+    await userEvent.setup().click(school)
+    const classes = screen.getByRole('list', { name: /Classes at ACHYUTA/ })
+    const lkg = within(classes).getByText('LKG').closest('li') as HTMLElement
+    expect(within(lkg).getByText('23')).toBeInTheDocument()
+    expect(lkg).toHaveTextContent('A1 7 · A2 4 · A3 12')
   })
 
-  /** An empty card would read as a fault. This says where folders come from. */
-  it('explains an empty tree rather than showing a blank card', async () => {
+  it('finds a school by any part of its name once there are many', async () => {
+    const schools = Array.from({ length: 8 }, (_, i) =>
+      folder(`s-${i}`, i === 3 ? 'KENDRIYA VIDYALAYA, HEBBAL' : `SCHOOL ${i}, TOWN`, 'school', 10),
+    )
+    renderOverview({ tree: [folder('k', 'KARNATAKA', 'state', 80, schools)] })
+
+    await userEvent.setup().type(await screen.findByLabelText('Find a school'), 'hebbal')
+    const rows = screen.getAllByRole('button', { expanded: false })
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('KENDRIYA')])
+  })
+
+  it('opens on the four figures that exist before any sheet is scanned', async () => {
+    renderOverview({ tree: [TAMIL_NADU] })
+
+    const figures = await screen.findByRole('group', { name: 'Students in this contest' })
+    expect(figures).toHaveTextContent('Students29')
+    expect(figures).toHaveTextContent('State1')
+    expect(figures).toHaveTextContent('School1')
+    expect(figures).toHaveTextContent('Classes2')
+  })
+
+  /** An empty card would read as a fault. This says where students come from. */
+  it('explains an empty contest and offers the upload', async () => {
     renderOverview()
-    expect(await screen.findByText(/built from the student master/i)).toBeInTheDocument()
+    expect(await screen.findByText(/No students yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Upload student master' })).toBeInTheDocument()
   })
 
   /**
@@ -190,22 +232,6 @@ const MASTER = new File(['PK'], 'master.xlsx', {
 })
 
 describe('the student master', () => {
-  it('counts students on every folder and in total', async () => {
-    const counted: FolderNode = {
-      ...KERALA,
-      students: 5,
-      children: [
-        { ...KERALA.children![0]!, students: 3 },
-        { ...KERALA.children![1]!, students: 2 },
-      ],
-    }
-    renderOverview({ tree: [counted] })
-
-    expect(await screen.findByText('· 5 students')).toBeInTheDocument()
-    const state = screen.getByText('Kerala').closest('li') as HTMLElement
-    expect(within(state).getByText('3 students')).toBeInTheDocument()
-  })
-
   /**
    * The preview is the point: a master is one workbook with a sheet per
    * module, and the wrong sheet is a valid file full of the wrong children.

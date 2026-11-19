@@ -117,11 +117,28 @@
 
 .es-steps__item:not(:last-child)::after {
   content: '';
-  width: 28px;
+  width: 18px;
   height: 1px;
-  margin: 0 10px;
+  margin: 0 8px;
   background: var(--border);
   flex: none;
+}
+
+/* On a phone, eleven steps wrapped onto six lines and pushed the page's
+ * content below the first screen. One line that scrolls sideways keeps the
+ * strip a strip: where am I is still answered, at the cost of a swipe for
+ * the steps far ahead. */
+@media (max-width: 720px) {
+  .es-steps {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    scrollbar-width: thin;
+  }
+
+  .es-steps__item {
+    flex: none;
+  }
 }
 
 /* A completed run's connectors go green too, so the eye can see how far it
