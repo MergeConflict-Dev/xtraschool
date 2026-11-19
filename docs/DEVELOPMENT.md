@@ -169,7 +169,7 @@ Auth: `POST /auth/login`, `/auth/logout`, `/auth/reset/request`, `/auth/reset/co
 
 Users: `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/disable|enable`, `DELETE /users/{id}` (soft; audit lines keep the name), `GET/PUT /users/{id}/grants`.
 
-Evaluations: `GET /evaluations` (search, year, module, status, state; cursor), `POST`, `GET /evaluations/{id}`, `PATCH`, `POST /{id}/archive`, `POST /{id}/finalise`, `POST /{id}/reopen`, `POST /{id}/master` (Excel upload → validation report → students + folders + unique codes), `GET /{id}/folders` (tree with counts), `GET /{id}/students` (paged, filters, `q`).
+Evaluations: `GET /evaluations` (search, year, module, status, state; cursor), `POST`, `GET /evaluations/{id}`, `PATCH`, `POST /{id}/archive`, `POST /{id}/finalise`, `POST /{id}/reopen`, `POST /{id}/master` (Excel/CSV upload, `?sheet=` and `?dry_run=` → per-row report → students matched on the client's REG NO + State › School › Class › Section folders), `GET /{id}/folders` (tree with counts), `GET /{id}/students` (paged, filters, `q`).
 
 Rubrics and references: `GET/PUT /evaluations/{id}/rubric` (draft/save; save bumps version when entries exist and returns `stale_count`), `GET /rubric/versions`, `GET/PUT /{id}/passages`, `GET/POST/DELETE /{id}/references?class=`.
 
@@ -273,7 +273,7 @@ One mailer service sends everything: examiner sign-in OTPs and portal password-r
 Core tables (all with `created_at`, `updated_at`; soft delete where noted):
 
 - `users`, `role_grants`, `sessions`, `devices`, `otp_codes`
-- `evaluations`, `folders` (self-referencing; `path` ltree or materialised text), `students` (unique `(evaluation_id, unique_code)`), `print_runs`
+- `evaluations`, `folders` (self-referencing; `path` ltree or materialised text), `students` (unique `(evaluation_id, lower(reg_no))`; REG NO is the client's own number and what the QR carries), `print_runs`
 - `rubric_versions` (immutable once used), `passage_templates`, `passages`, `reference_images`
 - `entries`, `ai_results` (one per pass per rubric version), `final_scores` (append-only), `human_check_rules`, `human_check_queue`
 - `runs`, `exports`, `audit_log` (append-only; no UPDATE/DELETE grants)
