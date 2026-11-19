@@ -30,6 +30,7 @@ const TITLES: Record<string, string> = {
   admin: 'Admin',
   users: 'Users and privileges',
   evaluations: 'Evaluation',
+  barcodes: 'QR labels',
 }
 
 export function crumbsFor(pathname: string): Crumb[] {

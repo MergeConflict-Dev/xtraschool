@@ -136,3 +136,49 @@ export function useCreateEvaluation() {
     },
   })
 }
+
+export interface LabelChoice {
+  state: string
+  school: string
+  coordinator: string
+  copies: number
+}
+
+export const LABELS_KEY = ['evaluation-labels'] as const
+
+function choiceParams(choice: LabelChoice) {
+  return {
+    copies: choice.copies,
+    ...(choice.state ? { state: choice.state } : {}),
+    ...(choice.school ? { school: choice.school } : {}),
+    ...(choice.coordinator ? { coordinator: choice.coordinator } : {}),
+  }
+}
+
+/** What a label selection would print, and what can be selected (PT-010). */
+export function useLabelSummary(evaluationId: string, choice: LabelChoice) {
+  return useQuery({
+    queryKey: [...LABELS_KEY, 'summary', evaluationId, choice] as const,
+    queryFn: () => api.evaluation.labelSummary({ evaluationId, ...choiceParams(choice) }),
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useLabelRuns(evaluationId: string) {
+  return useQuery({
+    queryKey: [...LABELS_KEY, 'runs', evaluationId] as const,
+    queryFn: () => api.evaluation.labelRuns({ evaluationId }),
+  })
+}
+
+/**
+ * The PDF's address. A plain link rather than a fetch: the browser's own
+ * download keeps the filename from Content-Disposition and the cookie goes
+ * with a same-origin GET, as the word list export does.
+ */
+export function labelPdfUrl(evaluationId: string, choice: LabelChoice, guides: boolean): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(choiceParams(choice))) params.set(key, String(value))
+  if (guides) params.set('guides', 'true')
+  return `/api/evaluations/${encodeURIComponent(evaluationId)}/labels.pdf?${params.toString()}`
+}

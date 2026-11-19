@@ -1,17 +1,10 @@
-import {
-  Button,
-  Card,
-  ConfirmModal,
-  Pill,
-  StepStrip,
-  evaluationSteps,
-  toast,
-} from '@extraschool/ui'
+import { Button, Card, ConfirmModal, Pill, StepStrip, toast } from '@extraschool/ui'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
+import { contestStepPath, contestSteps } from '../evaluations/contestSteps'
 import { MODULE_LABEL, STATUS_LABEL, STATUS_TONE } from '../evaluations/EvaluationTable'
 import { StudentsBySchool, studentTotals } from '../evaluations/StudentsBySchool'
 import { UploadMaster } from '../evaluations/UploadMaster'
@@ -59,6 +52,7 @@ const CONFIRM: Record<LifecycleVerb, { title: string; message: string; label: st
 export function EvaluationOverview() {
   const { evaluationId = '' } = useParams()
   const { role } = useCurrentSession()
+  const navigate = useNavigate()
   const evaluation = useEvaluation(evaluationId)
   const folders = useFolderTree(evaluationId)
   const lifecycle = useLifecycle(evaluationId)
@@ -172,15 +166,29 @@ export function EvaluationOverview() {
       {/* The path every contest walks (DESIGN.md principle 2). Only the
           first step exists, so the rest are shown and not reachable --
           which is the honest picture of where the module is. */}
-      <StepStrip label="Steps of this contest" steps={evaluationSteps('Overview')} />
+      <StepStrip
+        label="Steps of this contest"
+        steps={contestSteps('Overview')}
+        onStepClick={(step) => {
+          const path = contestStepPath(evaluationId, step)
+          if (path) void navigate(path)
+        }}
+      />
 
       <Card>
         <div className="es-panelHead">
           <h2 className="es-panelHeading">Students by school</h2>
-          {mayUpload && totals.students > 0 && (
-            <Button variant="secondary" onClick={() => setUploading(true)}>
-              Upload student master
-            </Button>
+          {totals.students > 0 && (
+            <div className="es-panelHead__actions">
+              {mayUpload && (
+                <Button variant="secondary" onClick={() => setUploading(true)}>
+                  Upload student master
+                </Button>
+              )}
+              <Link className="es-btn es-btn--primary" to={`/evaluations/${evaluationId}/barcodes`}>
+                Print QR labels
+              </Link>
+            </div>
           )}
         </div>
         {folders.isPending ? (
