@@ -315,10 +315,11 @@ client generator, which does not require it to be on the internet.
    gitleaks job is the substitute and it catches a secret *after* the push
    rather than refusing it. Worth buying only if the committer count stays
    small; worth deciding deliberately rather than by default.
-2. **The `production` GitHub Environment has no required reviewer**, although
-   `deploy.yml`'s own header says it does. Anyone who can push a `v*` tag can
-   deploy to production unreviewed. One setting, no code, and it should be
-   done before SH-026.
+2. **The `production` GitHub Environment has no required reviewer.** GitHub's
+   free plan does not offer one on a private repository. Accepted on
+   2026-11-19: the environment is restricted to `v*` tags, so the gate is
+   "who has write access", which is the core team. Revisit if that grows --
+   the Team plan adds the reviewer with no code change.
 
 ---
 

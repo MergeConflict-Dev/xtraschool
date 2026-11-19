@@ -161,7 +161,7 @@ GitHub Actions authenticates through Workload Identity Federation. No JSON key
 is created, stored as a repo secret, or rotated. The trust is pinned to this one
 repository, and each environment's deploy identity is restricted further —
 staging to `refs/heads/main`, production to the `production` GitHub environment,
-which carries a required reviewer.
+which only `v*` tags may deploy to.
 
 If you ever find yourself about to run `gcloud iam service-accounts keys create`,
 something has gone wrong. Ask instead why the workload cannot federate.

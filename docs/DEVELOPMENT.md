@@ -364,7 +364,7 @@ Source, CI, releases and installer hosting all live in one private GitHub repo. 
 - Deploy both services to Cloud Run; smoke test; shift traffic
 - `terraform apply` for staging
 
-**On a version tag** (`v1.2.3`) → GitHub Environment `production`, with a **required reviewer**
+**On a version tag** (`v1.2.3`) → GitHub Environment `production`, deployable only from `v*` tags (no required reviewer: the free plan does not offer one on a private repo)
 - Promote the exact image digest already tested on staging — never a rebuild
 - Migrations as a Cloud Run Job first, then a gradual traffic shift
 - Rollback = route traffic to the previous Cloud Run revision, one command

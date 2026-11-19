@@ -1,8 +1,12 @@
 # Continuous deployment (SH-023).
 #
 # Merge to main deploys staging. A v* tag deploys production, and those jobs
-# name the `production` GitHub Environment, which carries a required
-# reviewer -- the gate is GitHub's, not a condition written in this file.
+# name the `production` GitHub Environment, which only v* tags may deploy to.
+#
+# There is no required reviewer: on GitHub's free plan a private repository
+# does not offer one. The gate is therefore "who can push a v* tag", which is
+# everyone with write access. If that circle grows, buy the Team plan and add
+# a reviewer to the environment -- nothing in this file needs to change.
 #
 # No service-account key is involved anywhere (ADR 0004). Each job exchanges
 # its GitHub OIDC token for short-lived Google credentials through Workload

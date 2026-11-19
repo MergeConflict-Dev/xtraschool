@@ -36,7 +36,7 @@ resource "google_firebase_hosting_site" "portal" {
 # principle publish to the production site. ADR 0006 bans project-level grants
 # precisely to avoid this, and this is the documented exception. The mitigation
 # is the GitHub side: production deploys only run in the `production` GitHub
-# Environment, behind a required reviewer.
+# Environment, which only a v* tag may deploy to.
 #
 # Revisit if Google ships site-level IAM.
 resource "google_project_iam_member" "deploy_hosting" {

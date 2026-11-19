@@ -81,7 +81,7 @@ locals {
 
   # Which GitHub identity may deploy this environment. Staging trusts any push
   # that reached main; production trusts only a job running in the `production`
-  # GitHub Environment, which carries a required reviewer. Both are already
+  # GitHub Environment, which only v* tags may use. Both are already
   # narrowed to this repository by the provider's attribute_condition.
   pool = data.terraform_remote_state.platform.outputs.workload_identity_pool_name
 
