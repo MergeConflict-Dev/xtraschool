@@ -24,3 +24,12 @@ db_point_in_time_recovery = true
 smtp_host = "smtp.gmail.com"
 smtp_user = "hello@mergeconflict.in"
 smtp_from = "ExtraSchool <hello@mergeconflict.in>"
+
+# The portal's own addresses, the only pages that upload scanned sheets
+# straight to the media bucket (PT-012). Left empty until now, which meant
+# the bucket refused every browser upload before a byte was sent. Both
+# Firebase spellings: a browser treats them as different origins.
+cors_origins = [
+  "https://xtraschool-513706-production.web.app",
+  "https://xtraschool-513706-production.firebaseapp.com",
+]
