@@ -74,6 +74,13 @@ CHUNK = 25
 #: keeps a drawing's detail and is about 1650 x 2340 px for A4; it is also
 #: plenty for the QR, whose modules come out at four pixels or more.
 RENDER_DPI = 200
+#: The long side of a rendered page, whatever size the PDF claims: A4 at
+#: RENDER_DPI. Scanners write the page size from the image's DPI tag, and
+#: the client's samples claimed 63 x 88 cm for an A4 sheet scanned at about
+#: 215 dpi -- rendered "at 200 dpi" that is 5000 x 7000 pixels, a second
+#: and 100 MB a page for detail the scan never had. Sizing by pixels gives
+#: every page the same image whatever its tag says.
+RENDER_LONG_SIDE = round(297 / 25.4 * RENDER_DPI)
 THUMB_PX = 320
 JPEG_QUALITY = 82
 
@@ -250,6 +257,12 @@ def read_qr(image: Image.Image) -> str | None:
     return texts[0]
 
 
+def render_scale(page: pdfium.PdfPage) -> float:
+    """Points-to-pixels for this page, so its long side is RENDER_LONG_SIDE."""
+    width, height = page.get_size()
+    return RENDER_LONG_SIDE / max(width, height, 1.0)
+
+
 def _jpeg(image: Image.Image, *, longest: int | None = None) -> bytes:
     picture = image.convert("RGB")
     if longest is not None:
@@ -331,7 +344,7 @@ async def read_batch(session: AsyncSession, payload: dict[str, Any], settings: S
         for number in range(start, end + 1):
             page = document[number - 1]
             try:
-                image = page.render(scale=RENDER_DPI / 72).to_pil()
+                image = page.render(scale=render_scale(page)).to_pil()
             finally:
                 page.close()
             pages.append(_Page(number=number, text=read_qr(image)))
@@ -465,4 +478,5 @@ __all__ = [
     "object_store_for",
     "read_batch",
     "read_qr",
+    "render_scale",
 ]

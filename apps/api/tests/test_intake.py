@@ -222,11 +222,27 @@ class TestReadingAPage:
         import pypdfium2 as pdfium
 
         document = pdfium.PdfDocument(_scan(["ADW1001", None]))
-        first = document[0].render(scale=intake.RENDER_DPI / 72).to_pil()
-        second = document[1].render(scale=intake.RENDER_DPI / 72).to_pil()
+        first = document[0].render(scale=intake.render_scale(document[0])).to_pil()
+        second = document[1].render(scale=intake.render_scale(document[1])).to_pil()
         text = intake.read_qr(first)
         assert text is not None and text.startswith("ES1|ADW1001|DHANISH A|")
         assert intake.read_qr(second) is None
+
+    def test_a_page_is_sized_by_its_pixels_not_the_size_it_claims(self) -> None:
+        """The client's scanner writes a 215 dpi A4 scan as a 63 x 88 cm page.
+        Rendered "at 200 dpi" that was 5000 x 7000 pixels and a second a
+        page; it must come out the size of any other A4 page."""
+        import pypdfium2 as pdfium
+        from PIL import Image
+
+        buffer = BytesIO()
+        Image.new("RGB", (1800, 2540), "white").save(buffer, "PDF", resolution=72)
+        page = pdfium.PdfDocument(buffer.getvalue())[0]
+        _, height = page.get_size()
+        assert height / 72 * 25.4 > 800  # what the scanner claimed, in mm
+
+        image = page.render(scale=intake.render_scale(page)).to_pil()
+        assert max(image.size) == intake.RENDER_LONG_SIDE
 
 
 class TestHandwriting:
