@@ -75,6 +75,23 @@ describe('the content security policy', () => {
   })
 
   /**
+   * Scanned PDFs go from the browser straight to Google Cloud Storage on a
+   * signed URL (PT-012), so the page may connect to exactly one host besides
+   * its own. A wildcard here, or a second host, is a place a script injected
+   * into the page could send what it reads.
+   */
+  it('connects to its own origin and to cloud storage, nowhere else', () => {
+    for (const site of sites) {
+      const csp = securityHeaders(site).get('Content-Security-Policy') ?? ''
+      const connect = csp
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('connect-src'))
+      expect(connect).toBe("connect-src 'self' https://storage.googleapis.com")
+    }
+  })
+
+  /**
    * Staging and production are two objects in one file, with no way to share
    * a value between them. A header added to the first and forgotten on the
    * second would mean the environment nobody tests is the hardened one.

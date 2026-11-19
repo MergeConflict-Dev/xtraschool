@@ -185,8 +185,11 @@ export function EvaluationOverview() {
                   Upload student master
                 </Button>
               )}
-              <Link className="es-btn es-btn--primary" to={`/evaluations/${evaluationId}/barcodes`}>
+              <Link className="es-btn" to={`/evaluations/${evaluationId}/barcodes`}>
                 Print QR labels
+              </Link>
+              <Link className="es-btn es-btn--primary" to={`/evaluations/${evaluationId}/entries`}>
+                Upload scanned sheets
               </Link>
             </div>
           )}

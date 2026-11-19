@@ -31,6 +31,7 @@ const TITLES: Record<string, string> = {
   users: 'Users and privileges',
   evaluations: 'Evaluation',
   barcodes: 'QR labels',
+  entries: 'Scanned sheets',
 }
 
 export function crumbsFor(pathname: string): Crumb[] {

@@ -2199,3 +2199,91 @@ a.es-btn {
     display: none;
   }
 }
+
+/* ------------------------------------------- scanned sheets (PT-012) */
+
+.es-scan {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+}
+
+.es-scan__pick {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.es-scan__progress {
+  display: grid;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.es-scan__bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.es-scan__bar span {
+  display: block;
+  height: 100%;
+  background: var(--acc);
+  transition: width var(--dur-control) var(--ease-out);
+}
+
+.es-scan__tips {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.es-batches__caption {
+  padding: 16px 16px 4px;
+  text-align: left;
+}
+
+.es-batches th:first-child,
+.es-batches td:first-child {
+  padding-left: 16px;
+}
+
+.es-batches th:last-child,
+.es-batches td:last-child {
+  padding-right: 16px;
+}
+
+.es-batches__row {
+  cursor: pointer;
+}
+
+.es-batches__row:hover,
+.es-batches__row:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+
+@media (max-width: 720px) {
+  .es-scan {
+    grid-template-columns: 1fr;
+  }
+
+  .es-batches th:nth-child(2),
+  .es-batches td:nth-child(2),
+  .es-batches th:nth-child(4),
+  .es-batches td:nth-child(4) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-scan__bar span {
+    transition: none;
+  }
+}

@@ -11,6 +11,7 @@ import { EVALUATION_STEPS, type Step } from '@extraschool/ui'
 const ROUTES: Partial<Record<(typeof EVALUATION_STEPS)[number], string>> = {
   Overview: '',
   Barcodes: '/barcodes',
+  Entries: '/entries',
 }
 
 export function contestSteps(current: (typeof EVALUATION_STEPS)[number]): Step[] {
