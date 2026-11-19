@@ -33,6 +33,10 @@ dependencies = [
     # SH-017. Used only to build signed URLs -- the API never carries image
     # bytes, so no object ever passes through this process.
     "google-cloud-storage>=3.0.0",
+    # PT-010. QR label sheets as PDF. Draws the QR codes itself, so one
+    # dependency covers the page and the codes on it.
+    "reportlab>=4.2.5",
+    "segno>=1.6.1",
 ]
 
 

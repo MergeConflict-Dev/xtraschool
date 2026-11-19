@@ -23,6 +23,7 @@ from extraschool_api.models.examiner import (
     ExaminerSession,
 )
 from extraschool_api.models.folder import Folder, FolderKind
+from extraschool_api.models.print_run import PrintRun
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.student import Student
 from extraschool_api.models.task_run import TaskRun, TaskStatus
@@ -48,6 +49,7 @@ __all__ = [
     "LoginAttempt",
     "Module",
     "PasswordResetToken",
+    "PrintRun",
     "RoleGrant",
     "Scope",
     "Session",
