@@ -2,16 +2,21 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { BatchIn } from '../models/BatchIn';
 import type { Body_upload_master } from '../models/Body_upload_master';
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
+import type { Envelope_BatchDetailOut_ } from '../models/Envelope_BatchDetailOut_';
+import type { Envelope_BatchOut_ } from '../models/Envelope_BatchOut_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
 import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
 import type { Envelope_LabelSummaryOut_ } from '../models/Envelope_LabelSummaryOut_';
+import type { Envelope_list_BatchOut__ } from '../models/Envelope_list_BatchOut__';
 import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_EvaluationOut__';
 import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
 import type { Envelope_list_FolderOut__ } from '../models/Envelope_list_FolderOut__';
 import type { Envelope_list_PrintRunOut__ } from '../models/Envelope_list_PrintRunOut__';
 import type { Envelope_MasterReportOut_ } from '../models/Envelope_MasterReportOut_';
+import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
 import type { EvaluationStatus } from '../models/EvaluationStatus';
@@ -201,6 +206,100 @@ export class EvaluationService {
       url: '/api/evaluations/{evaluation_id}/archive',
       path: {
         'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Uploaded batches
+   * @returns Envelope_list_BatchOut__ Successful Response
+   * @throws ApiError
+   */
+  public listBatches({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_list_BatchOut__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/batches',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Start uploading a scanned PDF
+   * @returns Envelope_NewBatchOut_ Successful Response
+   * @throws ApiError
+   */
+  public createBatch({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: BatchIn,
+  }): CancelablePromise<Envelope_NewBatchOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/batches',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One batch, page by page
+   * @returns Envelope_BatchDetailOut_ Successful Response
+   * @throws ApiError
+   */
+  public getBatch({
+    evaluationId,
+    batchId,
+  }: {
+    evaluationId: string,
+    batchId: string,
+  }): CancelablePromise<Envelope_BatchDetailOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/batches/{batch_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'batch_id': batchId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The PDF is in storage: read it
+   * @returns Envelope_BatchOut_ Successful Response
+   * @throws ApiError
+   */
+  public markUploaded({
+    evaluationId,
+    batchId,
+  }: {
+    evaluationId: string,
+    batchId: string,
+  }): CancelablePromise<Envelope_BatchOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/batches/{batch_id}/uploaded',
+      path: {
+        'evaluation_id': evaluationId,
+        'batch_id': batchId,
       },
       errors: {
         422: `Validation Error`,
