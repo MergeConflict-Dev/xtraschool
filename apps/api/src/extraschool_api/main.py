@@ -28,6 +28,7 @@ from extraschool_api.routers import (
     examiner_sync,
     folders,
     health,
+    students,
     tasks,
     users,
     words,
@@ -168,6 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(evaluations.router, prefix=settings.api_prefix)
     app.include_router(exam_sessions.router, prefix=settings.api_prefix)
     app.include_router(folders.router, prefix=settings.api_prefix)
+    app.include_router(students.router, prefix=settings.api_prefix)
     app.include_router(users.router, prefix=settings.api_prefix)
     app.include_router(words.router, prefix=settings.api_prefix)
     # Not in the OpenAPI schema: Cloud Tasks calls this, never a browser.

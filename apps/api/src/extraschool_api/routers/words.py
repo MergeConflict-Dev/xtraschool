@@ -37,6 +37,7 @@ from extraschool_api.api.pagination import (
     OffsetParams,
     PageParamsDep,
 )
+from extraschool_api.api.uploads import read_upload
 from extraschool_api.db import SessionDep
 from extraschool_api.models.word import (
     MAX_CLASS,
@@ -202,12 +203,6 @@ async def list_words(
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
-#: Enough for a national word list several times over, small enough that an
-#: accidental upload of the wrong file is refused before it is read into
-#: memory. Checked against the declared size and again while reading, because
-#: content-length is whatever the client said it was.
-MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-
 
 class RowOutcomeOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -352,7 +347,7 @@ async def import_words(
     spreadsheet into a catastrophe, and somebody will one day import a file
     containing only the twelve words they just wrote.
     """
-    data = await _read_upload(file)
+    data = await read_upload(file)
     try:
         report = await service.import_words(session, data, dry_run=dry_run)
     except sheets.SheetError as exc:
@@ -360,37 +355,6 @@ async def import_words(
         raise ProblemError(422, ErrorCode.UNPROCESSABLE, str(exc)) from exc
 
     return envelope(ImportReportOut.model_validate(report), _rid(request))
-
-
-async def _read_upload(file: UploadFile) -> bytes:
-    """Reads the body, refusing anything too big before it is in memory.
-
-    The declared size is checked first because it is free, and then the read
-    is capped anyway -- `content-length` is whatever the client said it was,
-    and a chunked upload does not have to declare one at all.
-    """
-    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
-        raise ProblemError(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            ErrorCode.PAYLOAD_TOO_LARGE,
-            f"That file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
-        )
-
-    chunks: list[bytes] = []
-    total = 0
-    while chunk := await file.read(64 * 1024):
-        total += len(chunk)
-        if total > MAX_UPLOAD_BYTES:
-            raise ProblemError(
-                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                ErrorCode.PAYLOAD_TOO_LARGE,
-                f"That file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
-            )
-        chunks.append(chunk)
-
-    if total == 0:
-        raise ProblemError(422, ErrorCode.UNPROCESSABLE, "No file was uploaded.")
-    return b"".join(chunks)
 
 
 @router.get("/{word_id}", summary="One word", response_model=Envelope[WordOut])

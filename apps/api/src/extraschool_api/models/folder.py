@@ -1,6 +1,7 @@
 """The tree a contest is organised by (PT-008).
 
-State → Class, created from the student master (PT-006). Everything in the
+State → School → Class → Section, created from the student master
+(PT-006). Everything in the
 module is addressed through it: entries belong to a folder, scoring runs
 take a folder subtree, results and reports are per folder, and the portal
 keeps the chosen one in the URL as `?folder=`.
@@ -39,14 +40,18 @@ from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
 class FolderKind(StrEnum):
     """What a level of the tree means.
 
-    Two values because the tree PT-006 builds is two deep. The column is a
-    label rather than a structure: nothing here enforces that a class sits
-    under a state, because a contest that one day wants District in between
-    should not need a migration to say so.
+    One value per level of the tree PT-006 builds: State → School → Class →
+    Section, which is how the sheets physically arrive -- a coordinator
+    hands over one school's bundle, sorted by class and section. The column
+    is a label rather than a structure: nothing here enforces that a class
+    sits under a school, so a hand-made State → Class tree from before the
+    importer still reads correctly.
     """
 
     STATE = "state"
+    SCHOOL = "school"
     CLASS = "class"
+    SECTION = "section"
 
 
 MAX_FOLDER_NAME = 120
@@ -59,7 +64,7 @@ MAX_PATH = 512
 class Folder(Base, UUIDPrimaryKey, Timestamped):
     __tablename__ = "folders"
     __table_args__ = (
-        CheckConstraint("kind IN ('state', 'class')", name="kind_is_known"),
+        CheckConstraint("kind IN ('state', 'school', 'class', 'section')", name="kind_is_known"),
         CheckConstraint("name = btrim(name) AND name <> ''", name="name_is_trimmed"),
         CheckConstraint("depth >= 0", name="depth_is_not_negative"),
         # The invariant every query here depends on: a path begins and ends
@@ -107,6 +112,13 @@ class Folder(Base, UUIDPrimaryKey, Timestamped):
     #: needs it on every row and counting separators in SQL to get it would
     #: be a function call per row on every read.
     depth: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+    #: Where a folder sits among its siblings before its name is consulted.
+    #: Classes need it: by name, "IX" sorts before "V" and "UKG" after
+    #: "LKG" only by luck. The importer sets it from the grade (LKG -2,
+    #: UKG -1, I 1 … XII 12); everything else is 0 and falls back to name.
+    sort_key: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, default=0, server_default=text("0")
+    )
 
     def child_path(self, child_id: uuid.UUID) -> str:
         return f"{self.path}{child_id}/"

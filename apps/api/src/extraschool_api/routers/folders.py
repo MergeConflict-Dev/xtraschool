@@ -7,11 +7,9 @@ name no evaluation and a scoped grant would authorise nothing -- or, read
 the other way, a folder id from one contest would be reachable through
 another's permissions.
 
-There are no counts on the tree yet. The acceptance asks for them and they
-are honestly empty: a folder's count is its students or its entries, and
-neither table exists until PT-006 and PT-012. A field returning zero would
-be read as "this class has nobody in it", which is a different and wrong
-statement.
+Each node on the tree carries `students`: how many of the master's
+students are at or below it. Entry counts join it when entries exist
+(PT-012).
 """
 
 from __future__ import annotations
@@ -28,6 +26,7 @@ from extraschool_api.db import SessionDep
 from extraschool_api.models.folder import MAX_FOLDER_NAME, Folder, FolderKind
 from extraschool_api.security.permissions import Permission
 from extraschool_api.services import folders as service
+from extraschool_api.services import students as student_service
 
 router = APIRouter(prefix="/evaluations/{evaluation_id}/folders", tags=["evaluation"])
 
@@ -63,13 +62,17 @@ class FolderNode(FolderOut):
     `to_tree` in TypeScript.
     """
 
+    #: Students at or below this folder, from the master (PT-006).
+    students: int = 0
     children: list[FolderNode] = Field(default_factory=list)
 
     @classmethod
-    def of_node(cls, node: service.TreeNode) -> FolderNode:
+    def of_node(cls, node: service.TreeNode, counts: dict[uuid.UUID, int]) -> FolderNode:
+        children = [cls.of_node(child, counts) for child in node.children]
         return cls(
             **FolderOut.of(node.folder).model_dump(),
-            children=[cls.of_node(child) for child in node.children],
+            students=counts.get(node.folder.id, 0) + sum(child.students for child in children),
+            children=children,
         )
 
 
@@ -96,7 +99,10 @@ async def get_tree(
     request: Request, session: SessionDep, _principal: ReadDep, evaluation_id: uuid.UUID
 ) -> Envelope[list[FolderNode]]:
     folders = await service.list_folders(session, evaluation_id)
-    return envelope([FolderNode.of_node(node) for node in service.to_tree(folders)], _rid(request))
+    counts = await student_service.counts_by_folder(session, evaluation_id)
+    return envelope(
+        [FolderNode.of_node(node, counts) for node in service.to_tree(folders)], _rid(request)
+    )
 
 
 @router.get(

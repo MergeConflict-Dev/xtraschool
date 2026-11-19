@@ -1,6 +1,6 @@
 """The folder tree, and the two queries everything else asks of it (PT-008).
 
-A contest is organised State → Class. Nothing else in the module addresses
+A contest is organised State → School → Class → Section. Nothing else in the module addresses
 anything without a folder: entries belong to one, a scoring run takes a
 subtree, results and reports are per folder, and the portal keeps the
 chosen one in `?folder=`.
@@ -34,12 +34,14 @@ import uuid
 from dataclasses import dataclass
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.folder import Folder, FolderKind
+from extraschool_api.models.student import Student
 from extraschool_api.services import evaluations as evaluation_service
+from extraschool_api.services.students import count_in_folder
 
 log = structlog.get_logger()
 
@@ -91,16 +93,15 @@ async def list_folders(db: AsyncSession, evaluation_id: uuid.UUID) -> list[Folde
     child, because all of depth 0 precedes all of depth 1. `name` is what a
     person reading the sidebar needs.
 
-    One wart to know before PT-006 builds these: "Class 10" sorts before
-    "Class 3", because this is a text sort. Fixing it properly means a sort
-    key on the row, and the moment to add one is when the importer that
-    names them exists.
+    `sort_key` sits between them, because names alone sort "Class IX"
+    before "Class V". The importer sets it from the grade; every other
+    folder has 0 and falls back to its name.
     """
     rows = (
         await db.execute(
             select(Folder)
             .where(Folder.evaluation_id == evaluation_id)
-            .order_by(Folder.depth, Folder.name)
+            .order_by(Folder.depth, Folder.sort_key, Folder.name)
         )
     ).scalars()
     return list(rows)
@@ -149,7 +150,7 @@ async def subtree(db: AsyncSession, evaluation_id: uuid.UUID, folder_id: uuid.UU
             )
             # Same order as the tree, for the same reason: a list of
             # folders about to be scored is read by a person.
-            .order_by(Folder.depth, Folder.name)
+            .order_by(Folder.depth, Folder.sort_key, Folder.name)
         )
     ).scalars()
     return list(rows)
@@ -251,6 +252,26 @@ async def rename_folder(
         raise _conflict(name)
 
     folder.name = name
+    # Students carry their state and school as text, for labels and QR
+    # codes, so renaming those folders renames them too -- or a label would
+    # print the old name under the new heading.
+    column = {FolderKind.STATE.value: Student.state, FolderKind.SCHOOL.value: Student.school}.get(
+        folder.kind
+    )
+    if column is not None:
+        await db.execute(
+            update(Student)
+            .where(
+                Student.evaluation_id == evaluation_id,
+                Student.folder_id.in_(
+                    select(Folder.id).where(
+                        Folder.evaluation_id == evaluation_id,
+                        Folder.path.like(f"{folder.path}%"),
+                    )
+                ),
+            )
+            .values({column.key: name})
+        )
     await db.commit()
     await db.refresh(folder)
     return folder
@@ -275,6 +296,13 @@ async def delete_folder(db: AsyncSession, evaluation_id: uuid.UUID, folder_id: u
             409,
             ErrorCode.CONFLICT,
             f"{folder.name} still holds {children} folder(s). Empty it first.",
+        )
+    students = await count_in_folder(db, folder.id)
+    if students:
+        raise ProblemError(
+            409,
+            ErrorCode.CONFLICT,
+            f"{folder.name} still holds {students} student(s) from the master.",
         )
 
     await db.delete(folder)

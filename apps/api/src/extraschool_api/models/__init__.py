@@ -24,6 +24,7 @@ from extraschool_api.models.examiner import (
 )
 from extraschool_api.models.folder import Folder, FolderKind
 from extraschool_api.models.role_grant import RoleGrant
+from extraschool_api.models.student import Student
 from extraschool_api.models.task_run import TaskRun, TaskStatus
 from extraschool_api.models.user import User
 from extraschool_api.models.word import Scope, Word
@@ -50,6 +51,7 @@ __all__ = [
     "RoleGrant",
     "Scope",
     "Session",
+    "Student",
     "TaskRun",
     "TaskStatus",
     "Timestamped",
