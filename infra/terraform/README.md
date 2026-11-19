@@ -225,11 +225,15 @@ into the variable without being printed:
 
 ```bash
 DB_PASSWORD="$(gcloud secrets versions access latest \
-  --secret=es-production-db-password --project=xtraschool-513706)" \
+  --secret=es-production-db-password --project=xtraschool-513706)"
 DATABASE_URL="postgresql://extraschool:${DB_PASSWORD}@127.0.0.1:5433/extraschool" \
   uv run --project apps/api python infra/scripts/first_admin.py \
   --email you@example.com --name "Your Name"
+unset DB_PASSWORD
 ```
+
+Two statements, not one: in `A=x B="$A" cmd`, `$A` is expanded before
+either assignment happens, and the URL would carry an empty password.
 
 The deploy has to have run first: the script needs the tables the migrations
 create.
