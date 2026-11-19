@@ -93,6 +93,11 @@ resource "google_cloud_run_v2_service" "api" {
         # CPU only while a request is in flight, which is what keeps an idle
         # service free. Do not set this false without rereading the pricing.
         cpu_idle = true
+        # Extra CPU while an instance starts, and only then. With the
+        # service at zero, the first visitor after a quiet spell waits for
+        # Python to import the app: measured at ~7 s on staging, behind a
+        # blank page. The boost is billed for those seconds alone.
+        startup_cpu_boost = true
       }
 
       env {
