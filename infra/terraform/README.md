@@ -203,3 +203,33 @@ The exception is the database password, which Terraform generates and writes to
 Secret Manager so nobody ever handles it. That value does land in Terraform
 state — which is why the state bucket has uniform access, public access
 prevention and versioning, and why nobody downloads it.
+
+## First administrator
+
+A new environment has no accounts, and every other account is made by an
+administrator from the Users screen. `infra/scripts/first_admin.py` makes that
+first one: no password, `must_change_password` set, refused if any
+administrator already exists. The person then sets their own password through
+**Forgot password** on the portal, so nobody else ever knows it.
+
+It needs the database, which only the Cloud SQL connector can reach. Run the
+[Cloud SQL Auth Proxy](https://cloud.google.com/sql/docs/postgres/sql-proxy)
+in one terminal (`gcloud components install cloud-sql-proxy` once):
+
+```bash
+cloud-sql-proxy --port 5433 xtraschool-513706:asia-south1:es-production-pg
+```
+
+and in another, from the repo root -- the password goes from Secret Manager
+into the variable without being printed:
+
+```bash
+DB_PASSWORD="$(gcloud secrets versions access latest \
+  --secret=es-production-db-password --project=xtraschool-513706)" \
+DATABASE_URL="postgresql://extraschool:${DB_PASSWORD}@127.0.0.1:5433/extraschool" \
+  uv run --project apps/api python infra/scripts/first_admin.py \
+  --email you@example.com --name "Your Name"
+```
+
+The deploy has to have run first: the script needs the tables the migrations
+create.
