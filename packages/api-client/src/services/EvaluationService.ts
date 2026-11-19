@@ -2,12 +2,14 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { Body_upload_master } from '../models/Body_upload_master';
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
 import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
 import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_EvaluationOut__';
 import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
 import type { Envelope_list_FolderOut__ } from '../models/Envelope_list_FolderOut__';
+import type { Envelope_MasterReportOut_ } from '../models/Envelope_MasterReportOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
 import type { EvaluationStatus } from '../models/EvaluationStatus';
@@ -351,6 +353,51 @@ export class EvaluationService {
         'evaluation_id': evaluationId,
         'folder_id': folderId,
       },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Upload the student master
+   * Apply the client's master sheet, or preview what applying it would do.
+   *
+   * Students are matched on REG NO. New ones are added and changed ones
+   * updated; a student left out of the file is kept, and counted in
+   * `not_in_file`. State, school, class and section folders are created as
+   * the rows need them.
+   * @returns Envelope_MasterReportOut_ Successful Response
+   * @throws ApiError
+   */
+  public uploadMaster({
+    evaluationId,
+    formData,
+    sheet,
+    dryRun = false,
+  }: {
+    evaluationId: string,
+    formData: Body_upload_master,
+    /**
+     * Which sheet to read. Defaults to the one named for the module.
+     */
+    sheet?: (string | null),
+    /**
+     * Validate and report without writing anything.
+     */
+    dryRun?: boolean,
+  }): CancelablePromise<Envelope_MasterReportOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/master',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'sheet': sheet,
+        'dry_run': dryRun,
+      },
+      formData: formData,
+      mediaType: 'multipart/form-data',
       errors: {
         422: `Validation Error`,
       },

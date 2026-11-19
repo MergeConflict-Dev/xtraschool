@@ -5,9 +5,11 @@
 /**
  * What a level of the tree means.
  *
- * Two values because the tree PT-006 builds is two deep. The column is a
- * label rather than a structure: nothing here enforces that a class sits
- * under a state, because a contest that one day wants District in between
- * should not need a migration to say so.
+ * One value per level of the tree PT-006 builds: State → School → Class →
+ * Section, which is how the sheets physically arrive -- a coordinator
+ * hands over one school's bundle, sorted by class and section. The column
+ * is a label rather than a structure: nothing here enforces that a class
+ * sits under a school, so a hand-made State → Class tree from before the
+ * importer still reads correctly.
  */
-export type FolderKind = 'state' | 'class';
+export type FolderKind = 'state' | 'school' | 'class' | 'section';

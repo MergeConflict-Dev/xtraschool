@@ -28,6 +28,21 @@
         "title": "Body_import_words",
         "type": "object"
       },
+      "Body_upload_master": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "An .xlsx or .csv file.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_master",
+        "type": "object"
+      },
       "DeviceDetail": {
         "description": "An examiner's laptop, as the admin screen sees it.\n\nDeliberately NOT named `DeviceOut`, for the same reason UserDetail is not\n`UserOut`: examiner_auth already has a `DeviceOut`, and two schemas with\none name make FastAPI qualify both with their module path -- the client\nthen exports `extraschool_api__routers__users__DeviceOut` and the name a\nconsumer would import does not exist. It had already happened here;\ntest_conventions now fails on any qualified name rather than waiting for\nsomebody to notice a fourth time.",
         "properties": {
@@ -228,6 +243,21 @@
           "data"
         ],
         "title": "Envelope[ImportReportOut]",
+        "type": "object"
+      },
+      "Envelope_MasterReportOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/MasterReportOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[MasterReportOut]",
         "type": "object"
       },
       "Envelope_MeOut_": {
@@ -995,10 +1025,12 @@
         "type": "object"
       },
       "FolderKind": {
-        "description": "What a level of the tree means.\n\nTwo values because the tree PT-006 builds is two deep. The column is a\nlabel rather than a structure: nothing here enforces that a class sits\nunder a state, because a contest that one day wants District in between\nshould not need a migration to say so.",
+        "description": "What a level of the tree means.\n\nOne value per level of the tree PT-006 builds: State \u2192 School \u2192 Class \u2192\nSection, which is how the sheets physically arrive -- a coordinator\nhands over one school's bundle, sorted by class and section. The column\nis a label rather than a structure: nothing here enforces that a class\nsits under a school, so a hand-made State \u2192 Class tree from before the\nimporter still reads correctly.",
         "enum": [
           "state",
-          "class"
+          "school",
+          "class",
+          "section"
         ],
         "title": "FolderKind",
         "type": "string"
@@ -1040,6 +1072,11 @@
               }
             ],
             "title": "Parent Id"
+          },
+          "students": {
+            "default": 0,
+            "title": "Students",
+            "type": "integer"
           }
         },
         "required": [
@@ -1262,6 +1299,136 @@
           "password"
         ],
         "title": "LoginIn",
+        "type": "object"
+      },
+      "MasterReportOut": {
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "integer"
+          },
+          "dry_run": {
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "folders_added": {
+            "title": "Folders Added",
+            "type": "integer"
+          },
+          "not_in_file": {
+            "title": "Not In File",
+            "type": "integer"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MasterRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "rows_truncated": {
+            "title": "Rows Truncated",
+            "type": "boolean"
+          },
+          "sheet": {
+            "title": "Sheet",
+            "type": "string"
+          },
+          "sheets": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sheets",
+            "type": "array"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          },
+          "warnings": {
+            "title": "Warnings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dry_run",
+          "sheet",
+          "sheets",
+          "added",
+          "updated",
+          "unchanged",
+          "rejected",
+          "warnings",
+          "not_in_file",
+          "folders_added",
+          "rows",
+          "rows_truncated"
+        ],
+        "title": "MasterReportOut",
+        "type": "object"
+      },
+      "MasterRowOut": {
+        "properties": {
+          "action": {
+            "enum": [
+              "added",
+              "updated",
+              "unchanged",
+              "rejected"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reg_no": {
+            "title": "Reg No",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "row",
+          "reg_no",
+          "name",
+          "action"
+        ],
+        "title": "MasterRowOut",
         "type": "object"
       },
       "MeOut": {
@@ -3670,6 +3837,91 @@
           }
         },
         "summary": "A folder and everything under it",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/master": {
+      "post": {
+        "description": "Apply the client's master sheet, or preview what applying it would do.\n\nStudents are matched on REG NO. New ones are added and changed ones\nupdated; a student left out of the file is kept, and counted in\n`not_in_file`. State, school, class and section folders are created as\nthe rows need them.",
+        "operationId": "upload_master",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which sheet to read. Defaults to the one named for the module.",
+            "in": "query",
+            "name": "sheet",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Which sheet to read. Defaults to the one named for the module.",
+              "title": "Sheet"
+            }
+          },
+          {
+            "description": "Validate and report without writing anything.",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Validate and report without writing anything.",
+              "title": "Dry Run",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_master"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_MasterReportOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload the student master",
         "tags": [
           "evaluation"
         ]

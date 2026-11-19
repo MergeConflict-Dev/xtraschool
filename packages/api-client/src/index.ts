@@ -12,6 +12,7 @@ export type { OpenAPIConfig } from './core/OpenAPI';
 
 export type { Acknowledged } from './models/Acknowledged';
 export type { Body_import_words } from './models/Body_import_words';
+export type { Body_upload_master } from './models/Body_upload_master';
 export type { DeviceDetail } from './models/DeviceDetail';
 export type { DeviceIn } from './models/DeviceIn';
 export type { DeviceOut } from './models/DeviceOut';
@@ -26,6 +27,7 @@ export type { Envelope_list_DeviceDetail__ } from './models/Envelope_list_Device
 export type { Envelope_list_EvaluationOut__ } from './models/Envelope_list_EvaluationOut__';
 export type { Envelope_list_FolderNode__ } from './models/Envelope_list_FolderNode__';
 export type { Envelope_list_FolderOut__ } from './models/Envelope_list_FolderOut__';
+export type { Envelope_MasterReportOut_ } from './models/Envelope_MasterReportOut_';
 export type { Envelope_MeOut_ } from './models/Envelope_MeOut_';
 export type { Envelope_Readiness_ } from './models/Envelope_Readiness_';
 export type { Envelope_RefreshOut_ } from './models/Envelope_RefreshOut_';
@@ -60,6 +62,8 @@ export type { Health } from './models/Health';
 export type { HTTPValidationError } from './models/HTTPValidationError';
 export type { ImportReportOut } from './models/ImportReportOut';
 export type { LoginIn } from './models/LoginIn';
+export type { MasterReportOut } from './models/MasterReportOut';
+export type { MasterRowOut } from './models/MasterRowOut';
 export type { MeOut } from './models/MeOut';
 export type { Meta } from './models/Meta';
 export type { Module } from './models/Module';

@@ -17,4 +17,5 @@ export type FolderNode = {
   kind: FolderKind;
   name: string;
   parent_id?: (string | null);
+  students?: number;
 };

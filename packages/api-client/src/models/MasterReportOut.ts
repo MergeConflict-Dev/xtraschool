@@ -1,0 +1,19 @@
+/* generated using openapi-typescript-codegen -- do not edit */
+/* istanbul ignore file */
+/* tslint:disable */
+/* eslint-disable */
+import type { MasterRowOut } from './MasterRowOut';
+export type MasterReportOut = {
+  added: number;
+  dry_run: boolean;
+  folders_added: number;
+  not_in_file: number;
+  rejected: number;
+  rows: Array<MasterRowOut>;
+  rows_truncated: boolean;
+  sheet: string;
+  sheets: Array<string>;
+  unchanged: number;
+  updated: number;
+  warnings: number;
+};
