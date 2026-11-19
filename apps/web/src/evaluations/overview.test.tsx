@@ -1,4 +1,4 @@
-import type { EvaluationOut, FolderNode, Role } from '@extraschool/api-client'
+import type { EvaluationOut, FolderNode, MasterReportOut, Role } from '@extraschool/api-client'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
@@ -156,5 +156,100 @@ describe('ending a contest', () => {
     for (const name of ['Finalise', 'Archive', 'Reopen']) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
+  })
+})
+
+function aReport(overrides: Partial<MasterReportOut> = {}): MasterReportOut {
+  return {
+    dry_run: true,
+    sheet: 'HW',
+    sheets: ['HW', 'DD'],
+    added: 3,
+    updated: 0,
+    unchanged: 0,
+    rejected: 1,
+    warnings: 0,
+    not_in_file: 0,
+    folders_added: 5,
+    rows: [
+      {
+        row: 4,
+        reg_no: '',
+        name: 'NO NUMBER',
+        action: 'rejected',
+        reason: 'No REG NO in this row.',
+      },
+    ],
+    rows_truncated: false,
+    ...overrides,
+  }
+}
+
+const MASTER = new File(['PK'], 'master.xlsx', {
+  type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+})
+
+describe('the student master', () => {
+  it('counts students on every folder and in total', async () => {
+    const counted: FolderNode = {
+      ...KERALA,
+      students: 5,
+      children: [
+        { ...KERALA.children![0]!, students: 3 },
+        { ...KERALA.children![1]!, students: 2 },
+      ],
+    }
+    renderOverview({ tree: [counted] })
+
+    expect(await screen.findByText('· 5 students')).toBeInTheDocument()
+    const state = screen.getByText('Kerala').closest('li') as HTMLElement
+    expect(within(state).getByText('3 students')).toBeInTheDocument()
+  })
+
+  /**
+   * The preview is the point: a master is one workbook with a sheet per
+   * module, and the wrong sheet is a valid file full of the wrong children.
+   */
+  it('previews, offers the other sheets, then applies the one shown', async () => {
+    const upload = vi
+      .spyOn(api.evaluation, 'uploadMaster')
+      .mockResolvedValueOnce({ data: aReport(), meta: { request_id: null } })
+      .mockResolvedValueOnce({
+        data: aReport({ sheet: 'DD', added: 7, rejected: 0, rows: [] }),
+        meta: { request_id: null },
+      })
+      .mockResolvedValueOnce({
+        data: aReport({ dry_run: false, sheet: 'DD', added: 7, rejected: 0, rows: [] }),
+        meta: { request_id: null },
+      })
+    renderOverview()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Upload student master' }))
+    await user.upload(screen.getByLabelText('Student master file'), MASTER)
+
+    expect(await screen.findByText('No REG NO in this row.')).toBeInTheDocument()
+    expect(upload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ evaluationId: 'e-1', dryRun: true }),
+    )
+
+    await user.selectOptions(screen.getByLabelText('Sheet'), 'DD')
+    await user.click(await screen.findByRole('button', { name: 'Apply 7 students' }))
+
+    expect(upload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ evaluationId: 'e-1', sheet: 'DD', dryRun: false }),
+    )
+  })
+
+  it('is not offered on a contest that is no longer open', async () => {
+    renderOverview({ contest: aContest({ status: 'finalised' }) })
+    await screen.findByRole('heading', { name: 'Drawing 2026' })
+    expect(screen.queryByRole('button', { name: 'Upload student master' })).toBeNull()
+  })
+
+  it('is not offered to a viewer', async () => {
+    renderOverview({ roles: ['viewer'] })
+    await screen.findByRole('heading', { name: 'Drawing 2026' })
+    expect(screen.queryByRole('button', { name: 'Upload student master' })).toBeNull()
   })
 })

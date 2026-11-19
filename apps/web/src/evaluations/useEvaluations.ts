@@ -96,3 +96,31 @@ export function useLifecycle(evaluationId: string) {
     },
   })
 }
+
+/**
+ * The student master (PT-006), previewed or applied.
+ *
+ * Applying it grows the folder tree and changes every count on it, so the
+ * tree is refetched. A dry run changed nothing and refetches nothing --
+ * refetching anyway would make the preview look like it had applied.
+ */
+export function useUploadMaster(evaluationId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ file, sheet, dryRun }: { file: File; sheet: string | null; dryRun: boolean }) =>
+      api.evaluation.uploadMaster({
+        evaluationId,
+        // Generated as `string` because the codegen renders `format: binary`
+        // that way; its request builder appends a File untouched. Same cast,
+        // same reason, as useImportWords.
+        formData: { file: file as unknown as string },
+        dryRun,
+        ...(sheet ? { sheet } : {}),
+      }),
+    onSuccess: async (_result, variables) => {
+      if (!variables.dryRun) {
+        await queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
+      }
+    },
+  })
+}

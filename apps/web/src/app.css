@@ -1823,6 +1823,7 @@ a.es-btn {
 }
 
 .es-tree__name {
+  flex: 1;
   font-weight: 500;
 }
 
@@ -1833,4 +1834,27 @@ a.es-btn {
 .es-tree__kind {
   font-size: 12px;
   color: var(--faint);
+}
+
+/* Students at or below a folder, beside its kind. Fixed width so the
+   column lines up down the tree. */
+.es-tree__count {
+  min-width: 96px;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A card heading with an action beside it (PT-006). */
+.es-panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.es-panelHead .es-panelHeading {
+  margin: 0;
 }

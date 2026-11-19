@@ -14,6 +14,7 @@ import { Link, useParams } from 'react-router'
 import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { MODULE_LABEL, STATUS_LABEL, STATUS_TONE } from '../evaluations/EvaluationTable'
+import { UploadMaster } from '../evaluations/UploadMaster'
 import {
   useEvaluation,
   useFolderTree,
@@ -62,6 +63,7 @@ export function EvaluationOverview() {
   const folders = useFolderTree(evaluationId)
   const lifecycle = useLifecycle(evaluationId)
   const [pending, setPending] = useState<LifecycleVerb | null>(null)
+  const [uploading, setUploading] = useState(false)
 
   if (evaluation.isPending) {
     return <div className="es-page es-muted">Loading…</div>
@@ -91,6 +93,11 @@ export function EvaluationOverview() {
   // A courtesy, like every role check in the portal: the API decides, and
   // answers 403 to anybody this lets through by mistake.
   const mayEnd = role === 'admin' || role === 'organiser'
+  // Students are uploaded by whoever handles the sheets, which includes an
+  // evaluator; and only while the contest is open, which the API enforces.
+  const mayUpload =
+    (role === 'admin' || role === 'organiser' || role === 'evaluator') && contest.status === 'open'
+  const total = tree.reduce((sum, node) => sum + (node.students ?? 0), 0)
 
   async function act(verb: LifecycleVerb) {
     try {
@@ -158,7 +165,22 @@ export function EvaluationOverview() {
       <StepStrip label="Steps of this contest" steps={evaluationSteps('Overview')} />
 
       <Card>
-        <h2 className="es-panelHeading">Folders</h2>
+        <div className="es-panelHead">
+          <h2 className="es-panelHeading">
+            Folders
+            {total > 0 && (
+              <span className="es-muted">
+                {' '}
+                · {total} {total === 1 ? 'student' : 'students'}
+              </span>
+            )}
+          </h2>
+          {mayUpload && (
+            <Button variant="secondary" onClick={() => setUploading(true)}>
+              Upload student master
+            </Button>
+          )}
+        </div>
         {folders.isPending ? (
           <p className="es-muted">Loading…</p>
         ) : folders.isError ? (
@@ -167,13 +189,19 @@ export function EvaluationOverview() {
           </p>
         ) : tree.length === 0 ? (
           <p className="es-muted">
-            No folders yet. They are built from the student master — one per state, and one per
-            class inside it — when it is uploaded.
+            No folders yet. They are built from the student master when it is uploaded: state, then
+            school, then class, then section.
           </p>
         ) : (
           <FolderList nodes={tree} />
         )}
       </Card>
+
+      <UploadMaster
+        evaluationId={evaluationId}
+        open={uploading}
+        onClose={() => setUploading(false)}
+      />
 
       <ConfirmModal
         open={pending !== null}
@@ -188,6 +216,13 @@ export function EvaluationOverview() {
   )
 }
 
+const KIND_LABEL: Record<FolderNode['kind'], string> = {
+  state: 'State',
+  school: 'School',
+  class: 'Class',
+  section: 'Section',
+}
+
 /** A real nested list, so a screen reader announces the depth for free. */
 function FolderList({ nodes }: { nodes: readonly FolderNode[] }) {
   return (
@@ -196,7 +231,12 @@ function FolderList({ nodes }: { nodes: readonly FolderNode[] }) {
         <li key={node.id}>
           <span className="es-tree__row">
             <span className="es-tree__name">{node.name}</span>
-            <span className="es-tree__kind">{node.kind === 'state' ? 'State' : 'Class'}</span>
+            <span className="es-tree__kind">{KIND_LABEL[node.kind]}</span>
+            {(node.students ?? 0) > 0 && (
+              <span className="es-tree__count">
+                {node.students} {node.students === 1 ? 'student' : 'students'}
+              </span>
+            )}
           </span>
           {node.children && node.children.length > 0 && <FolderList nodes={node.children} />}
         </li>
