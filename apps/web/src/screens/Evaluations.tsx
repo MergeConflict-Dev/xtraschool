@@ -1,22 +1,24 @@
 import type { EvaluationOut } from '@extraschool/api-client'
-import { EvaluationIllustration, Pager, Pill, toast } from '@extraschool/ui'
+import { Button, EvaluationIllustration, Pager, Pill, toast } from '@extraschool/ui'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { errorMessage } from '../api/client'
+import { useCurrentSession } from '../auth/session'
 import { EvaluationFilterBar } from '../evaluations/EvaluationFilterBar'
 import { EvaluationTable, MODULE_LABEL } from '../evaluations/EvaluationTable'
 import { EVALUATION_PAGE_SIZE, useEvaluationFilters } from '../evaluations/evaluationFilters'
+import { NewEvaluation } from '../evaluations/NewEvaluation'
 import { useEvaluations, useSetPinned, useShortlist } from '../evaluations/useEvaluations'
 
 /**
  * PT-004. Every contest this person may see.
  *
- * Read-only. There is no "New evaluation" button, because creating one is
- * not a name and a year -- PT-005's slide-over takes the student master,
- * the rubric and the access list, and its Create is what builds the folders
- * and the codes. A button here that made a bare contest would produce rows
- * that the rest of the module cannot use, and somebody would have to find
- * and delete them.
+ * "New contest" (PT-005) asks for a name, a year and a module and then
+ * opens the contest, whose page is where the student master goes in. It
+ * was once going to take the master as well, in one drawer; the master's
+ * preview needs the room of its own panel, and a contest page that holds
+ * the upload is also where a corrected master is uploaded again.
  */
 export function Evaluations() {
   const { filters, setFilter, reset, isFiltered } = useEvaluationFilters()
@@ -24,6 +26,10 @@ export function Evaluations() {
   const shortlist = useShortlist()
   const setPinned = useSetPinned()
   const navigate = useNavigate()
+  const { role } = useCurrentSession()
+  const [creating, setCreating] = useState(false)
+  // A courtesy: the API answers 403 to anybody this lets through.
+  const mayCreate = role === 'admin' || role === 'organiser'
 
   const rows = evaluations.data?.data ?? []
   const total = evaluations.data?.meta?.total ?? 0
@@ -62,6 +68,13 @@ export function Evaluations() {
             Archived contests stay in the list and keep their results. They are out of the way, not
             gone.
           </p>
+          {mayCreate && (
+            <div className="es-hero__actions">
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                New contest
+              </Button>
+            </div>
+          )}
         </div>
       </header>
 
@@ -149,6 +162,8 @@ export function Evaluations() {
           )}
         </>
       )}
+
+      <NewEvaluation open={creating} onClose={() => setCreating(false)} />
     </div>
   )
 }

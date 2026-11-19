@@ -1,4 +1,4 @@
-import type { EvaluationOut } from '@extraschool/api-client'
+import type { EvaluationIn, EvaluationOut } from '@extraschool/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
@@ -121,6 +121,18 @@ export function useUploadMaster(evaluationId: string) {
       if (!variables.dryRun) {
         await queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
       }
+    },
+  })
+}
+
+/** A new contest. The list and the shortlist both change. */
+export function useCreateEvaluation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: EvaluationIn) => api.evaluation.createEvaluation({ requestBody: body }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: EVALUATIONS_KEY })
+      await queryClient.invalidateQueries({ queryKey: SHORTLIST_KEY })
     },
   })
 }

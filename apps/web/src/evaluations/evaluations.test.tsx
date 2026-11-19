@@ -247,3 +247,85 @@ describe('the shortlist', () => {
     expect(screen.queryByRole('navigation', { name: /pinned and recent/i })).toBeNull()
   })
 })
+
+describe('a new contest', () => {
+  it('creates it and opens its page, where the master goes in', async () => {
+    listReturns([])
+    const create = vi
+      .spyOn(api.evaluation, 'createEvaluation')
+      .mockResolvedValue({ data: aContest({ id: 'e-9' }), meta: { request_id: null } })
+    renderEvaluations()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New contest' }))
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), 'Drawing 2026')
+    await user.type(within(screen.getByRole('dialog')).getByLabelText(/Theme/), 'My Village')
+    await user.click(screen.getByRole('button', { name: 'Create contest' }))
+
+    expect(await screen.findByText('the contest screen')).toBeInTheDocument()
+    expect(create).toHaveBeenCalledWith({
+      requestBody: {
+        name: 'Drawing 2026',
+        year: new Date().getFullYear(),
+        module: 'drawing',
+        theme: 'My Village',
+        description: null,
+      },
+    })
+  })
+
+  /** The API refuses a theme on handwriting; one typed before switching is dropped. */
+  it('sends no theme for a handwriting contest', async () => {
+    listReturns([])
+    const create = vi
+      .spyOn(api.evaluation, 'createEvaluation')
+      .mockResolvedValue({ data: aContest({ id: 'e-9' }), meta: { request_id: null } })
+    renderEvaluations()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New contest' }))
+    await user.type(within(screen.getByRole('dialog')).getByLabelText(/Theme/), 'My Village')
+    await user.selectOptions(
+      within(screen.getByRole('dialog')).getByLabelText('Module'),
+      'handwriting',
+    )
+    expect(within(screen.getByRole('dialog')).queryByLabelText(/Theme/)).toBeNull()
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), 'Handwriting 2026')
+    await user.click(screen.getByRole('button', { name: 'Create contest' }))
+
+    await waitFor(() => expect(create).toHaveBeenCalled())
+    const body = create.mock.calls[0]?.[0].requestBody
+    expect(body?.module).toBe('handwriting')
+    expect(body?.theme).toBeNull()
+  })
+
+  it('says why when the name is already taken that year', async () => {
+    listReturns([])
+    vi.spyOn(api.evaluation, 'createEvaluation').mockRejectedValue(anApiError('conflict', 409))
+    renderEvaluations()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New contest' }))
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), 'Drawing 2026')
+    await user.click(screen.getByRole('button', { name: 'Create contest' }))
+
+    // The API's own sentence, which names the clash, rather than a generic one.
+    expect(await screen.findByRole('alert')).toHaveTextContent('stub: conflict')
+  })
+
+  it('refuses a year that is not a year', async () => {
+    listReturns([])
+    const create = vi.spyOn(api.evaluation, 'createEvaluation')
+    renderEvaluations()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'New contest' }))
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), 'Drawing')
+    await user.clear(within(screen.getByRole('dialog')).getByLabelText('Year'))
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Year'), '26')
+    await user.click(screen.getByRole('button', { name: 'Create contest' }))
+
+    expect(await screen.findByText('Between 2000 and 2100.')).toBeInTheDocument()
+    expect(create).not.toHaveBeenCalled()
+  })
+})
