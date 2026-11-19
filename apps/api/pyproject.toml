@@ -37,6 +37,13 @@ dependencies = [
     # dependency covers the page and the codes on it.
     "reportlab>=4.2.5",
     "segno>=1.6.1",
+    # PT-012. A batch arrives as one scanned PDF: pdfium (Chrome's PDF
+    # engine) turns each page into an image, zxing-cpp reads the QR label
+    # off it, Pillow writes the page and its thumbnail as JPEG. All three
+    # ship wheels; nothing to compile in the image.
+    "pypdfium2>=4.30.0",
+    "zxing-cpp>=2.2.0",
+    "pillow>=11.0.0",
 ]
 
 

@@ -87,8 +87,12 @@ resource "google_cloud_run_v2_service" "api" {
 
       resources {
         limits = {
-          cpu    = "1"
-          memory = "512Mi"
+          cpu = "1"
+          # 1 GiB for the batch reader (PT-012): it holds a scanned PDF of
+          # up to 200 MB in memory while pdfium renders it a page at a time.
+          # Billed per second of request like the CPU, so the extra half
+          # costs nothing while the service is idle.
+          memory = "1Gi"
         }
         # CPU only while a request is in flight, which is what keeps an idle
         # service free. Do not set this false without rereading the pricing.

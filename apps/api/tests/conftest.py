@@ -68,6 +68,7 @@ _TABLES = (
     "examiner_code_requests, "
     "sessions, password_reset_tokens, login_attempts, words, task_runs, email_log, "
     "evaluations, evaluation_bookmarks, folders, students, print_runs, "
+    "upload_batches, sheets, entries, "
     "email_suppressions"
 )
 

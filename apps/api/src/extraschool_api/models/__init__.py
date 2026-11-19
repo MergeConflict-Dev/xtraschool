@@ -23,6 +23,7 @@ from extraschool_api.models.examiner import (
     ExaminerSession,
 )
 from extraschool_api.models.folder import Folder, FolderKind
+from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.print_run import PrintRun
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.student import Student
@@ -32,9 +33,11 @@ from extraschool_api.models.word import Scope, Word
 
 __all__ = [
     "Base",
+    "BatchStatus",
     "EmailLog",
     "EmailStatus",
     "EmailSuppression",
+    "Entry",
     "Evaluation",
     "EvaluationBookmark",
     "EvaluationStatus",
@@ -50,14 +53,17 @@ __all__ = [
     "Module",
     "PasswordResetToken",
     "PrintRun",
+    "Reading",
     "RoleGrant",
     "Scope",
     "Session",
+    "Sheet",
     "Student",
     "TaskRun",
     "TaskStatus",
     "Timestamped",
     "UUIDPrimaryKey",
+    "UploadBatch",
     "User",
     "Word",
 ]

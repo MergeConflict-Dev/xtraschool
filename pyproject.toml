@@ -20,10 +20,6 @@ dev = [
     # Used by infra/scripts/dev_check.py to verify the local stack. The API
     # picks its own driver in SH-011; these are tooling only.
     "psycopg[binary]>=3.2.0",
-    # PT-010: render the label PDF to pixels and read the QR codes back, so a
-    # test proves a printed label scans rather than that it looks right.
-    "pypdfium2>=4.30.0",
-    "zxing-cpp>=2.2.0",
 ]
 
 [tool.uv.workspace]

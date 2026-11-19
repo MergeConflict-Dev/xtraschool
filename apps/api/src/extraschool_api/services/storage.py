@@ -59,6 +59,8 @@ UPLOAD_CONTENT_TYPES: dict[str, str] = {
     "image/jpeg": "jpg",
     "image/png": "png",
     "image/webp": "webp",
+    # PT-012: the client's scanner produces one PDF per batch.
+    "application/pdf": "pdf",
 }
 
 #: The three copies of one answer sheet. `original` is what the school sent
@@ -109,6 +111,24 @@ def entry_key(
     return (
         f"evaluations/{evaluation_id}/folders/{folder_id}/entries/{entry_id}/{variant}.{extension}"
     )
+
+
+def batch_source_key(evaluation_id: UUID, batch_id: UUID) -> str:
+    """`evaluations/{id}/batches/{id}/source.pdf` -- the PDF as uploaded (PT-012)."""
+    return f"evaluations/{evaluation_id}/batches/{batch_id}/source.pdf"
+
+
+def batch_page_key(
+    evaluation_id: UUID, batch_id: UUID, page_number: int, *, thumb: bool = False
+) -> str:
+    """`evaluations/{id}/batches/{id}/pages/0001.jpg`, or `0001-thumb.jpg`.
+
+    Under the batch rather than the entry: a page is stored before anybody
+    knows whose it is, and reconcile may move it between entries later. The
+    number is zero-padded so a listing sorts in scan order.
+    """
+    suffix = "-thumb" if thumb else ""
+    return f"evaluations/{evaluation_id}/batches/{batch_id}/pages/{page_number:04}{suffix}.jpg"
 
 
 def word_audio_key(word_id: UUID, text_hash: str) -> str:
@@ -173,12 +193,30 @@ class ObjectStore(Protocol):
         """A URL that serves one object, briefly."""
         ...
 
+    def size(self, key: str) -> int | None:
+        """The object's size in bytes, or None if there is no such object."""
+        ...
+
+    def read(self, key: str) -> bytes:
+        """The whole object. For server-side work on an upload (PT-012)."""
+        ...
+
+    def write(self, key: str, data: bytes, *, content_type: str) -> None:
+        """Store an object the server made, such as a page image."""
+        ...
+
 
 # ------------------------------------------------- what we use from the client
 
 
 class _Blob(Protocol):
+    size: int | None
+
     def generate_signed_url(self, **kwargs: Any) -> str: ...
+    def exists(self) -> bool: ...
+    def reload(self) -> None: ...
+    def download_as_bytes(self) -> bytes: ...
+    def upload_from_string(self, data: bytes, content_type: str) -> None: ...
 
 
 class _Bucket(Protocol):
@@ -340,6 +378,19 @@ class GcsObjectStore:
             response_disposition=disposition,
         )
 
+    def size(self, key: str) -> int | None:
+        blob = self.bucket.blob(key)
+        if not blob.exists():
+            return None
+        blob.reload()
+        return blob.size
+
+    def read(self, key: str) -> bytes:
+        return self.bucket.blob(key).download_as_bytes()
+
+    def write(self, key: str, data: bytes, *, content_type: str) -> None:
+        self.bucket.blob(key).upload_from_string(data, content_type=content_type)
+
 
 def build_object_store(settings: Settings) -> ObjectStore:
     """One adapter, deliberately.
@@ -362,6 +413,8 @@ __all__ = [
     "SignedUrl",
     "UnsupportedContentType",
     "Variant",
+    "batch_page_key",
+    "batch_source_key",
     "build_object_store",
     "entry_key",
     "export_content_type",
