@@ -42,7 +42,12 @@ case "$layer" in
   platform)  dir="platform";  backend=(-backend-config=backend.hcl); varfile=() ;;
   staging|production)
     dir="env"
-    backend=(-backend-config="${layer}.backend.hcl")
+    # Both environments share env/.terraform, which remembers the last
+    # backend it was initialised against. -reconfigure re-points it without
+    # touching state. Never -migrate-state here: that would copy staging's
+    # state into production's prefix, and production would then believe it
+    # owns staging's database.
+    backend=(-reconfigure -backend-config="${layer}.backend.hcl")
     varfile=(-var-file="${layer}.tfvars")
     ;;
   *) echo "unknown layer: $layer" >&2; exit 2 ;;
