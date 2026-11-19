@@ -11,8 +11,60 @@
  */
 
 .es-boot {
+  display: grid;
+  place-items: center;
   min-height: 100dvh;
+  padding: 16px;
   background: var(--page);
+}
+
+.es-boot__message {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 360px;
+  text-align: center;
+  color: var(--muted);
+  animation: es-boot-in 200ms ease-out;
+}
+
+.es-boot__message p {
+  margin: 0;
+}
+
+.es-boot__why {
+  font-size: 13px;
+  color: var(--faint);
+}
+
+/* A slow pulse rather than a spinner: it says "still working" without
+   implying a measured progress that nothing here has. */
+.es-boot__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: es-boot-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes es-boot-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes es-boot-pulse {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-boot__message,
+  .es-boot__dot {
+    animation: none;
+  }
 }
 
 /* ----------------------------------------------------------- the shell */

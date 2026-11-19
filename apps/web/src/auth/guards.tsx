@@ -1,18 +1,52 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 
 import { useSession } from './session'
 import { ROLE_LABELS, type Role } from './roles'
 
 /**
- * Nothing renders until the session is known.
+ * What shows while the session is being checked.
  *
- * Deliberately blank rather than a spinner: the check is one request against
- * a warm cookie, and a spinner that appears and vanishes inside 100 ms reads
+ * Nothing for the first half second: the check is one request against a
+ * warm cookie, and a spinner that appears and vanishes inside 100 ms reads
  * as a flicker, not as progress.
+ *
+ * But the API scales to zero, and the first request after a quiet spell
+ * waits for a server to start -- measured at eight seconds on staging. A
+ * blank page for that long reads as a broken site, which is how this was
+ * found. So after the half second it says it is loading, and after a few
+ * more it says why.
  */
-function Settling() {
-  return <div className="es-boot" aria-busy="true" aria-live="polite" />
+const SETTLING_QUIET_MS = 500
+const SETTLING_SLOW_MS = 4000
+
+export function Settling() {
+  const [stage, setStage] = useState<'quiet' | 'loading' | 'slow'>('quiet')
+
+  useEffect(() => {
+    const loading = setTimeout(() => setStage('loading'), SETTLING_QUIET_MS)
+    const slow = setTimeout(() => setStage('slow'), SETTLING_SLOW_MS)
+    return () => {
+      clearTimeout(loading)
+      clearTimeout(slow)
+    }
+  }, [])
+
+  return (
+    <div className="es-boot" aria-busy="true" aria-live="polite">
+      {stage !== 'quiet' && (
+        <div className="es-boot__message">
+          <span className="es-boot__dot" aria-hidden="true" />
+          <p>Loading ExtraSchool…</p>
+          {stage === 'slow' && (
+            <p className="es-boot__why">
+              The server is waking up after a quiet spell. This takes a few seconds.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /**
