@@ -6,9 +6,11 @@ import type { Body_upload_master } from '../models/Body_upload_master';
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
 import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
+import type { Envelope_LabelSummaryOut_ } from '../models/Envelope_LabelSummaryOut_';
 import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_EvaluationOut__';
 import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
 import type { Envelope_list_FolderOut__ } from '../models/Envelope_list_FolderOut__';
+import type { Envelope_list_PrintRunOut__ } from '../models/Envelope_list_PrintRunOut__';
 import type { Envelope_MasterReportOut_ } from '../models/Envelope_MasterReportOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
@@ -352,6 +354,104 @@ export class EvaluationService {
       path: {
         'evaluation_id': evaluationId,
         'folder_id': folderId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Download QR labels
+   * A4, 24 labels a sheet. Logged as a print run.
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public labelPdf({
+    evaluationId,
+    state,
+    school,
+    coordinator,
+    copies = 1,
+    guides = false,
+  }: {
+    evaluationId: string,
+    state?: (string | null),
+    school?: (string | null),
+    coordinator?: (string | null),
+    copies?: number,
+    /**
+     * Outline each label, for a test print on plain paper.
+     */
+    guides?: boolean,
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/labels.pdf',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'state': state,
+        'school': school,
+        'coordinator': coordinator,
+        'copies': copies,
+        'guides': guides,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Label sheets printed so far
+   * @returns Envelope_list_PrintRunOut__ Successful Response
+   * @throws ApiError
+   */
+  public labelRuns({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_list_PrintRunOut__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/labels/runs',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * What a label selection would print
+   * @returns Envelope_LabelSummaryOut_ Successful Response
+   * @throws ApiError
+   */
+  public labelSummary({
+    evaluationId,
+    state,
+    school,
+    coordinator,
+    copies = 1,
+  }: {
+    evaluationId: string,
+    state?: (string | null),
+    school?: (string | null),
+    coordinator?: (string | null),
+    copies?: number,
+  }): CancelablePromise<Envelope_LabelSummaryOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/labels/summary',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'state': state,
+        'school': school,
+        'coordinator': coordinator,
+        'copies': copies,
       },
       errors: {
         422: `Validation Error`,
