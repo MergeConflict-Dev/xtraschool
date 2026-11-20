@@ -2,11 +2,15 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { AssignIn } from '../models/AssignIn';
 import type { BatchIn } from '../models/BatchIn';
 import type { Body_upload_master } from '../models/Body_upload_master';
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
+import type { Envelope_AssignedOut_ } from '../models/Envelope_AssignedOut_';
 import type { Envelope_BatchDetailOut_ } from '../models/Envelope_BatchDetailOut_';
 import type { Envelope_BatchOut_ } from '../models/Envelope_BatchOut_';
+import type { Envelope_EntryCountsOut_ } from '../models/Envelope_EntryCountsOut_';
+import type { Envelope_EntryOut_ } from '../models/Envelope_EntryOut_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
 import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
 import type { Envelope_LabelSummaryOut_ } from '../models/Envelope_LabelSummaryOut_';
@@ -15,8 +19,10 @@ import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_Eval
 import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
 import type { Envelope_list_FolderOut__ } from '../models/Envelope_list_FolderOut__';
 import type { Envelope_list_PrintRunOut__ } from '../models/Envelope_list_PrintRunOut__';
+import type { Envelope_list_StudentMatchOut__ } from '../models/Envelope_list_StudentMatchOut__';
 import type { Envelope_MasterReportOut_ } from '../models/Envelope_MasterReportOut_';
 import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
+import type { Envelope_SheetDetailOut_ } from '../models/Envelope_SheetDetailOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
 import type { EvaluationStatus } from '../models/EvaluationStatus';
@@ -24,6 +30,7 @@ import type { FolderIn } from '../models/FolderIn';
 import type { FolderPatch } from '../models/FolderPatch';
 import type { Module } from '../models/Module';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
+import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
 export class EvaluationService {
@@ -300,6 +307,140 @@ export class EvaluationService {
       path: {
         'evaluation_id': evaluationId,
         'batch_id': batchId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Entries and loose pages
+   * @returns Page_TileOut_ Successful Response
+   * @throws ApiError
+   */
+  public listEntries({
+    evaluationId,
+    kind,
+    q,
+    sort = 'newest',
+    page = 1,
+    pageSize = 24,
+  }: {
+    evaluationId: string,
+    /**
+     * Only this kind of tile.
+     */
+    kind?: ('matched' | 'duplicate' | 'unknown' | 'no_code' | null),
+    q?: (string | null),
+    sort?: 'newest' | 'oldest' | 'name' | 'school',
+    page?: number,
+    pageSize?: number,
+  }): CancelablePromise<Page_TileOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/entries',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'kind': kind,
+        'q': q,
+        'sort': sort,
+        'page': page,
+        'page_size': pageSize,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * How many of each kind
+   * @returns Envelope_EntryCountsOut_ Successful Response
+   * @throws ApiError
+   */
+  public entryCounts({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_EntryCountsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/entries/counts',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Remove a submission
+   * @returns Envelope_Acknowledged_ Successful Response
+   * @throws ApiError
+   */
+  public deleteEntry({
+    evaluationId,
+    entryId,
+  }: {
+    evaluationId: string,
+    entryId: string,
+  }): CancelablePromise<Envelope_Acknowledged_> {
+    return this.httpRequest.request({
+      method: 'DELETE',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One submission
+   * @returns Envelope_EntryOut_ Successful Response
+   * @throws ApiError
+   */
+  public getEntry({
+    evaluationId,
+    entryId,
+  }: {
+    evaluationId: string,
+    entryId: string,
+  }): CancelablePromise<Envelope_EntryOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Keep this submission, remove the student's others
+   * @returns Envelope_Acknowledged_ Successful Response
+   * @throws ApiError
+   */
+  public keepEntry({
+    evaluationId,
+    entryId,
+  }: {
+    evaluationId: string,
+    entryId: string,
+  }): CancelablePromise<Envelope_Acknowledged_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}/keep',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
       },
       errors: {
         422: `Validation Error`,
@@ -661,6 +802,108 @@ export class EvaluationService {
       url: '/api/evaluations/{evaluation_id}/reopen',
       path: {
         'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Throw away a loose page
+   * @returns Envelope_Acknowledged_ Successful Response
+   * @throws ApiError
+   */
+  public deleteSheet({
+    evaluationId,
+    sheetId,
+  }: {
+    evaluationId: string,
+    sheetId: string,
+  }): CancelablePromise<Envelope_Acknowledged_> {
+    return this.httpRequest.request({
+      method: 'DELETE',
+      url: '/api/evaluations/{evaluation_id}/sheets/{sheet_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'sheet_id': sheetId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One page
+   * @returns Envelope_SheetDetailOut_ Successful Response
+   * @throws ApiError
+   */
+  public getSheet({
+    evaluationId,
+    sheetId,
+  }: {
+    evaluationId: string,
+    sheetId: string,
+  }): CancelablePromise<Envelope_SheetDetailOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/sheets/{sheet_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'sheet_id': sheetId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Give a loose page to a student
+   * @returns Envelope_AssignedOut_ Successful Response
+   * @throws ApiError
+   */
+  public assignSheet({
+    evaluationId,
+    sheetId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    sheetId: string,
+    requestBody: AssignIn,
+  }): CancelablePromise<Envelope_AssignedOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/sheets/{sheet_id}/assign',
+      path: {
+        'evaluation_id': evaluationId,
+        'sheet_id': sheetId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Find students by name, REG NO or school
+   * @returns Envelope_list_StudentMatchOut__ Successful Response
+   * @throws ApiError
+   */
+  public findStudents({
+    evaluationId,
+    q,
+  }: {
+    evaluationId: string,
+    q: string,
+  }): CancelablePromise<Envelope_list_StudentMatchOut__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/students',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'q': q,
       },
       errors: {
         422: `Validation Error`,

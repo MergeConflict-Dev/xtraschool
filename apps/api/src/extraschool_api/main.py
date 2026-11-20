@@ -23,6 +23,7 @@ from extraschool_api.db import dispose_engine, init_engine
 from extraschool_api.routers import (
     auth,
     batches,
+    entries,
     evaluations,
     exam_sessions,
     examiner_auth,
@@ -174,6 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(students.router, prefix=settings.api_prefix)
     app.include_router(labels.router, prefix=settings.api_prefix)
     app.include_router(batches.router, prefix=settings.api_prefix)
+    app.include_router(entries.router, prefix=settings.api_prefix)
     app.include_router(users.router, prefix=settings.api_prefix)
     app.include_router(words.router, prefix=settings.api_prefix)
     # Not in the OpenAPI schema: Cloud Tasks calls this, never a browser.
