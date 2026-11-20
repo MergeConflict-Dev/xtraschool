@@ -1,27 +1,25 @@
-import { ROLES, ROLE_LABELS, type Role } from '../auth/roles'
+import { PORTAL_ROLES, ROLE_LABELS, type PortalRole } from '../auth/roles'
 
 /**
  * What each role is for, in one line.
  *
- * Six role names mean nothing to somebody adding their first colleague, and
+ * Role names mean nothing to somebody adding their first colleague, and
  * the cost of guessing is handing a stranger more of the platform than they
  * need. The wording follows the permission matrix in
  * security/permissions.py; if that changes, this is wrong and should be
  * changed with it.
  */
-const WHAT_IT_MEANS: Record<Role, string> = {
+const WHAT_IT_MEANS: Record<PortalRole, string> = {
   admin: 'Everything, including adding and removing people.',
-  organiser: 'Runs evaluations and keeps the word list.',
-  evaluator: 'Scores entries and reviews what the model scored.',
-  judge: 'Checks the shortlist at the end.',
+  organiser: 'Runs contests and keeps the Spell Bee word list.',
+  evaluator: 'Uploads students and scans, scores entries, checks the marks.',
   viewer: 'Reads results and reports. Changes nothing.',
-  examiner: 'Signs in to the desktop app and runs Spell Bee contests.',
 }
 
 /**
  * The roles held, as checkboxes.
  *
- * Checkboxes rather than a multi-select: there are six, the list never
+ * Checkboxes rather than a multi-select: there are four, the list never
  * grows at runtime, and every one needs a line of explanation beside it,
  * which a `<select multiple>` has nowhere to put.
  *
@@ -37,13 +35,13 @@ export function RolePicker({
   scoped = [],
   disabled = false,
 }: {
-  value: readonly Role[]
-  onChange: (roles: Role[]) => void
-  /** Labels for grants scoped to one evaluation, which this cannot edit. */
+  value: readonly PortalRole[]
+  onChange: (roles: PortalRole[]) => void
+  /** Labels for grants this cannot edit: one contest's, or the desktop app's. */
   scoped?: readonly string[]
   disabled?: boolean
 }) {
-  function toggle(role: Role, checked: boolean) {
+  function toggle(role: PortalRole, checked: boolean) {
     onChange(checked ? [...value, role] : value.filter((held) => held !== role))
   }
 
@@ -54,7 +52,7 @@ export function RolePicker({
           lines above -- printing both put "Roles" over "ROLES". */}
       <legend className="es-sr-only">Roles</legend>
 
-      {ROLES.map((role) => (
+      {PORTAL_ROLES.map((role) => (
         <label key={role} className="es-roles__row">
           <input
             type="checkbox"
@@ -71,8 +69,7 @@ export function RolePicker({
 
       {scoped.length > 0 && (
         <p className="es-roles__scoped">
-          Also holds {scoped.join(', ')}. Roles given for one evaluation are managed on that
-          evaluation and are kept as they are when this form is saved.
+          Also holds {scoped.join(', ')}. These are kept as they are when this form is saved.
         </p>
       )}
     </fieldset>

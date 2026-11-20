@@ -1,23 +1,16 @@
 import type { UserDetail } from '@extraschool/api-client'
-import { Button, ConfirmModal, Input, Pill, SlideOver, toast } from '@extraschool/ui'
+import { Button, Input, Pill, SlideOver, toast } from '@extraschool/ui'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 
 import { errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
-import { ROLE_LABELS, isRole, type Role } from '../auth/roles'
+import { ROLE_LABELS, isPortalRole, isRole, type PortalRole } from '../auth/roles'
 import { z } from '../zod'
+import { AccountActionConfirm, type AccountAction } from './AccountAction'
 import { RolePicker } from './RolePicker'
-import {
-  useDevices,
-  useDisableUser,
-  useEnableUser,
-  useRemoveUser,
-  useRevokeDevice,
-  useSetGrants,
-  useUpdateUser,
-} from './useUsers'
+import { useDevices, useRevokeDevice, useSetGrants, useUpdateUser } from './useUsers'
 
 const schema = z.object({
   name: z.string().trim().min(1, 'Type their name.').max(120),
@@ -35,26 +28,34 @@ const WHEN = new Intl.DateTimeFormat('en-IN', {
 })
 
 /**
- * The roles held globally, which is all this screen can edit.
+ * The portal roles held globally, which is all this screen can edit.
  *
- * `isRole` rather than trusting the type: the client's Role union is
- * generated from the API's enum, so a role added on the server and not yet
+ * `isPortalRole` rather than trusting the type: Examiner is the desktop
+ * app's and is not offered here, and a role added on the server and not yet
  * regenerated here would arrive as a string this screen cannot render.
  */
-function globalRoles(user: UserDetail): Role[] {
-  return (user.grants ?? [])
-    .filter((grant) => !grant.evaluation_id && isRole(grant.role))
-    .map((grant) => grant.role)
+function globalRoles(user: UserDetail): PortalRole[] {
+  return (user.grants ?? []).flatMap((grant) =>
+    !grant.evaluation_id && isPortalRole(grant.role) ? [grant.role] : [],
+  )
 }
 
-/** Grants tied to one evaluation, which belong to that evaluation's screen. */
-function scopedLabels(user: UserDetail): string[] {
-  return (user.grants ?? [])
-    .filter((grant) => grant.evaluation_id)
-    .map((grant) => (isRole(grant.role) ? ROLE_LABELS[grant.role] : grant.role))
+/**
+ * Grants this screen shows but does not edit: one contest's, and the
+ * desktop app's Examiner. PUT replaces the whole set, so these are sent back
+ * untouched on every save.
+ */
+function keptGrants(user: UserDetail) {
+  return (user.grants ?? []).filter((grant) => grant.evaluation_id || !isPortalRole(grant.role))
 }
 
-type Pending = 'disable' | 'enable' | 'remove' | null
+function keptLabels(user: UserDetail): string[] {
+  return keptGrants(user).map((grant) => {
+    const label = isRole(grant.role) ? ROLE_LABELS[grant.role] : grant.role
+    if (grant.evaluation_id) return `${label} on one contest`
+    return grant.role === 'examiner' ? 'Examiner (Spell Bee desktop app)' : label
+  })
+}
 
 /**
  * One person: their details, their roles, their laptops, and the three
@@ -69,14 +70,10 @@ export function UserPanel({ user, onClose }: { user: UserDetail | null; onClose:
   const me = useCurrentSession()
   const update = useUpdateUser()
   const setGrants = useSetGrants()
-  const disable = useDisableUser()
-  const enable = useEnableUser()
-  const remove = useRemoveUser()
-
-  const [roles, setRoles] = useState<Role[]>([])
+  const [roles, setRoles] = useState<PortalRole[]>([])
   const [knownUser, setKnownUser] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-  const [pending, setPending] = useState<Pending>(null)
+  const [pending, setPending] = useState<AccountAction | null>(null)
 
   const {
     register,
@@ -126,37 +123,15 @@ export function UserPanel({ user, onClose }: { user: UserDetail | null; onClose:
     if (!user) return
     setFailure(null)
     try {
-      // The scoped grants are sent back untouched. PUT replaces the whole
-      // set, so leaving them out would quietly revoke every role somebody
-      // holds on an individual evaluation.
-      const scoped = (user.grants ?? []).filter((grant) => grant.evaluation_id)
+      // PUT replaces the whole set, so leaving the kept grants out would
+      // quietly revoke a contest's roles, or an examiner's desktop app.
       await setGrants.mutateAsync({
         id: user.id,
-        grants: [...roles.map((role) => ({ role })), ...scoped],
+        grants: [...roles.map((role) => ({ role })), ...keptGrants(user)],
       })
       toast.success('Roles updated.')
     } catch (error) {
       setFailure(errorMessage(error, 'Could not change those roles. Try again.'))
-    }
-  }
-
-  async function act(action: Exclude<Pending, null>) {
-    if (!user) return
-    setFailure(null)
-    try {
-      if (action === 'disable') await disable.mutateAsync(user)
-      if (action === 'enable') await enable.mutateAsync(user)
-      if (action === 'remove') await remove.mutateAsync(user)
-      toast.success(
-        action === 'remove' ? `Removed ${user.name}.` : `${user.name} is now ${action}d.`,
-      )
-      setPending(null)
-      if (action === 'remove') onClose()
-    } catch (error) {
-      setPending(null)
-      // The API refuses the last administrator and refuses self-service, and
-      // its sentences name the person and say what to do instead.
-      setFailure(errorMessage(error, 'That could not be done. Try again.'))
     }
   }
 
@@ -215,7 +190,7 @@ export function UserPanel({ user, onClose }: { user: UserDetail | null; onClose:
                   <RolePicker
                     value={roles}
                     onChange={setRoles}
-                    scoped={scopedLabels(user)}
+                    scoped={keptLabels(user)}
                     disabled={setGrants.isPending}
                   />
                   <Button
@@ -292,29 +267,15 @@ export function UserPanel({ user, onClose }: { user: UserDetail | null; onClose:
         )}
       </SlideOver>
 
-      <ConfirmModal
-        open={pending !== null}
+      <AccountActionConfirm
+        user={user}
+        action={pending}
         onCancel={() => setPending(null)}
-        onConfirm={() => void act(pending ?? 'disable')}
-        destructive={pending === 'remove'}
-        loading={disable.isPending || enable.isPending || remove.isPending}
-        title={
-          pending === 'remove'
-            ? `Remove ${user?.name ?? 'this person'}?`
-            : pending === 'disable'
-              ? `Disable ${user?.name ?? 'this person'}?`
-              : `Enable ${user?.name ?? 'this person'}?`
-        }
-        confirmLabel={
-          pending === 'remove' ? 'Remove' : pending === 'disable' ? 'Disable' : 'Enable'
-        }
-        message={
-          pending === 'remove'
-            ? 'Their account is closed and they can no longer sign in. The record is kept so that anything they did keeps their name on it, and the email address becomes free for a new account.'
-            : pending === 'disable'
-              ? 'They cannot sign in until somebody enables the account again. Nothing they have done is affected.'
-              : 'They can sign in again with the password they already had.'
-        }
+        onDone={(action) => {
+          setPending(null)
+          if (action === 'remove') onClose()
+        }}
+        onError={setFailure}
       />
     </>
   )

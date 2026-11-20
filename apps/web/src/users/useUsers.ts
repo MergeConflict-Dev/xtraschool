@@ -1,7 +1,8 @@
 import type { GrantIn, UserDetail, UserIn, UserPatch } from '@extraschool/api-client'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
+import { PORTAL_ROLES, type PortalRole } from '../auth/roles'
 import { SESSION_KEY } from '../auth/session'
 import { USER_PAGE_SIZE, type UserFilters } from './userFilters'
 
@@ -36,6 +37,40 @@ export function useUsers(filters: UserFilters) {
     // the table out and jump the scroll position to the top.
     placeholderData: (previous) => previous,
   })
+}
+
+/**
+ * How many people hold each portal role, for the tabs over the table.
+ *
+ * One request per tab, each asking for a single row and the total. Five
+ * tiny queries rather than a counts endpoint, because the list endpoint
+ * already answers the question exactly as the table will once the tab is
+ * chosen -- a separate count could disagree with it. Under USERS_KEY, so a
+ * role change or a removal moves the numbers too.
+ */
+export function useUserCounts(): Record<'all' | PortalRole, number | undefined> {
+  const tabs = [null, ...PORTAL_ROLES] as const
+  const results = useQueries({
+    queries: tabs.map((role) => ({
+      queryKey: [...USERS_KEY, 'count', role] as const,
+      queryFn: () =>
+        api.users.listUsers({
+          page: 1,
+          pageSize: 1,
+          includeTotal: true,
+          ...(role ? { role } : {}),
+        }),
+      staleTime: 30_000,
+    })),
+  })
+  const total = (index: number) => results[index]?.data?.meta?.total ?? undefined
+  return {
+    all: total(0),
+    admin: total(1),
+    organiser: total(2),
+    evaluator: total(3),
+    viewer: total(4),
+  }
 }
 
 /**

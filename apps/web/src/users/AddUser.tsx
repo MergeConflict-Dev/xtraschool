@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { errorMessage } from '../api/client'
-import type { Role } from '../auth/roles'
+import type { PortalRole } from '../auth/roles'
 import { z } from '../zod'
 import { RolePicker } from './RolePicker'
 import { useCreateUser } from './useUsers'
@@ -30,7 +30,7 @@ const EMPTY: Fields = { name: '', email: '' }
  */
 export function AddUser({ open, onClose }: { open: boolean; onClose: () => void }) {
   const create = useCreateUser()
-  const [roles, setRoles] = useState<Role[]>([])
+  const [roles, setRoles] = useState<PortalRole[]>([])
   const [failure, setFailure] = useState<string | null>(null)
 
   const {

@@ -114,6 +114,26 @@
   position: relative;
 }
 
+/* On a phone the tools alone were 600 px wide and pushed every page 220 px
+   sideways. The search has nothing behind it yet and the name is in the
+   account menu, so both give way to the avatar. */
+@media (max-width: 640px) {
+  .es-header {
+    gap: 10px;
+    padding: 0 16px;
+  }
+
+  /* Prefixed: the plain rules for these come later in the file. */
+  .es-header .es-header__search,
+  .es-header .es-account__who {
+    display: none;
+  }
+
+  .es-header__tools {
+    gap: 4px;
+  }
+}
+
 /* A transient line under a control that has nothing behind it yet. */
 .es-header__note {
   position: absolute;
@@ -1833,4 +1853,366 @@ a.es-btn {
 .es-tree__kind {
   font-size: 12px;
   color: var(--faint);
+}
+
+/* ------------------------------------------------------------ users (PT-002)
+ * After the client's sample: a plain title with the one action beside it,
+ * role tabs with counts, then a single card holding the tools, the people
+ * and the paging. */
+
+.es-pageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.es-pageHead h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.es-pageHead__lede {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.es-pageHead__cta.es-btn--primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--panel);
+}
+
+.es-tabs {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  margin-bottom: 16px;
+  padding: 4px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--surface-muted, var(--accs));
+}
+
+.es-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-control) var(--ease-out);
+}
+
+.es-tabs__tab:hover {
+  color: var(--text);
+}
+
+.es-tabs__tab[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.es-tabs__count {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.es-tabs__tab[aria-selected='true'] .es-tabs__count {
+  background: var(--accs);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.es-people {
+  overflow: hidden;
+}
+
+.es-people__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.es-people__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.es-people__count {
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accs);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.es-people__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.es-people__search {
+  width: 240px;
+  max-width: 100%;
+}
+
+.es-people__search .es-search {
+  height: 36px;
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.es-people__notice {
+  margin: 0 16px 16px;
+}
+
+.es-toolSelect {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.es-toolSelect:hover {
+  background: var(--hover);
+}
+
+.es-toolSelect:focus-within {
+  border-color: var(--honey-deep);
+}
+
+.es-toolSelect[data-active] {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+.es-toolSelect__icon {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+}
+
+.es-toolSelect select {
+  height: 100%;
+  padding: 0 14px 0 32px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+
+.es-toolSelect select:focus {
+  outline: none;
+}
+
+.es-people .es-table td {
+  height: 60px;
+}
+
+.es-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.es-person__avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--accs);
+  color: var(--acci);
+}
+
+.es-person__avatar[data-tone='brand'] {
+  background: var(--brands);
+  color: var(--brand);
+}
+
+.es-person__avatar[data-tone='green'] {
+  background: var(--greens);
+  color: var(--green);
+}
+
+.es-person__avatar[data-tone='honey'] {
+  background: var(--honey-soft);
+  color: var(--honey-ink);
+}
+
+.es-person__avatar[data-tone='mint'] {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+.es-person__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.es-person__name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-person__email {
+  font-size: 12px;
+  color: var(--muted);
+  /* Whole, not broken mid-address: the table scrolls inside its card. */
+  white-space: nowrap;
+}
+
+.es-person__roles {
+  font-weight: 600;
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.es-person__seen {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-person__actionHead {
+  display: block;
+  text-align: right;
+}
+
+.es-rowMenu {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.es-rowMenu__button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text2);
+  cursor: pointer;
+}
+
+.es-rowMenu__button:hover,
+.es-rowMenu__button[aria-expanded='true'] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.es-rowMenu__menu {
+  position: fixed;
+  z-index: 40;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+}
+
+.es-rowMenu__item {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.es-rowMenu__item:hover,
+.es-rowMenu__item:focus-visible {
+  background: var(--page);
+  color: var(--text);
+  outline: none;
+}
+
+.es-rowMenu__item[data-danger] {
+  color: var(--red);
+}
+
+.es-people__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.es-people__pages {
+  display: flex;
+  gap: 8px;
+}
+
+.es-people__pages .es-btn--primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--panel);
+}
+
+@media (max-width: 720px) {
+  .es-pageHead h1 {
+    font-size: 26px;
+  }
+
+  .es-people__tools,
+  .es-people__search {
+    width: 100%;
+  }
 }

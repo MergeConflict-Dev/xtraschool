@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 
-import { ROLES, ROLE_LABELS, isRole, type Role } from '../auth/roles'
+import { isPortalRole, type PortalRole } from '../auth/roles'
 
 /** Matching the word and session tables, so every table pages alike. */
 export const USER_PAGE_SIZE = 20
@@ -29,7 +29,7 @@ export type UserStatus = 'active' | 'disabled'
 
 export interface UserFilters {
   q: string
-  role: Role | null
+  role: PortalRole | null
   status: UserStatus | null
   sort: UserSortValue
   page: number
@@ -43,8 +43,8 @@ export const USER_DEFAULTS: UserFilters = {
   page: 1,
 }
 
-function parseRole(value: string | null): Role | null {
-  return isRole(value) ? value : null
+function parseRole(value: string | null): PortalRole | null {
+  return isPortalRole(value) ? value : null
 }
 
 function parseStatus(value: string | null): UserStatus | null {
@@ -57,11 +57,11 @@ function parseSort(value: string | null): UserSortValue {
     : USER_DEFAULTS.sort
 }
 
-/** The filter's options. ROLE_LABELS is the one place a role is spelled. */
-export const ROLE_CHOICES = [
-  { value: '', label: 'Any role' },
-  ...ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role] })),
-]
+export const STATUS_CHOICES = [
+  { value: '', label: 'Any status' },
+  { value: 'active', label: 'Active' },
+  { value: 'disabled', label: 'Disabled' },
+] as const
 
 /**
  * Filters live in the URL, as they do for words and sessions.
