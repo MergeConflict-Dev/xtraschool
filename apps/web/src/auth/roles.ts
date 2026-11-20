@@ -1,7 +1,10 @@
 /**
  * Roles and what each one may reach.
  *
- * DEVELOPMENT.md 3.3: Admin, Organiser, Evaluator, Judge, Viewer, Examiner.
+ * Four roles are given to people: Admin, Organiser, Evaluator, Viewer
+ * (the client's list, 2026-11-20 -- Judge was dropped). Examiner is the
+ * Spell Bee desktop app's, created by its own sign-in, and is never offered
+ * on the users screen.
  * Grants are `(user, role, evaluation_id|null)`, so a role is per-evaluation
  * and not a property of the account — which is why `Session.role` is a
  * single value only until `SH-014` lands and there is something real to put
@@ -25,16 +28,24 @@
  * should find the portal empty, not open.
  */
 
-export const ROLES = ['admin', 'organiser', 'evaluator', 'judge', 'viewer', 'examiner'] as const
+export const ROLES = ['admin', 'organiser', 'evaluator', 'viewer', 'examiner'] as const
 
 export type Role = (typeof ROLES)[number]
+
+/** The roles an administrator gives and filters by, most capable first. */
+export const PORTAL_ROLES = ['admin', 'organiser', 'evaluator', 'viewer'] as const
+
+export type PortalRole = (typeof PORTAL_ROLES)[number]
+
+export function isPortalRole(value: unknown): value is PortalRole {
+  return typeof value === 'string' && (PORTAL_ROLES as readonly string[]).includes(value)
+}
 
 /** How a role is written when it is shown to a person. */
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Administrator',
   organiser: 'Organiser',
   evaluator: 'Evaluator',
-  judge: 'Judge',
   viewer: 'Viewer',
   examiner: 'Examiner',
 }
@@ -43,14 +54,7 @@ export const ROLE_LABELS: Record<Role, string> = {
  * Most capable first. A user holding two grants can do what the more
  * capable one allows, so that is the one the portal should render for.
  */
-const BY_CAPABILITY: readonly Role[] = [
-  'admin',
-  'organiser',
-  'evaluator',
-  'judge',
-  'examiner',
-  'viewer',
-]
+const BY_CAPABILITY: readonly Role[] = ['admin', 'organiser', 'evaluator', 'examiner', 'viewer']
 
 /**
  * The one place the portal decides what role someone has.

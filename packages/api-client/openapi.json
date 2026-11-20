@@ -2150,12 +2150,11 @@
         "type": "object"
       },
       "Role": {
-        "description": "The six roles. Stored as text, so never rename one.",
+        "description": "The roles. Stored as text, so never rename one.\n\nFour are given to people on the portal: Admin, Organiser, Evaluator,\nViewer. Examiner is the desktop app's, given by its own sign-in and never\nfrom the users screen. Judge was dropped on 2026-11-20 at the client's\nrequest -- an Evaluator already does the human check it existed for --\nand migration 0021 moved its grants to Viewer.",
         "enum": [
           "admin",
           "organiser",
           "evaluator",
-          "judge",
           "viewer",
           "examiner"
         ],

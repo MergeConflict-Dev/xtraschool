@@ -1,6 +1,6 @@
 """Who may do what (SH-014).
 
-DEVELOPMENT.md section 3.3 names six roles and says the privilege matrix is
+DEVELOPMENT.md section 3.3 named six roles and says the privilege matrix is
 "as in the requirements spec". That spec is not in this repository, so the
 matrix below is derived from what each role exists to do and from the
 endpoint list in section 3.4. **It is a proposal until somebody with the
@@ -12,7 +12,7 @@ Two decisions shape everything here.
 **Permissions, not role names, at the call site.** A router asks for
 `Permission.WORDS_WRITE`, never for "admin or organiser". Role lists spread
 through the codebase are how a new role ends up with silent gaps: adding
-Judge means finding every list that should have included it, and the ones
+a role means finding every list that should have included it, and the ones
 nobody finds fail closed in some places and open in others. With a matrix,
 adding a role is one row.
 
@@ -29,12 +29,18 @@ from enum import StrEnum
 
 
 class Role(StrEnum):
-    """The six roles. Stored as text, so never rename one."""
+    """The roles. Stored as text, so never rename one.
+
+    Four are given to people on the portal: Admin, Organiser, Evaluator,
+    Viewer. Examiner is the desktop app's, given by its own sign-in and never
+    from the users screen. Judge was dropped on 2026-11-20 at the client's
+    request -- an Evaluator already does the human check it existed for --
+    and migration 0021 moved its grants to Viewer.
+    """
 
     ADMIN = "admin"
     ORGANISER = "organiser"
     EVALUATOR = "evaluator"
-    JUDGE = "judge"
     VIEWER = "viewer"
     EXAMINER = "examiner"
 
@@ -44,8 +50,8 @@ class Permission(StrEnum):
 
     Deliberately coarse. One permission per endpoint would be a second copy
     of the routing table that has to be kept in step with the first, and the
-    questions people actually ask are of the form "can a Judge change a
-    mark", not "can a Judge POST /entries/{id}/marks".
+    questions people actually ask are of the form "can an Evaluator change
+    a mark", not "can an Evaluator POST /entries/{id}/marks".
     """
 
     # --- administration
@@ -96,15 +102,12 @@ _VIEWER: frozenset[Permission] = frozenset(
     }
 )
 
-#: A Judge is a Viewer who can also mark drawing entries. They are brought in
-#: for one contest and should not be able to alter its setup.
-_JUDGE: frozenset[Permission] = _VIEWER | {Permission.HUMAN_CHECK}
-
 #: An Evaluator runs the marking: uploads sheets, starts scoring runs, does
 #: the human check, exports results. Not the rubric -- changing that after
 #: entries exist invalidates marks already made, which is an organiser's
 #: decision.
-_EVALUATOR: frozenset[Permission] = _JUDGE | {
+_EVALUATOR: frozenset[Permission] = _VIEWER | {
+    Permission.HUMAN_CHECK,
     Permission.ENTRIES_WRITE,
     Permission.SCORING_RUN,
     Permission.RESULTS_EXPORT,
@@ -149,7 +152,6 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
     Role.ADMIN: _ADMIN,
     Role.ORGANISER: _ORGANISER,
     Role.EVALUATOR: _EVALUATOR,
-    Role.JUDGE: _JUDGE,
     Role.VIEWER: _VIEWER,
     Role.EXAMINER: _EXAMINER,
 }

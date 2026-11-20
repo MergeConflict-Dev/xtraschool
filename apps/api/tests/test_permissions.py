@@ -75,20 +75,13 @@ class TestTheMatrix:
         writes = {p for p in ROLE_PERMISSIONS[Role.VIEWER] if not p.value.endswith(":read")}
         assert writes == set()
 
-    def test_a_judge_is_a_viewer_who_can_mark(self) -> None:
-        assert ROLE_PERMISSIONS[Role.JUDGE] == ROLE_PERMISSIONS[Role.VIEWER] | {
-            Permission.HUMAN_CHECK
-        }
+    def test_the_portal_roles_are_the_four_the_client_asked_for(self) -> None:
+        """Admin, Organiser, Evaluator, Viewer -- and Examiner for the app."""
+        assert {r.value for r in Role} == {"admin", "organiser", "evaluator", "viewer", "examiner"}
 
-    def test_a_judge_cannot_change_the_setup_of_a_contest(self) -> None:
-        """Judges are brought in for one contest and are not its organiser."""
-        for forbidden in (
-            Permission.EVALUATIONS_WRITE,
-            Permission.RUBRIC_WRITE,
-            Permission.STUDENTS_WRITE,
-            Permission.ENTRIES_WRITE,
-        ):
-            assert not allows(frozenset({Role.JUDGE}), forbidden), forbidden
+    def test_an_evaluator_does_the_human_check(self) -> None:
+        """Which is what the dropped Judge role existed for."""
+        assert allows(frozenset({Role.EVALUATOR}), Permission.HUMAN_CHECK)
 
     def test_an_evaluator_cannot_change_the_rubric(self) -> None:
         """Changing it after entries exist invalidates marks already made."""
@@ -100,14 +93,14 @@ class TestTheMatrix:
         assert not allows(frozenset({Role.ORGANISER}), Permission.AUDIT_READ)
 
     def test_the_roles_nest(self) -> None:
-        """Viewer ⊆ Judge ⊆ Evaluator ⊆ Organiser ⊆ Admin.
+        """Viewer ⊆ Evaluator ⊆ Organiser ⊆ Admin.
 
         Not a rule the code enforces, but a property worth noticing if it
         ever stops holding: a break means somebody has made a senior role
         unable to do something a junior one can, which is nearly always a
         mistake rather than a decision.
         """
-        ladder = [Role.VIEWER, Role.JUDGE, Role.EVALUATOR, Role.ORGANISER, Role.ADMIN]
+        ladder = [Role.VIEWER, Role.EVALUATOR, Role.ORGANISER, Role.ADMIN]
         for lower, higher in itertools.pairwise(ladder):
             assert ROLE_PERMISSIONS[lower] <= ROLE_PERMISSIONS[higher], f"{lower} ⊄ {higher}"
 

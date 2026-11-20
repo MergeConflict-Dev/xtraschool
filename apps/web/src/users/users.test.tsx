@@ -85,7 +85,75 @@ describe('the users table', () => {
     listReturns([aPerson({ is_active: false })])
     renderUsers()
 
-    expect(await screen.findByText('Disabled')).toBeInTheDocument()
+    const row = (await screen.findByText('Rohan Kumar')).closest('tr') as HTMLElement
+    expect(within(row).getByText('Disabled')).toBeInTheDocument()
+  })
+
+  /** The client's sample, minus the boxes: there is no bulk action. */
+  it('has no checkboxes beside the names', async () => {
+    listReturns([aPerson(), aPerson({ id: 'u-2', name: 'Nila S' })])
+    renderUsers()
+
+    const table = (await screen.findByText('Rohan Kumar')).closest('table') as HTMLElement
+    expect(within(table).queryAllByRole('checkbox')).toHaveLength(0)
+  })
+
+  it('offers a tab for each of the four roles, with its count', async () => {
+    listReturns([aPerson()], 3)
+    renderUsers()
+
+    const tabs = await screen.findAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent?.replace(/\d+$/, ''))).toEqual([
+      'All',
+      'Administrators',
+      'Organisers',
+      'Evaluators',
+      'Viewers',
+    ])
+    await waitFor(() => expect(tabs[0]).toHaveTextContent('All3'))
+  })
+
+  it('narrows the table to one role from its tab', async () => {
+    const list = listReturns([aPerson()])
+    renderUsers()
+
+    await userEvent.setup().click(await screen.findByRole('tab', { name: /Evaluators/ }))
+    await waitFor(() =>
+      expect(list).toHaveBeenCalledWith(
+        expect.objectContaining({ role: 'evaluator', pageSize: 20 }),
+      ),
+    )
+    expect(screen.getByRole('tab', { name: /Evaluators/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('disables someone from the row menu, after a confirmation', async () => {
+    const disable = vi
+      .spyOn(api.users, 'disableUser')
+      .mockResolvedValue({ data: aPerson(), meta: {} })
+    listReturns([aPerson()])
+    renderUsers()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Actions for Rohan Kumar' }))
+    await user.click(screen.getByRole('menuitem', { name: 'Disable' }))
+    // The menu is not the row: choosing from it must not open the panel.
+    expect(screen.queryByRole('heading', { name: 'Details' })).toBeNull()
+
+    const dialog = await screen.findByRole('alertdialog')
+    expect(disable).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Disable' }))
+    await waitFor(() => expect(disable).toHaveBeenCalledWith({ userId: 'u-1' }))
+  })
+
+  it('offers only Edit on your own row', async () => {
+    listReturns([aPerson({ id: ME, name: 'Asha Venkatesh' })])
+    renderUsers()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Actions for Asha Venkatesh' }))
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Edit details and roles',
+    ])
   })
 
   /**
@@ -100,7 +168,7 @@ describe('the users table', () => {
     unmount()
 
     listReturns([])
-    renderUsers('/admin/users?role=judge')
+    renderUsers('/admin/users?role=viewer')
     expect(await screen.findByText(/Nobody matches these filters/)).toBeInTheDocument()
   })
 
@@ -250,12 +318,39 @@ describe('one person', () => {
       aPerson({ grants: [{ role: 'organiser', evaluation_id: null }, scoped] }),
     )
 
-    await user.click(await screen.findByRole('checkbox', { name: /Judge/ }))
+    await user.click(await screen.findByRole('checkbox', { name: /Viewer/ }))
     await user.click(screen.getByRole('button', { name: /save roles/i }))
 
     expect(put).toHaveBeenCalledWith({
       userId: 'u-1',
-      requestBody: { grants: [{ role: 'organiser' }, { role: 'judge' }, scoped] },
+      requestBody: { grants: [{ role: 'organiser' }, { role: 'viewer' }, scoped] },
+    })
+  })
+
+  it('offers the four portal roles and nothing else', async () => {
+    await openPanel()
+    const boxes = await screen.findAllByRole('checkbox')
+    expect(
+      boxes.map((box) => box.closest('label')?.querySelector('.es-roles__name')?.textContent),
+    ).toEqual(['Administrator', 'Organiser', 'Evaluator', 'Viewer'])
+  })
+
+  /**
+   * Examiner is not offered here, so a save that sent only the ticked
+   * boxes would sign an examiner out of the Spell Bee app for good.
+   */
+  it("keeps an examiner's desktop-app role when their roles are saved", async () => {
+    const examiner = { role: 'examiner' as const, evaluation_id: null }
+    const put = vi.spyOn(api.users, 'putGrants').mockResolvedValue({ data: aPerson(), meta: {} })
+    const user = await openPanel(aPerson({ grants: [examiner] }))
+
+    expect(await screen.findByText(/Examiner \(Spell Bee desktop app\)/)).toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: /Viewer/ }))
+    await user.click(screen.getByRole('button', { name: /save roles/i }))
+
+    expect(put).toHaveBeenCalledWith({
+      userId: 'u-1',
+      requestBody: { grants: [{ role: 'viewer' }, examiner] },
     })
   })
 

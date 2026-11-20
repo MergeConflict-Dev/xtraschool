@@ -166,12 +166,12 @@ class TestListing:
         grant: Callable[..., RoleGrant],
     ) -> None:
         await _as_admin(signed_in_as)
-        judge = make_user(email="judge@school.example", name="A Judge")
-        grant(judge, Role.JUDGE)
+        evaluator = make_user(email="evaluator@school.example", name="An Evaluator")
+        grant(evaluator, Role.EVALUATOR)
         make_user(email="nobody@school.example", name="No Role")
 
-        rows = (await client.get("/api/users?role=judge")).json()["data"]
-        assert [u["email"] for u in rows] == ["judge@school.example"]
+        rows = (await client.get("/api/users?role=evaluator")).json()["data"]
+        assert [u["email"] for u in rows] == ["evaluator@school.example"]
 
     async def test_a_user_with_the_role_twice_is_listed_once(
         self,
@@ -387,7 +387,7 @@ class TestGrants:
         await _as_admin(signed_in_as)
         person = make_user(email="grants@school.example", name="Grants")
         grant(person, Role.EVALUATOR)
-        grant(person, Role.JUDGE)
+        grant(person, Role.ORGANISER)
 
         body = (
             await client.put(
@@ -585,9 +585,9 @@ class TestTheLastAdministratorGuard:
         _, grants = await users_service.replace_grants(
             db_session,
             sole.id,
-            [users_service.GrantIn(role=Role.ADMIN), users_service.GrantIn(role=Role.JUDGE)],
+            [users_service.GrantIn(role=Role.ADMIN), users_service.GrantIn(role=Role.VIEWER)],
         )
-        assert sorted(g.role for g in grants) == [Role.ADMIN, Role.JUDGE]
+        assert sorted(g.role for g in grants) == [Role.ADMIN, Role.VIEWER]
 
     async def test_allows_it_when_another_admin_exists(
         self,
