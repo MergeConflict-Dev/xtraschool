@@ -1,9 +1,7 @@
-import { Button, initials, type Theme, useTheme } from '@extraschool/ui'
-import { useEffect, useRef, useState } from 'react'
+import { initials, type Theme, useTheme } from '@extraschool/ui'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
-import { useCurrentSession, useSession } from '../auth/session'
-import { ROLE_LABELS } from '../auth/roles'
 import { Logo } from './Logo'
 
 export interface Crumb {
@@ -12,17 +10,50 @@ export interface Crumb {
 }
 
 /**
- * DESIGN.md 2.4: logo, breadcrumb, ⌘K search, theme toggle, bell,
- * name/role/avatar.
+ * DESIGN.md 2.4: breadcrumb, ⌘K search, theme toggle, bell. The logo and
+ * the account moved to the sidebar (the client's sample, 2026-11-20); the
+ * logo stays here only on a phone, where the sidebar is hidden.
  *
  * The search and the bell are placeholders with nothing behind them yet, and
  * they say so when pressed rather than doing nothing. A control that eats a
  * click is read as a broken control; one that explains itself is read as one
  * that has not arrived.
  */
-export function AppHeader({ crumbs }: { crumbs: Crumb[] }) {
+export function AppHeader({
+  crumbs,
+  navOpen,
+  onToggleNav,
+}: {
+  crumbs: Crumb[]
+  /** Whether the sidebar is showing in full, for the toggle's state. */
+  navOpen: boolean
+  onToggleNav: () => void
+}) {
   return (
     <header className="es-header">
+      <button
+        type="button"
+        className="es-icon-btn es-header__navToggle"
+        onClick={onToggleNav}
+        aria-controls="es-sidebar"
+        aria-expanded={navOpen}
+        aria-label={navOpen ? 'Close the side panel' : 'Open the side panel'}
+        title={navOpen ? 'Close the side panel' : 'Open the side panel'}
+      >
+        <svg
+          viewBox="0 0 16 16"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          aria-hidden="true"
+        >
+          <rect x="1.8" y="2.5" width="12.4" height="11" rx="2" />
+          <path d="M6 2.5v11" />
+        </svg>
+      </button>
+
       <Link to="/modules" className="es-header__home" aria-label="ExtraSchool — Modules">
         <Logo size="header" />
       </Link>
@@ -48,7 +79,6 @@ export function AppHeader({ crumbs }: { crumbs: Crumb[] }) {
         <SearchSlot />
         <ThemeToggle />
         <Bell />
-        <AccountMenu />
       </div>
     </header>
   )
@@ -153,72 +183,6 @@ function Bell() {
         <span className="es-header__note" role="status">
           Nothing to report yet.
         </span>
-      )}
-    </div>
-  )
-}
-
-function AccountMenu() {
-  const { user, role } = useCurrentSession()
-  const { signOut } = useSession()
-  const [open, setOpen] = useState(false)
-  const wrap = useRef<HTMLDivElement>(null)
-
-  // Close on an outside click and on Escape. Both, because a menu that only
-  // closes on Escape traps a mouse user and one that only closes on a click
-  // traps a keyboard user.
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      if (!wrap.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  return (
-    <div className="es-account" ref={wrap}>
-      <button
-        type="button"
-        className="es-account__button"
-        onClick={() => setOpen((it) => !it)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-      >
-        <span className="es-avatar" aria-hidden="true">
-          {initials(user.name)}
-        </span>
-        <span className="es-account__who">
-          <span className="es-account__name">{user.name}</span>
-          <span className="es-account__role">{ROLE_LABELS[role]}</span>
-        </span>
-      </button>
-
-      {open && (
-        <div className="es-account__menu" role="menu">
-          <p className="es-account__email">{user.email}</p>
-          {/* Only an administrator can open it, and the route sends anyone
-              else back to Modules -- a link that bounces you is worse than
-              no link. */}
-          {role === 'admin' && (
-            <Link to="/admin/users" role="menuitem" onClick={() => setOpen(false)}>
-              Users and privileges
-            </Link>
-          )}
-          <Link to="/change-password" role="menuitem" onClick={() => setOpen(false)}>
-            Change password
-          </Link>
-          <Button variant="ghost" role="menuitem" onClick={() => void signOut()}>
-            Sign out
-          </Button>
-        </div>
       )}
     </div>
   )
