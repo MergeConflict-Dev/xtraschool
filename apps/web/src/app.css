@@ -2930,3 +2930,293 @@ a.es-btn {
     width: 100%;
   }
 }
+
+/* ---------------------------------------------------------- entries (PT-014)
+ * Tiles: a thumbnail answers "is that the right sheet?" faster than a row. */
+
+.es-viewSwitch {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.es-viewSwitch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.es-viewSwitch button:hover {
+  color: var(--text);
+}
+
+.es-viewSwitch button[aria-selected='true'] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+}
+
+.es-tabs__count[data-warn] {
+  background: var(--ambers);
+  border-color: transparent;
+  color: var(--amber);
+}
+
+.es-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 4px 16px 18px;
+  list-style: none;
+}
+
+.es-tiles__empty {
+  margin: 0;
+  padding: 32px 16px 40px;
+  text-align: center;
+}
+
+.es-tile {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow var(--dur-control) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.es-tile:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+.es-tile:active {
+  transform: scale(0.98);
+}
+
+.es-tile__picture {
+  position: relative;
+  display: block;
+  /* A4, portrait: the sheet as it was scanned, uncropped. */
+  aspect-ratio: 210 / 297;
+  background: var(--sunk);
+  border-bottom: 1px solid var(--rule);
+}
+
+.es-tile__picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.es-tile__tags {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.es-tile__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px 12px;
+  min-width: 0;
+}
+
+.es-tile__name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.es-tile__meta {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.es-entry__warn {
+  padding: 12px 14px;
+  border: 1px solid var(--honey-line);
+  border-radius: 12px;
+  background: var(--ambers);
+  color: var(--amber);
+}
+
+.es-entry__warn p {
+  margin: 0 0 6px;
+}
+
+.es-entry__warn ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.es-entry__why {
+  margin: 0;
+  color: var(--text2);
+}
+
+.es-entry__pages {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-entry__pages figure,
+.es-entry__single {
+  margin: 0;
+}
+
+.es-entry__pages img,
+.es-entry__single img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--sunk);
+}
+
+.es-entry__pages figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sunk);
+}
+
+.es-assign .es-panelHeading {
+  margin: 0;
+}
+
+.es-assign__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+}
+
+.es-assign__hint p {
+  margin: 0;
+}
+
+.es-assign__results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-assign__results li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.es-assign__who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.es-assign__has {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .es-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding-inline: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-tile {
+    transition: none;
+  }
+}
+
+/* The search box grows along its row; in this column that would be height. */
+.es-assign .es-search {
+  flex: none;
+}
+
+.es-entry .es-facts {
+  margin: 0;
+}
+
+.es-entry .es-facts dt {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.es-entry .es-facts dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}

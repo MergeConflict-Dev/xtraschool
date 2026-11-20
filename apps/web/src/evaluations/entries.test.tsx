@@ -1,4 +1,11 @@
-import type { BatchDetailOut, BatchOut, EvaluationOut } from '@extraschool/api-client'
+import type {
+  BatchDetailOut,
+  BatchOut,
+  EntryOut,
+  EvaluationOut,
+  SheetDetailOut,
+  TileOut,
+} from '@extraschool/api-client'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
@@ -92,33 +99,134 @@ const DETAIL: BatchDetailOut = {
   ],
 }
 
-function render({ contest = aContest(), list = [aBatch()], roles = ['admin'] } = {}) {
+function aTile(overrides: Partial<TileOut> = {}): TileOut {
+  return {
+    id: 'en-1',
+    kind: 'matched',
+    student_id: 's-1',
+    name: 'DHANISH A',
+    reg_no: 'ADW1001',
+    class_label: 'I - A1',
+    school: 'ACHYUTA PUBLIC SCHOOL',
+    state: 'TAMIL NADU',
+    sheet_count: 1,
+    sheet_id: 'sh-1',
+    thumb_url: 'https://storage.googleapis.com/bucket/sh-1-thumb.jpg?sig',
+    page_number: 1,
+    batch_id: 'b-1',
+    filename: 'achyuta.pdf',
+    created_at: '2026-11-19T10:00:00Z',
+    ...overrides,
+  }
+}
+
+const TILES: TileOut[] = [
+  aTile({ sheet_count: 3 }),
+  aTile({
+    id: 'en-2',
+    kind: 'duplicate',
+    name: 'NILA S',
+    reg_no: 'ADW1002',
+    sheet_id: 'sh-4',
+  }),
+  aTile({
+    id: 'sh-9',
+    kind: 'unknown',
+    student_id: null,
+    name: null,
+    reg_no: 'ADW9999',
+    class_label: null,
+    school: null,
+    state: null,
+    sheet_id: 'sh-9',
+    page_number: 9,
+  }),
+]
+
+const STUDENT = {
+  id: 's-2',
+  name: 'NILA S',
+  reg_no: 'ADW1002',
+  class_label: 'I - A1',
+  school: 'ACHYUTA PUBLIC SCHOOL',
+  state: 'TAMIL NADU',
+}
+
+const ENTRY: EntryOut = {
+  id: 'en-2',
+  student: STUDENT,
+  sheet_count: 1,
+  duplicate: true,
+  batch_id: 'b-1',
+  filename: 'achyuta.pdf',
+  created_at: '2026-11-19T10:00:00Z',
+  pages: [
+    {
+      id: 'sh-4',
+      page_number: 4,
+      reading: 'matched',
+      reg_no: 'ADW1002',
+      joined_by: 'code',
+      image_url: 'https://storage.googleapis.com/bucket/sh-4.jpg?sig',
+    },
+  ],
+  others: [{ id: 'en-3', sheet_count: 1, created_at: '2026-11-19T11:00:00Z' }],
+}
+
+const LOOSE: SheetDetailOut = {
+  id: 'sh-9',
+  page_number: 9,
+  reading: 'no_code',
+  reg_no: null,
+  qr_text: null,
+  joined_by: null,
+  entry_id: null,
+  batch_id: 'b-1',
+  filename: 'achyuta.pdf',
+  created_at: '2026-11-19T10:00:00Z',
+  image_url: 'https://storage.googleapis.com/bucket/sh-9.jpg?sig',
+  previous_student: { ...STUDENT, id: 's-1', name: 'DHANISH A', reg_no: 'ADW1001' },
+}
+
+const META = { request_id: null }
+
+function render({
+  contest = aContest(),
+  list = [aBatch()],
+  roles = ['admin'],
+  tiles = TILES,
+  route = '/evaluations/e-1/entries',
+} = {}) {
   signedInAs(aUser({ roles: roles as never }))
-  vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({
-    data: contest,
-    meta: { request_id: null },
+  vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({ data: contest, meta: META })
+  vi.spyOn(api.evaluation, 'listBatches').mockResolvedValue({ data: list, meta: META })
+  vi.spyOn(api.evaluation, 'getBatch').mockResolvedValue({ data: DETAIL, meta: META })
+  const listEntries = vi.spyOn(api.evaluation, 'listEntries').mockResolvedValue({
+    data: tiles,
+    meta: { request_id: null, total: tiles.length, has_more: false, next_cursor: null },
   })
-  vi.spyOn(api.evaluation, 'listBatches').mockResolvedValue({
-    data: list,
-    meta: { request_id: null },
+  vi.spyOn(api.evaluation, 'entryCounts').mockResolvedValue({
+    data: { matched: 1, duplicate: 2, unknown: 1, no_code: 0 },
+    meta: META,
   })
-  vi.spyOn(api.evaluation, 'getBatch').mockResolvedValue({
-    data: DETAIL,
-    meta: { request_id: null },
-  })
+  vi.spyOn(api.evaluation, 'getEntry').mockResolvedValue({ data: ENTRY, meta: META })
+  vi.spyOn(api.evaluation, 'getSheet').mockResolvedValue({ data: LOOSE, meta: META })
   renderApp(
     <Routes>
       <Route element={<RequireAuth />}>
         <Route path="/evaluations/:evaluationId/entries" element={<EvaluationEntries />} />
       </Route>
     </Routes>,
-    { route: '/evaluations/e-1/entries' },
+    { route },
   )
+  return { listEntries }
 }
+
+const BUNDLES = '/evaluations/e-1/entries?view=bundles'
 
 describe('scanned sheets', () => {
   it('lists bundles with what was read and what needs a person', async () => {
-    render()
+    render({ route: BUNDLES })
     const row = (await screen.findByText('achyuta.pdf')).closest('tr') as HTMLElement
     expect(within(row).getByText('Read')).toBeInTheDocument()
     // 4 uncoded - 3 that followed a label + 1 unknown REG NO
@@ -126,12 +234,12 @@ describe('scanned sheets', () => {
   })
 
   it('shows reading progress while a bundle is being read', async () => {
-    render({ list: [aBatch({ status: 'reading', pages: 180, pages_read: 50 })] })
+    render({ list: [aBatch({ status: 'reading', pages: 180, pages_read: 50 })], route: BUNDLES })
     expect(await screen.findByText('Reading 50 of 180')).toBeInTheDocument()
   })
 
   it('opens a bundle onto its submissions and its loose pages', async () => {
-    render()
+    render({ route: BUNDLES })
     await userEvent.setup().click(await screen.findByText('achyuta.pdf'))
 
     const dialog = await screen.findByRole('dialog')
@@ -205,8 +313,96 @@ describe('scanned sheets', () => {
   })
 
   it('offers no upload on a closed contest or to a viewer', async () => {
-    render({ contest: aContest({ status: 'finalised' }) })
+    render({ contest: aContest({ status: 'finalised' }), route: BUNDLES })
     await screen.findByText('achyuta.pdf')
     expect(screen.queryByLabelText('Scanned PDF')).toBeNull()
+  })
+})
+
+describe('entries (PT-014)', () => {
+  it('shows each submission and loose page as a tile, with counts per kind', async () => {
+    render()
+
+    expect(await screen.findByText('DHANISH A')).toBeInTheDocument()
+    expect(screen.getByText('3 sheets')).toBeInTheDocument()
+    expect(screen.getByText('Label says ADW9999')).toBeInTheDocument()
+    const thumbs = document.querySelectorAll('.es-tile img')
+    expect(thumbs[0]).toHaveAttribute(
+      'src',
+      'https://storage.googleapis.com/bucket/sh-1-thumb.jpg?sig',
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Duplicates/ })).toHaveTextContent('Duplicates2'),
+    )
+    expect(screen.getByRole('tab', { name: /^All/ })).toHaveTextContent('All4')
+  })
+
+  it('narrows to one kind from its segment', async () => {
+    const { listEntries } = render()
+
+    await userEvent.setup().click(await screen.findByRole('tab', { name: /Unknown student/ }))
+    await waitFor(() =>
+      expect(listEntries).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'unknown', page: 1, pageSize: 24 }),
+      ),
+    )
+  })
+
+  it('keeps one of a duplicate after a confirmation', async () => {
+    const keep = vi
+      .spyOn(api.evaluation, 'keepEntry')
+      .mockResolvedValue({ data: { ok: true }, meta: META })
+    render()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByText('NILA S'))
+    const panel = await screen.findByRole('dialog')
+    expect(await within(panel).findByText(/has 2 submissions/)).toBeInTheDocument()
+    expect(within(panel).getByAltText('Page 4 of achyuta.pdf')).toHaveAttribute(
+      'src',
+      'https://storage.googleapis.com/bucket/sh-4.jpg?sig',
+    )
+
+    await user.click(within(panel).getByRole('button', { name: 'Keep this one' }))
+    expect(keep).not.toHaveBeenCalled()
+    const confirm = await screen.findByRole('alertdialog')
+    await user.click(within(confirm).getByRole('button', { name: 'Keep this one' }))
+    await waitFor(() => expect(keep).toHaveBeenCalledWith({ evaluationId: 'e-1', entryId: 'en-2' }))
+  })
+
+  it('offers a loose page to the student whose page came before it', async () => {
+    const assign = vi
+      .spyOn(api.evaluation, 'assignSheet')
+      .mockResolvedValue({ data: { entry_id: 'en-1' }, meta: META })
+    render()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByText('Label says ADW9999'))
+    const panel = await screen.findByRole('dialog')
+    await user.click(await within(panel).findByRole('button', { name: 'Give to DHANISH A' }))
+
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith({
+        evaluationId: 'e-1',
+        sheetId: 'sh-9',
+        requestBody: { student_id: 's-1' },
+      }),
+    )
+  })
+
+  it('lets a viewer look but not change anything', async () => {
+    render({ roles: ['viewer'] })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByText('NILA S'))
+    const panel = await screen.findByRole('dialog')
+    await within(panel).findByText(/has 2 submissions/)
+    expect(within(panel).queryByRole('button', { name: 'Keep this one' })).toBeNull()
+    expect(within(panel).queryByRole('button', { name: 'Remove submission' })).toBeNull()
+  })
+
+  it('says what to do when nothing has been uploaded', async () => {
+    render({ tiles: [] })
+    expect(await screen.findByText(/Upload a scanned bundle above/)).toBeInTheDocument()
   })
 })

@@ -64,7 +64,21 @@ export function Dismissable({
     restoreTo.current = document.activeElement as HTMLElement | null
     return () => {
       const target = restoreTo.current
-      if (target && document.contains(target)) target.focus()
+      if (target && document.contains(target)) {
+        target.focus()
+        return
+      }
+      // The control that opened this is gone -- a confirm whose action
+      // removed its own button. Focus the dialog still open underneath, if
+      // any, or Escape and Tab would fall through to the page behind it.
+      // Not this one: it stays in the DOM for its exit animation.
+      const own = backdropRef.current
+      const underneath = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]'),
+      )
+        .filter((dialog) => !own?.contains(dialog))
+        .at(-1)
+      underneath?.focus()
     }
   }, [open])
 

@@ -92,6 +92,22 @@ describe('the content security policy', () => {
   })
 
   /**
+   * PT-014's tiles and pages are presigned GET URLs on the bucket -- never
+   * bytes through the API (DEVELOPMENT.md) -- so images may come from there
+   * too, and from nowhere else.
+   */
+  it('shows images from its own origin and cloud storage, nowhere else', () => {
+    for (const site of sites) {
+      const csp = securityHeaders(site).get('Content-Security-Policy') ?? ''
+      const img = csp
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('img-src'))
+      expect(img).toBe("img-src 'self' data: https://storage.googleapis.com")
+    }
+  })
+
+  /**
    * Staging and production are two objects in one file, with no way to share
    * a value between them. A header added to the first and forgotten on the
    * second would mean the environment nobody tests is the hardened one.

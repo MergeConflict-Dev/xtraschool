@@ -6,6 +6,13 @@ import { FOLDERS_KEY } from './useEvaluations'
 
 export const BATCHES_KEY = ['evaluation-batches'] as const
 
+/**
+ * Every entries query starts here (useEntries). Kept beside BATCHES_KEY
+ * because an upload changes both: where the queue runs in-process, the
+ * whole bundle has been read by the time the upload's last request returns.
+ */
+export const ENTRIES_KEY = ['evaluation-entries'] as const
+
 const ACTIVE = new Set(['awaiting_upload', 'queued', 'reading'])
 
 export function isActive(batch: BatchOut): boolean {
@@ -90,6 +97,7 @@ export function useUploadBatch(evaluationId: string) {
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: [...BATCHES_KEY, evaluationId] })
       await queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
+      await queryClient.invalidateQueries({ queryKey: [...ENTRIES_KEY, evaluationId] })
     },
   })
 }
