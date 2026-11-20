@@ -1,9 +1,50 @@
+import { useCallback, useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 
 import { AppHeader, type Crumb } from './AppHeader'
+import { Sidebar } from './Sidebar'
+
+/** Below this the sidebar floats over the page instead of sitting beside it. */
+export const WIDE = '(min-width: 900px)'
+const KEY = 'es-sidebar'
+
+function useWide(): boolean {
+  const query = () => typeof window.matchMedia === 'function' && window.matchMedia(WIDE).matches
+  const [wide, setWide] = useState(query)
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const list = window.matchMedia(WIDE)
+    const onChange = () => setWide(list.matches)
+    list.addEventListener('change', onChange)
+    return () => list.removeEventListener('change', onChange)
+  }, [])
+  return wide
+}
+
+/** A per-viewer convenience, so storage that throws or forgets is fine. */
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(KEY) === 'collapsed'
+  } catch {
+    return false
+  }
+}
+
+function writeCollapsed(collapsed: boolean) {
+  try {
+    window.localStorage.setItem(KEY, collapsed ? 'collapsed' : 'open')
+  } catch {
+    // Private window or blocked storage: it just will not be remembered.
+  }
+}
 
 /**
- * Header plus the routed page.
+ * Sidebar, header, and the routed page.
+ *
+ * One toggle, two meanings. On a wide screen it folds the sidebar to a rail
+ * of icons and back, and that choice is remembered. On a narrow one the
+ * sidebar is an overlay, closed by default, opened by the toggle and closed
+ * again by choosing a page, the backdrop or Escape.
  *
  * The breadcrumb is derived from the path rather than passed down by each
  * screen. DESIGN.md 2.4 wants "Modules › Evaluation › name · status", which
@@ -12,13 +53,36 @@ import { AppHeader, type Crumb } from './AppHeader'
  */
 export function Shell() {
   const { pathname } = useLocation()
+  const wide = useWide()
+  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const [drawer, setDrawer] = useState(false)
+
+  const closeDrawer = useCallback(() => setDrawer(false), [])
+
+  function toggle() {
+    if (wide) {
+      setCollapsed((it) => {
+        writeCollapsed(!it)
+        return !it
+      })
+    } else {
+      setDrawer((it) => !it)
+    }
+  }
 
   return (
     <div className="es-shell">
-      <AppHeader crumbs={crumbsFor(pathname)} />
-      <main className="es-shell__main">
-        <Outlet />
-      </main>
+      <Sidebar collapsed={collapsed} overlay={!wide} open={drawer} onClose={closeDrawer} />
+      <div className="es-shell__body">
+        <AppHeader
+          crumbs={crumbsFor(pathname)}
+          navOpen={wide ? !collapsed : drawer}
+          onToggleNav={toggle}
+        />
+        <main className="es-shell__main">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }

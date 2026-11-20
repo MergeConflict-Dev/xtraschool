@@ -21,11 +21,275 @@
   min-height: 100dvh;
   background: var(--page);
   display: flex;
+}
+
+.es-shell__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
   flex-direction: column;
 }
 
 .es-shell__main {
   flex: 1;
+}
+
+/* ------------------------------------------------------------- sidebar
+ * After the client's sample: logo, the modules, the users screen, and the
+ * account with sign-out at the foot. 248 px open, a 72 px rail of icons
+ * when folded; below 900 px it slides in over the page. */
+
+.es-sidebar {
+  position: sticky;
+  top: 0;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 248px;
+  height: 100dvh;
+  padding: 18px 14px 14px;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  transition: width var(--dur-overlay) var(--ease-out);
+}
+
+.es-sidebar[data-rail] {
+  width: 72px;
+  padding-inline: 12px;
+}
+
+.es-sidebar__home {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 6px;
+}
+
+.es-sidebar[data-rail] .es-sidebar__home {
+  justify-content: center;
+  padding: 0;
+}
+
+.es-sidebar__mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--text);
+  color: var(--panel);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.es-sidebar__nav {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.es-sidebar__group {
+  margin: 10px 10px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.es-sidebar[data-rail] .es-sidebar__group {
+  height: 1px;
+  margin: 10px 6px;
+  overflow: hidden;
+  background: var(--rule);
+  color: transparent;
+}
+
+.es-sidebar__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--text2);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background var(--dur-control) var(--ease-out);
+}
+
+.es-sidebar[data-rail] .es-sidebar__item {
+  justify-content: center;
+  padding: 0;
+}
+
+.es-sidebar__item:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.es-sidebar__item.active {
+  background: var(--accs);
+  color: var(--text);
+}
+
+.es-sidebar__icon {
+  flex: none;
+}
+
+.es-sidebar__account {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--sunk);
+}
+
+.es-sidebar__account[data-rail] {
+  flex-direction: column;
+  padding: 6px 0;
+}
+
+.es-sidebar__who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.es-sidebar__who:hover {
+  background: var(--hover);
+}
+
+.es-sidebar__whoText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.es-sidebar__name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-sidebar__role {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.es-sidebar__signOut {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.es-sidebar__signOut:hover {
+  background: var(--reds);
+  color: var(--red);
+}
+
+.es-sidebar__menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-popover);
+}
+
+.es-sidebar__email {
+  margin: 0 0 4px;
+  padding: 4px 8px 8px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.es-sidebar__menu a {
+  padding: 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--text2);
+  text-decoration: none;
+}
+
+.es-sidebar__menu a:hover {
+  background: var(--page);
+  color: var(--text);
+}
+
+/* Narrow screens: off-canvas, over the page, closed until asked for. */
+.es-sidebar[data-overlay] {
+  position: fixed;
+  left: 0;
+  z-index: 60;
+  width: min(280px, 86vw);
+  transform: translateX(-100%);
+  transition: transform var(--dur-overlay) var(--ease-drawer);
+}
+
+.es-sidebar[data-overlay][data-open] {
+  transform: none;
+  box-shadow: var(--shadow-slideover);
+}
+
+.es-sidebar__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: var(--backdrop-slideover);
+}
+
+/* The logo sits in the sidebar; the header keeps it only when that is
+   hidden. */
+@media (min-width: 900px) {
+  .es-header .es-header__home {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-sidebar,
+  .es-sidebar[data-overlay] {
+    transition: none;
+  }
 }
 
 .es-header {
@@ -115,17 +379,14 @@
 }
 
 /* On a phone the tools alone were 600 px wide and pushed every page 220 px
-   sideways. The search has nothing behind it yet and the name is in the
-   account menu, so both give way to the avatar. */
+   sideways. The search has nothing behind it yet, so it gives way. */
 @media (max-width: 640px) {
   .es-header {
     gap: 10px;
     padding: 0 16px;
   }
 
-  /* Prefixed: the plain rules for these come later in the file. */
-  .es-header .es-header__search,
-  .es-header .es-account__who {
+  .es-header .es-header__search {
     display: none;
   }
 
