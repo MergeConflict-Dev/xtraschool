@@ -1,4 +1,4 @@
-import type { StudentRef } from '@extraschool/api-client'
+import type { StudentRef, StudentRowOut } from '@extraschool/api-client'
 import { Button, ConfirmModal, Pill, SlideOver, toast } from '@extraschool/ui'
 import { useState } from 'react'
 
@@ -235,7 +235,7 @@ function SheetView({
   const sheet = detail.data?.data
   const loose = sheet?.entry_id === null
 
-  async function give(student: StudentRef) {
+  async function give(student: Pick<StudentRef, 'id' | 'name'>) {
     try {
       await assignSheet.mutateAsync({ sheetId, studentId: student.id })
       toast.success(`Given to ${student.name}.`)
@@ -319,13 +319,12 @@ function SheetView({
                 />
                 {search.trim().length >= 2 && (
                   <ul className="es-assign__results">
-                    {(found.data?.data ?? []).map((match) => (
-                      <li key={match.student.id}>
+                    {(found.data?.data ?? []).map((match: StudentRowOut) => (
+                      <li key={match.id}>
                         <span className="es-assign__who">
-                          <strong>{match.student.name}</strong>
+                          <strong>{match.name}</strong>
                           <span className="es-muted">
-                            {match.student.reg_no} · {match.student.class_label} ·{' '}
-                            {match.student.school}
+                            {match.reg_no} · {match.class_label} · {match.school}
                           </span>
                         </span>
                         <span className="es-muted es-assign__has">
@@ -336,7 +335,7 @@ function SheetView({
                         <Button
                           size="sm"
                           loading={assignSheet.isPending}
-                          onClick={() => void give(match.student)}
+                          onClick={() => void give(match)}
                         >
                           Give
                         </Button>

@@ -2,8 +2,10 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
-import type { StudentRef } from './StudentRef';
-export type StudentMatchOut = {
-  entries: number;
-  student: StudentRef;
+export type SchoolTallyOut = {
+  missing: number;
+  received: number;
+  school: string;
+  state: string;
+  students: number;
 };

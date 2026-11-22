@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 
 import { api } from '../api/client'
 import { BATCHES_KEY, ENTRIES_KEY } from './useBatches'
+import { RECONCILE_KEY } from './useReconcile'
 
 export { ENTRIES_KEY }
 
@@ -138,7 +139,7 @@ export function useSheet(evaluationId: string, sheetId: string | null) {
 export function useStudentSearch(evaluationId: string, q: string) {
   return useQuery({
     queryKey: [...ENTRIES_KEY, evaluationId, 'students', q] as const,
-    queryFn: () => api.evaluation.findStudents({ evaluationId, q }),
+    queryFn: () => api.evaluation.listStudents({ evaluationId, q, pageSize: 20 }),
     enabled: q.trim().length >= 2,
     placeholderData: (previous) => previous,
   })
@@ -158,6 +159,7 @@ export function useEntryActions(evaluationId: string) {
       predicate: (query) => !gone || gone.some((part, index) => query.queryKey[index] !== part),
     })
     await queryClient.invalidateQueries({ queryKey: [...BATCHES_KEY, evaluationId] })
+    await queryClient.invalidateQueries({ queryKey: [...RECONCILE_KEY, evaluationId] })
   }
   const detailOf = (kind: 'entry' | 'sheet', id: string) => [...ENTRIES_KEY, evaluationId, kind, id]
   return {

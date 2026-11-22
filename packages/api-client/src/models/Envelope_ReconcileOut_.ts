@@ -3,8 +3,8 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { Meta } from './Meta';
-import type { StudentMatchOut } from './StudentMatchOut';
-export type Envelope_list_StudentMatchOut__ = {
-  data: Array<StudentMatchOut>;
+import type { ReconcileOut } from './ReconcileOut';
+export type Envelope_ReconcileOut_ = {
+  data: ReconcileOut;
   meta?: Meta;
 };

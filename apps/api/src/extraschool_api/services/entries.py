@@ -308,34 +308,6 @@ async def sign(store: ObjectStore, keys: list[str]) -> list[str]:
     return [url.url for url in signed]
 
 
-async def find_students(
-    db: AsyncSession, evaluation_id: uuid.UUID, q: str, *, limit: int = 20
-) -> list[tuple[Student, int]]:
-    """Students matching a name, REG NO or school, with how many entries each has."""
-    await _contest(db, evaluation_id)
-    pattern = _like(q.strip())
-    entries = (
-        select(func.count(Entry.id))
-        .where(Entry.student_id == Student.id)
-        .correlate(Student)
-        .scalar_subquery()
-    )
-    rows = await db.execute(
-        select(Student, entries)
-        .where(
-            Student.evaluation_id == evaluation_id,
-            or_(
-                Student.name.ilike(pattern, escape="\\"),
-                Student.reg_no.ilike(pattern, escape="\\"),
-                Student.school.ilike(pattern, escape="\\"),
-            ),
-        )
-        .order_by(Student.name, Student.reg_no)
-        .limit(limit)
-    )
-    return [(student, int(count)) for student, count in rows.all()]
-
-
 # ------------------------------------------------------------------- writes
 
 
@@ -524,7 +496,6 @@ __all__ = [
     "delete_entry",
     "delete_sheet",
     "entry_detail",
-    "find_students",
     "keep_entry",
     "list_tiles",
     "sheet_detail",

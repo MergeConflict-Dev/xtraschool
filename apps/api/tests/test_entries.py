@@ -540,7 +540,7 @@ class TestPuttingItRight:
         p.entry("ADW1001")
 
         body = (await client.get(f"{_base(p)}/students", params={"q": "achyuta"})).json()
-        found = {m["student"]["reg_no"]: m["entries"] for m in body["data"]}
+        found = {m["reg_no"]: m["entries"] for m in body["data"]}
         assert found == {"ADW1001": 1, "ADW1002": 0}
 
 

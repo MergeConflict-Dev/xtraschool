@@ -96,6 +96,8 @@ const TITLES: Record<string, string> = {
   evaluations: 'Evaluation',
   barcodes: 'QR labels',
   entries: 'Entries',
+  students: 'Students',
+  reconcile: 'Reconcile',
 }
 
 export function crumbsFor(pathname: string): Crumb[] {

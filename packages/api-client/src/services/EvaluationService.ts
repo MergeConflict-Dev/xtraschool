@@ -19,9 +19,9 @@ import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_Eval
 import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
 import type { Envelope_list_FolderOut__ } from '../models/Envelope_list_FolderOut__';
 import type { Envelope_list_PrintRunOut__ } from '../models/Envelope_list_PrintRunOut__';
-import type { Envelope_list_StudentMatchOut__ } from '../models/Envelope_list_StudentMatchOut__';
 import type { Envelope_MasterReportOut_ } from '../models/Envelope_MasterReportOut_';
 import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
+import type { Envelope_ReconcileOut_ } from '../models/Envelope_ReconcileOut_';
 import type { Envelope_SheetDetailOut_ } from '../models/Envelope_SheetDetailOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
@@ -30,6 +30,7 @@ import type { FolderIn } from '../models/FolderIn';
 import type { FolderPatch } from '../models/FolderPatch';
 import type { Module } from '../models/Module';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
+import type { Page_StudentRowOut_ } from '../models/Page_StudentRowOut_';
 import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
@@ -787,6 +788,27 @@ export class EvaluationService {
     });
   }
   /**
+   * Who has sent sheets
+   * @returns Envelope_ReconcileOut_ Successful Response
+   * @throws ApiError
+   */
+  public reconcileSummary({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_ReconcileOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/reconcile',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * Reopen a contest
    * Back to open, from finalised or from archived.
    * @returns Envelope_EvaluationOut_ Successful Response
@@ -885,17 +907,34 @@ export class EvaluationService {
     });
   }
   /**
-   * Find students by name, REG NO or school
-   * @returns Envelope_list_StudentMatchOut__ Successful Response
+   * The student master
+   * @returns Page_StudentRowOut_ Successful Response
    * @throws ApiError
    */
-  public findStudents({
+  public listStudents({
     evaluationId,
+    sort = 'name',
+    page = 1,
+    pageSize = 50,
     q,
+    state,
+    school,
+    coordinator,
+    status,
   }: {
     evaluationId: string,
-    q: string,
-  }): CancelablePromise<Envelope_list_StudentMatchOut__> {
+    sort?: 'name' | 'reg_no' | 'school',
+    page?: number,
+    pageSize?: number,
+    q?: (string | null),
+    state?: (string | null),
+    school?: (string | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
+    status?: ('received' | 'missing' | 'duplicate' | null),
+  }): CancelablePromise<Page_StudentRowOut_> {
     return this.httpRequest.request({
       method: 'GET',
       url: '/api/evaluations/{evaluation_id}/students',
@@ -903,7 +942,55 @@ export class EvaluationService {
         'evaluation_id': evaluationId,
       },
       query: {
+        'sort': sort,
+        'page': page,
+        'page_size': pageSize,
         'q': q,
+        'state': state,
+        'school': school,
+        'coordinator': coordinator,
+        'status': status,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The student master as CSV
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public studentsCsv({
+    evaluationId,
+    q,
+    state,
+    school,
+    coordinator,
+    status,
+  }: {
+    evaluationId: string,
+    q?: (string | null),
+    state?: (string | null),
+    school?: (string | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
+    status?: ('received' | 'missing' | 'duplicate' | null),
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/students.csv',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'q': q,
+        'state': state,
+        'school': school,
+        'coordinator': coordinator,
+        'status': status,
       },
       errors: {
         422: `Validation Error`,

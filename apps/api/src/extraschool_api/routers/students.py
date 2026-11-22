@@ -52,6 +52,8 @@ class MasterReportOut(BaseModel):
     warnings: int
     not_in_file: int
     folders_added: int
+    #: Sheets that were waiting as "unknown student" and now match.
+    rematched: int
     #: Rejected rows and rows with a warning, at most 500.
     rows: list[MasterRowOut]
     rows_truncated: bool

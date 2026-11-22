@@ -213,6 +213,7 @@ function aReport(overrides: Partial<MasterReportOut> = {}): MasterReportOut {
     warnings: 0,
     not_in_file: 0,
     folders_added: 5,
+    rematched: 0,
     rows: [
       {
         row: 4,

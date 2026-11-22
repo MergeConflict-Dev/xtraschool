@@ -30,6 +30,7 @@ from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus
 from extraschool_api.models.folder import Folder, FolderKind
 from extraschool_api.models.student import Student
+from extraschool_api.services import reconcile
 from extraschool_api.services import student_sheets as sheets
 
 log = structlog.get_logger()
@@ -66,6 +67,9 @@ class MasterReport:
     #: person can tell a partial file from a complete one.
     not_in_file: int = 0
     folders_added: int = 0
+    #: Sheets uploaded before their student was in the master, matched now
+    #: (reconcile.rematch_loose). On a dry run, how many would be.
+    rematched: int = 0
     #: Rejected rows and rows with a warning, in sheet order.
     rows: list[RowOutcome] = field(default_factory=list)
     rows_truncated: bool = False
@@ -269,6 +273,10 @@ async def import_master(
         report.not_in_file = sum(1 for key in students if key not in seen)
         report.folders_added = tree.added
 
+        # Before the commit or rollback, so a dry run says what would match.
+        await db.flush()
+        report.rematched = await reconcile.rematch_loose(db, evaluation)
+
         if dry_run:
             await db.rollback()
         else:
@@ -285,6 +293,7 @@ async def import_master(
         updated=report.updated,
         rejected=report.rejected,
         folders_added=report.folders_added,
+        rematched=report.rematched,
     )
     return report
 

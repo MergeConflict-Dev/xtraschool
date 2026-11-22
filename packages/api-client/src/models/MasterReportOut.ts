@@ -9,6 +9,7 @@ export type MasterReportOut = {
   folders_added: number;
   not_in_file: number;
   rejected: number;
+  rematched: number;
   rows: Array<MasterRowOut>;
   rows_truncated: boolean;
   sheet: string;

@@ -81,7 +81,7 @@ export function UploadMaster({
             variant="primary"
             size="lg"
             loading={upload.isPending}
-            disabled={!preview || willChange === 0}
+            disabled={!preview || (willChange === 0 && preview.rematched === 0)}
             onClick={() => void apply()}
           >
             {preview && willChange > 0 ? `Apply ${willChange} ${students(willChange)}` : 'Apply'}
@@ -132,6 +132,14 @@ export function UploadMaster({
               {preview.not_in_file > 0 &&
                 ` ${preview.not_in_file} ${students(preview.not_in_file)} already in this contest ${preview.not_in_file === 1 ? 'is' : 'are'} not in this file and will be kept.`}
             </p>
+
+            {preview.rematched > 0 && (
+              <p className="es-import__note es-import__note--good">
+                {preview.rematched} scanned {preview.rematched === 1 ? 'sheet was' : 'sheets were'}{' '}
+                waiting as “unknown student” and will be matched to{' '}
+                {preview.rematched === 1 ? 'its' : 'their'} student when this is applied.
+              </p>
+            )}
 
             {willChange === 0 && preview.rejected === 0 && (
               <p className="es-import__note">
@@ -224,6 +232,8 @@ function summarise(report: MasterReportOut): string {
   if (report.added) parts.push(`${report.added} added`)
   if (report.updated) parts.push(`${report.updated} updated`)
   if (report.rejected) parts.push(`${report.rejected} rejected`)
+  if (report.rematched)
+    parts.push(`${report.rematched} waiting ${report.rematched === 1 ? 'sheet' : 'sheets'} matched`)
   return parts.length > 0 ? parts.join(', ') + '.' : 'Nothing changed.'
 }
 

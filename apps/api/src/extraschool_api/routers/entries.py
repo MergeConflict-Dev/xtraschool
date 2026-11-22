@@ -8,7 +8,6 @@ POST   /evaluations/{id}/entries/{entry}/keep    keep it, remove the student's o
 GET    /evaluations/{id}/sheets/{sheet}          one page
 POST   /evaluations/{id}/sheets/{sheet}/assign   give a loose page to a student
 DELETE /evaluations/{id}/sheets/{sheet}          throw a loose page away
-GET    /evaluations/{id}/students?q=             students, for the assign picker
 
 Images are never served from here (DEVELOPMENT.md): every response that
 shows a page carries a presigned GET URL for it, valid for
@@ -162,12 +161,6 @@ class AssignIn(BaseModel):
 
 class AssignedOut(BaseModel):
     entry_id: uuid.UUID
-
-
-class StudentMatchOut(BaseModel):
-    student: StudentRef
-    #: How many submissions they already have: 0 means none has arrived.
-    entries: int
 
 
 # -------------------------------------------------------------------- list
@@ -339,21 +332,3 @@ async def delete_sheet(
 ) -> Envelope[Acknowledged]:
     await service.delete_sheet(session, evaluation_id, sheet_id)
     return envelope(Acknowledged(), _rid(request))
-
-
-@router.get(
-    "/students",
-    summary="Find students by name, REG NO or school",
-    response_model=Envelope[list[StudentMatchOut]],
-)
-async def find_students(
-    request: Request,
-    evaluation_id: uuid.UUID,
-    session: SessionDep,
-    _principal: ReadDep,
-    q: Annotated[str, Query(min_length=1, max_length=100)],
-) -> Envelope[list[StudentMatchOut]]:
-    found = await service.find_students(session, evaluation_id, q)
-    return envelope(
-        [StudentMatchOut(student=StudentRef.of(s), entries=n) for s, n in found], _rid(request)
-    )

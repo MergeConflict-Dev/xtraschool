@@ -9,6 +9,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { Shell } from './components/Shell'
 import { ChangePassword } from './screens/ChangePassword'
 import { EvaluationEntries } from './screens/EvaluationEntries'
+import { EvaluationReconcile } from './screens/EvaluationReconcile'
+import { EvaluationStudents } from './screens/EvaluationStudents'
 import { EvaluationLabels } from './screens/EvaluationLabels'
 import { EvaluationOverview } from './screens/EvaluationOverview'
 import { Evaluations } from './screens/Evaluations'
@@ -98,6 +100,8 @@ export function AppRoutes() {
           <Route path="/evaluations/:evaluationId" element={<EvaluationOverview />} />
           <Route path="/evaluations/:evaluationId/barcodes" element={<EvaluationLabels />} />
           <Route path="/evaluations/:evaluationId/entries" element={<EvaluationEntries />} />
+          <Route path="/evaluations/:evaluationId/students" element={<EvaluationStudents />} />
+          <Route path="/evaluations/:evaluationId/reconcile" element={<EvaluationReconcile />} />
           <Route path="/spell-bee" element={<SpellBee />} />
           {/* Nested under the module, so Shell's breadcrumbs read
               Modules / Spell Bee / Sessions without a TITLES entry. */}

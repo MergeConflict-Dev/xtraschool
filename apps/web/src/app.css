@@ -3220,3 +3220,177 @@ a.es-btn {
   color: var(--text);
   overflow-wrap: anywhere;
 }
+
+/* -------------------------------------------------- reconcile and students
+ * PT-016 and PT-007. Four figures, then the gaps by school or coordinator. */
+
+.es-hero__actions--end {
+  margin-left: auto;
+}
+
+.es-reconcile__figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 16px;
+}
+
+.es-reconcile__figure {
+  display: block;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.es-reconcile__figure:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+.es-reconcile__figure dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.es-reconcile__figure dd {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-reconcile__figure[data-tone='good'] dd {
+  color: var(--green);
+}
+
+.es-reconcile__figure[data-tone='warn'] {
+  border-color: var(--honey-line);
+  background: var(--ambers);
+}
+
+.es-reconcile__figure[data-tone='warn'] dd {
+  color: var(--amber);
+}
+
+.es-reconcile__note {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.es-reconcile__attention {
+  margin-bottom: 16px;
+}
+
+.es-reconcile__attention ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--text2);
+}
+
+.es-reconcile__table {
+  width: 100%;
+}
+
+.es-reconcile__state th,
+.es-reconcile__state td {
+  background: var(--sunk);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-reconcile__state th {
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+
+.es-reconcile__table :is(th, td):first-child,
+.es-studentsTable :is(th, td):first-child {
+  padding-left: 16px;
+}
+
+.es-reconcile__table td.es-reconcile__school {
+  padding-left: 30px;
+}
+
+.es-reconcile__bar {
+  display: block;
+  width: 120px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--rule);
+}
+
+.es-reconcile__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--honey-deep);
+}
+
+.es-reconcile__bar span[data-done] {
+  background: var(--green);
+}
+
+.es-reconcile__done {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green);
+}
+
+.es-toolSelect--plain select {
+  padding-left: 12px;
+  max-width: 220px;
+  text-overflow: ellipsis;
+}
+
+.es-studentsTable {
+  width: 100%;
+}
+
+.es-studentsTable__name {
+  font-weight: 600;
+}
+
+.es-studentsTable__school,
+.es-studentsTable__state {
+  display: block;
+}
+
+.es-studentsTable__state {
+  font-size: 12px;
+}
+
+.es-studentsTable__link {
+  text-decoration: none;
+}
+
+.es-import__note--good {
+  color: var(--green);
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .es-reconcile__figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .es-reconcile__bar {
+    width: 64px;
+  }
+}

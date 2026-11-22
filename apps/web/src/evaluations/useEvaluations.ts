@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
 import { EVALUATION_PAGE_SIZE, type EvaluationFilters } from './evaluationFilters'
+import { ENTRIES_KEY } from './useBatches'
+import { RECONCILE_KEY } from './useReconcile'
 
 export const EVALUATIONS_KEY = ['evaluations'] as const
 
@@ -120,6 +122,8 @@ export function useUploadMaster(evaluationId: string) {
     onSuccess: async (_result, variables) => {
       if (!variables.dryRun) {
         await queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
+        await queryClient.invalidateQueries({ queryKey: [...RECONCILE_KEY, evaluationId] })
+        await queryClient.invalidateQueries({ queryKey: [...ENTRIES_KEY, evaluationId] })
       }
     },
   })
