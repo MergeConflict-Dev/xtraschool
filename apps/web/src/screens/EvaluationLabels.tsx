@@ -1,5 +1,5 @@
 import type { FacetOut } from '@extraschool/api-client'
-import { Card, Select, StepStrip } from '@extraschool/ui'
+import { Card, EVALUATION_PHASES, Select, StepStrip } from '@extraschool/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -120,6 +120,7 @@ export function EvaluationLabels() {
 
       <StepStrip
         label="Steps of this contest"
+        phases={EVALUATION_PHASES}
         steps={contestSteps('Barcodes')}
         onStepClick={(step) => {
           const path = contestStepPath(evaluationId, step)

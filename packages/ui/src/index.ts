@@ -28,11 +28,13 @@ export { Card, type CardProps } from './components/Card'
 export { Table, type Column, type SortDirection, type TableProps } from './components/Table'
 export { Pager, pageSlots, type PagerProps } from './components/Pager'
 export {
+  EVALUATION_PHASES,
   EVALUATION_STEPS,
   StepStrip,
   evaluationSteps,
   type EvaluationStep,
   type Step,
+  type StepPhase,
   type StepState,
   type StepStripProps,
 } from './components/StepStrip'

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Pager, pageSlots } from './Pager'
-import { StepStrip, evaluationSteps } from './StepStrip'
+import { EVALUATION_PHASES, StepStrip, evaluationSteps } from './StepStrip'
 import { Table, type Column } from './Table'
 
 interface Row {
@@ -197,6 +197,24 @@ describe('StepStrip', () => {
     render(<StepStrip label="Evaluation steps" steps={evaluationSteps('Setup')} />)
     expect(screen.getByRole('list')).toBeInTheDocument()
     expect(screen.getAllByRole('listitem')).toHaveLength(11)
+  })
+
+  it('groups the steps under their phase, numbered straight through', () => {
+    render(
+      <StepStrip
+        label="Evaluation steps"
+        phases={EVALUATION_PHASES}
+        steps={evaluationSteps('Reconcile')}
+      />,
+    )
+    const collect = screen.getByRole('list', { name: 'Collect' })
+    const steps = within(collect).getAllByRole('button')
+    expect(steps.map((step) => step.textContent)).toEqual(['✓Entries', '6Reconcile'])
+    expect(within(collect).getByRole('button', { name: /Reconcile/ })).toHaveAttribute(
+      'aria-current',
+      'step',
+    )
+    expect(screen.getAllByRole('button')).toHaveLength(11)
   })
 
   it('does not let you skip ahead to a step that is not ready', () => {

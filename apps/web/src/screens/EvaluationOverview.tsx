@@ -1,4 +1,12 @@
-import { Button, Card, ConfirmModal, Pill, StepStrip, toast } from '@extraschool/ui'
+import {
+  Button,
+  Card,
+  ConfirmModal,
+  EVALUATION_PHASES,
+  Pill,
+  StepStrip,
+  toast,
+} from '@extraschool/ui'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
@@ -168,6 +176,7 @@ export function EvaluationOverview() {
           which is the honest picture of where the module is. */}
       <StepStrip
         label="Steps of this contest"
+        phases={EVALUATION_PHASES}
         steps={contestSteps('Overview')}
         onStepClick={(step) => {
           const path = contestStepPath(evaluationId, step)

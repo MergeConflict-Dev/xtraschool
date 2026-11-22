@@ -1,5 +1,5 @@
 import { ApiError } from '@extraschool/api-client'
-import { Card, StepStrip } from '@extraschool/ui'
+import { Card, EVALUATION_PHASES, StepStrip } from '@extraschool/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -124,6 +124,7 @@ export function EvaluationEntries() {
 
       <StepStrip
         label="Steps of this contest"
+        phases={EVALUATION_PHASES}
         steps={contestSteps('Entries')}
         onStepClick={(step) => {
           const path = contestStepPath(evaluationId, step)

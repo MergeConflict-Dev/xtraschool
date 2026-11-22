@@ -140,6 +140,9 @@
   --panel: #171a23;
   --border: #262b38;
   --rule: #1f2430;
+  --sunk: #141720;
+  --surface-muted: #1f2430;
+  --line-input: #343a4a;
   --hover: #1c2030;
   --text: #f3f4f6;
   --text2: #d1d5db;
@@ -174,6 +177,9 @@
     --panel: #171a23;
     --border: #262b38;
     --rule: #1f2430;
+    --sunk: #141720;
+    --surface-muted: #1f2430;
+    --line-input: #343a4a;
     --hover: #1c2030;
     --text: #f3f4f6;
     --text2: #d1d5db;

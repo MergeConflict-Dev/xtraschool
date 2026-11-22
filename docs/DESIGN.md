@@ -65,7 +65,7 @@ Inter (400/500/600/700/800) with `font-feature-settings: "tnum" 1, "cv11" 1`. Ca
 - **Pills**: 22 px, 12 px/600, full radius, semantic colours above.
 - **Tables**: in a bordered card, sticky header on `--page`, labels sentence case, rows 44 px with `--rule` lines, row hover `--page`, numeric columns right-aligned mono, wide tables scroll inside the card. Clicking a row opens the detail slide-over.
 - **KPI card**: eyebrow, title, icon tile top-right, 34 px figure with unit, chip row.
-- **Step strip**: numbered circles joined by a connector line; done = green with ✓, current = indigo, future = grey; wraps on narrow screens; counts (pending human check) as an amber pill.
+- **Step strip**: the eleven steps as numbered chips grouped under four phases (Prepare, Collect, Mark, Publish) in one card; done = green with ✓, current = the whole chip filled, not-yet-built = dashed outline; a phase wraps whole on narrower screens and the card scrolls sideways on a phone with the current step in view; counts (pending human check) as an amber pill.
 - **Sidebar**: evaluation switcher card (never a list of all evaluations), States & classes tree with chevrons and counts (collapsible), Admin card at the bottom.
 - **Header**: logo, breadcrumb (Modules › Evaluation › name · status pill), ⌘K search, theme toggle, bell, name/role/avatar.
 - **Slide-over (560 px)**: New evaluation; **wide slide-over (1040 px)**: sheet detail.

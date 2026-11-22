@@ -1,5 +1,5 @@
 import type { EvaluationOut } from '@extraschool/api-client'
-import { type EVALUATION_STEPS, StepStrip } from '@extraschool/ui'
+import { EVALUATION_PHASES, type EVALUATION_STEPS, StepStrip } from '@extraschool/ui'
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 
@@ -69,6 +69,7 @@ export function ContestPage({
 
       <StepStrip
         label="Steps of this contest"
+        phases={EVALUATION_PHASES}
         steps={contestSteps(step)}
         onStepClick={(clicked) => {
           const path = contestStepPath(evaluationId, clicked)
