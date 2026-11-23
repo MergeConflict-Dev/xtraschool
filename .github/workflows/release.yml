@@ -60,7 +60,13 @@ jobs:
             exit 1
           fi
 
-          if [[ "$VERSION" == *-alpha* ]]; then CHANNEL=alpha
+          # `staging` is its own channel, not a flavour of beta, and the
+          # separation is the point: a staging build must never appear on
+          # the feed a client's beta install is following. It also decides
+          # the portal below, so the tag says where the installer points
+          # and nobody has to remember a variable.
+          if [[ "$VERSION" == *-staging* ]]; then CHANNEL=staging
+          elif [[ "$VERSION" == *-alpha* ]]; then CHANNEL=alpha
           elif [[ "$VERSION" == *-* ]]; then CHANNEL=beta
           else CHANNEL=latest
           fi
@@ -74,7 +80,14 @@ jobs:
           # quietly points real examiners at staging is worse than not
           # shipping, so it stops here and says what to set.
           PORTAL="${{ vars.EXAMINER_PORTAL_URL }}"
-          if [ -z "${PORTAL// }" ]; then
+          if [ "$CHANNEL" = "staging" ]; then
+            # Named by the tag, so it overrides the variable rather than
+            # falling back to it. Without this the variable is set to
+            # production and every build goes there, which makes a staging
+            # build impossible to cut and the fallback below dead code.
+            PORTAL="https://xtraschool-513706-staging.web.app/api"
+            echo "::notice::A staging build; pointed at $PORTAL, not the EXAMINER_PORTAL_URL variable."
+          elif [ -z "${PORTAL// }" ]; then
             if [ "$CHANNEL" = "latest" ]; then
               echo "::error::No portal address. Set the EXAMINER_PORTAL_URL repository variable (Settings -> Secrets and variables -> Actions -> Variables) to the production portal API base -- the web root plus /api, e.g. https://example.web.app/api -- before tagging a release build."
               exit 1
