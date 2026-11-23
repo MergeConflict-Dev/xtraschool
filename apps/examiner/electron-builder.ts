@@ -142,13 +142,26 @@ export default function config({ projectDir }: { projectDir: string }): Configur
       // That is exactly the collision release.yml's own comment set out to
       // avoid, reintroduced from the other side by the publisher.
       //
+      // This said `tagNamePrefix: ''` and had done since beta.4, and it had
+      // never once worked. The helper tests the prefix for truth, not for
+      // presence, so the empty string falls past it to the `v` default
+      // (builder-util-runtime/out/publishOptions.js):
+      //
+      //     if (options.tagNamePrefix) return options.tagNamePrefix
+      //     if (options.vPrefixedTagName ?? true) return "v"
+      //     return ""
+      //
+      // Every draft on the repository is tagged `v<version>` as a result.
+      // None has ever been published, so nothing has deployed off one yet,
+      // and `vPrefixedTagName: false` is the one way to reach that last line.
+      //
       // The prefix cannot be `examiner-v` instead. electron-updater skips any
       // release whose tag is not valid semver (GitHubProvider.js: `if
       // (!semver.valid(hrefTag)) continue`), and `examiner-v0.1.0` is not --
-      // auto-update would silently find nothing. An empty prefix is valid
-      // semver and does not match `v*`, which is the only value that
+      // auto-update would silently find nothing. A bare version is valid
+      // semver and does not match `v*`, which is the only thing that
       // satisfies both.
-      tagNamePrefix: '',
+      vPrefixedTagName: false,
     },
 
     // One name per version, so a downloads folder with three of these in it
