@@ -559,13 +559,22 @@ BULK = 20
 
 
 def _said(text: str) -> str:
-    """A short digest of what will be spoken, for the queue key.
+    """A short digest of the stored spelling, for the queue key.
 
     Not `word_audio.text_hash`, which also folds in the voice and needs
-    the settings to know it. Nothing here needs to match the name of the
-    stored object; it only needs to differ when the spelling does.
+    the settings to know it. Nothing here has to match the name of the
+    stored object; it only has to differ whenever the stored text does.
+
+    Deliberately not normalised, though an earlier draft folded case and
+    stripped space on the reasoning that neither changes how a word is
+    said. True of the sound, false of the bookkeeping: `update_word`
+    clears `audio_key` for a change of case like any other, and the
+    object is named after the exact text. Fold them together here and a
+    word corrected from PLAYGROUND to Playground loses its recording and
+    is then refused a new one as work already done -- which is the bug
+    this key was changed to fix, in a narrower disguise.
     """
-    return hashlib.sha256(text.strip().casefold().encode()).hexdigest()[:16]
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 async def queue_audio(queue: TaskQueue | None, spoken: Sequence[tuple[uuid.UUID, str]]) -> None:

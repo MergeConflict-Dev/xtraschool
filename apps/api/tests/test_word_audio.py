@@ -499,10 +499,32 @@ class TestWhatQueuesGeneration:
         word_id = uuid.uuid4()
         await queue_audio(Recorder(), [(word_id, "elephant")])
         await queue_audio(Recorder(), [(word_id, "elephant")])
-        # Case and surrounding space do not change how it is said.
-        await queue_audio(Recorder(), [(word_id, "  Elephant ")])
 
         assert len(set(keys)) == 1
+
+    async def test_a_change_of_case_is_still_a_change(self) -> None:
+        """Because the bookkeeping cares even though the sound does not.
+
+        `update_word` clears `audio_key` for a change of case like any
+        other, and the stored object is named after the exact text. A key
+        that folded case would clear the recording and then refuse to
+        make a new one, which is the bug this key exists to prevent
+        wearing a smaller hat.
+        """
+        from extraschool_api.services.words import queue_audio
+
+        keys: list[str | None] = []
+
+        class Recorder:
+            async def enqueue(self, name, payload=None, *, key=None, delay=None):
+                keys.append(key)
+                return key
+
+        word_id = uuid.uuid4()
+        await queue_audio(Recorder(), [(word_id, "PLAYGROUND")])
+        await queue_audio(Recorder(), [(word_id, "Playground")])
+
+        assert len(set(keys)) == 2
 
     async def test_a_rename_is_new_work(self, client: AsyncClient, signed_in: User, queued) -> None:
         """The bug this replaced a test for.
