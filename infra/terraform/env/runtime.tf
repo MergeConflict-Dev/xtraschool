@@ -132,6 +132,20 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "GCS_BUCKET"
         value = google_storage_bucket.media.name
       }
+      # Setting this is what switches the sync from signing each recording
+      # to handing out a plain URL. Absent, the API signs against GCS_BUCKET
+      # exactly as before.
+      #
+      # Conditional because the bucket is created empty: switching over
+      # before the recordings are copied in gives every word a URL that
+      # 404s. See serve_word_audio_publicly in variables.tf for the order.
+      dynamic "env" {
+        for_each = var.serve_word_audio_publicly ? [1] : []
+        content {
+          name  = "GCS_WORDS_BUCKET"
+          value = google_storage_bucket.words.name
+        }
+      }
       # Set explicitly although the service could discover it from the
       # metadata server, so that the same code path runs here and on a
       # developer's laptop. A fallback that only ever fires in production is

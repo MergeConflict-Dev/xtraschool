@@ -123,6 +123,44 @@ There is no `enable_edge`. The load balancer, Cloud Armor and Cloud DNS that
 stage 3 once contained were deleted when the portal moved to Firebase Hosting
 (ADR 0008), which provides the custom domain and TLS at no cost.
 
+## Switching word audio to the public bucket
+
+A one-time migration, and the only deliberately public bucket in the
+project. Do it in this order; the middle step is the one that matters.
+
+The recordings are synthetic speech of dictionary words, identical on every
+laptop. Answer sheets stay in the media bucket, which keeps
+`public_access_prevention = "enforced"` and is untouched by any of this.
+
+Why at all: each presigned URL costs a round trip to IAM — there is no
+private key to sign with locally (ADR 0004) — so a full 12,485-word sync
+spent about twenty minutes signing before a laptop had downloaded anything,
+and the pages had to be cut to fifty words to stay inside the client's
+timeout. A public object needs no signature.
+
+```bash
+# 1. Create the bucket. serve_word_audio_publicly defaults to false, so the
+#    API carries on signing and nothing changes yet.
+infra/scripts/tf.sh production apply
+
+# 2. Copy the recordings in. The bucket is EMPTY until this finishes, and an
+#    API pointed at an empty bucket gives every word a URL that 404s.
+gcloud storage rsync -r gs://xtraschool-513706-production-media/words gs://xtraschool-513706-production-words/words
+
+# 3. Check the counts match before switching anything over.
+# expect 12485, the same number the media bucket holds
+gcloud storage ls --recursive "gs://xtraschool-513706-production-words/words/**" | grep -c "[.]mp3$"
+
+# 4. Flip it: set serve_word_audio_publicly = true in production.tfvars,
+#    then apply. This sets GCS_WORDS_BUCKET on the API and is what actually
+#    changes behaviour.
+infra/scripts/tf.sh production apply
+```
+
+Rollback is step 4 in reverse — set it back to `false` and apply. The API
+returns to signing against the media bucket, where the originals still are;
+nothing is deleted from there by any of the above.
+
 ## Stopping the database out of season
 
 This is the single biggest lever on the annual bill, and it is one command:

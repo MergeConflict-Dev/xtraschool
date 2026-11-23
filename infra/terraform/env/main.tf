@@ -211,6 +211,67 @@ resource "google_storage_bucket_iam_member" "api_media" {
   member = "serviceAccount:${google_service_account.api.email}"
 }
 
+# Word recordings, served to the examiner app without a signature.
+#
+# A second bucket rather than a prefix in the one above, because the two
+# hold different things and need opposite answers to the same question. The
+# media bucket keeps `public_access_prevention = "enforced"` and holds
+# photographs of children's work; relaxing that for one prefix would relax
+# it for every object in there, and the next mistake would be an answer
+# sheet. A separate bucket cannot make that mistake.
+#
+# What is in here is synthetic speech of dictionary words, generated once
+# and byte-identical on every laptop in the country.
+#
+# This exists because signing was the entire cost of a sync. Each presigned
+# URL is a round trip to IAM -- there is no private key to sign with locally
+# (ADR 0004) -- and a full word list is 12,485 of them: about twenty minutes
+# before a laptop had downloaded a single recording, and long enough that
+# every URL signed early had expired before it was used.
+resource "google_storage_bucket" "words" {
+  project  = var.project_id
+  name     = "${var.project_id}-${var.environment}-words"
+  location = var.region
+
+  uniform_bucket_level_access = true
+
+  # Deliberately not "enforced": the public binding below is the point of
+  # this bucket. It is the only bucket in the project that is readable
+  # without credentials, and it is the only one holding nothing personal.
+  public_access_prevention = "inherited"
+
+  # No versioning. Regeneration writes a new object -- the key carries the
+  # hash of the text that was spoken -- so an old recording is never
+  # overwritten and there is no previous version to keep.
+
+  force_destroy = var.environment != "production"
+}
+
+# Readable by anyone who already knows an object's name, and by nobody for
+# the purpose of finding out what the names are.
+#
+# legacyObjectReader, NOT objectViewer. objectViewer carries
+# storage.objects.list, which would turn this bucket into a public index of
+# the national word bank -- every word id, and a recording of each one.
+# legacyObjectReader grants storage.objects.get alone.
+#
+# So a recording can only be fetched by someone who already has the word's
+# UUID, and UUIDs come from the authenticated API. The key is
+# words/{word_id}/{sha256 of the spoken text}.mp3: the hash is computable by
+# anyone who knows the word, the id is not guessable, and the bucket will
+# not tell you either one.
+resource "google_storage_bucket_iam_member" "words_public" {
+  bucket = google_storage_bucket.words.name
+  role   = "roles/storage.legacyObjectReader"
+  member = "allUsers"
+}
+
+resource "google_storage_bucket_iam_member" "api_words" {
+  bucket = google_storage_bucket.words.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.api.email}"
+}
+
 # ---------------------------------------------------------------- secrets
 
 resource "google_secret_manager_secret" "app" {
@@ -285,6 +346,11 @@ output "api_service_account" {
 
 output "media_bucket" {
   value = google_storage_bucket.media.name
+}
+
+output "words_bucket" {
+  value       = google_storage_bucket.words.name
+  description = "Public, read-only, word recordings. Nothing personal goes here."
 }
 
 output "workload_identity_provider" {

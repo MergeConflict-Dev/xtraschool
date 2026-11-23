@@ -511,3 +511,86 @@ class TestHowBigAPageIs:
 
         assert len(seen) == 120
         assert len(set(seen)) == 120
+
+
+class TestServingRecordingsWithoutASignature:
+    """What the public word bucket changes, and what it must not.
+
+    Signing was the whole cost of a sync. Each presigned URL is a round trip
+    to IAM -- there is no private key, by ADR 0004 -- so a full list of
+    12,485 recordings spent about twenty minutes signing before a laptop had
+    downloaded anything, and the pages had to be cut to fifty words to stay
+    inside the client's timeout. A public object needs no signature, so both
+    the cost and the cap go.
+    """
+
+    async def test_a_page_is_not_cut_short_when_nothing_is_signed(
+        self, db_session, make_word
+    ) -> None:
+        from extraschool_api.services import examiner_sync as service
+
+        for n in range(120):
+            make_word(f"spoken{n:03d}", audio_key=f"words/{n}/a.mp3")
+
+        # What the router passes once GCS_WORDS_BUCKET is set.
+        result = await service.delta(db_session, since=0, limit=500, audio_cap=None)
+
+        assert len(result.words) == 120, "the cap exists to bound signing, and nothing is signed"
+        assert not result.has_more
+
+    async def test_the_cap_still_applies_while_signing(self, db_session, make_word) -> None:
+        """The fallback must keep working: production applies Terraform by
+        hand, so the code runs for a while with no words bucket set."""
+        from extraschool_api.services import examiner_sync as service
+
+        for n in range(120):
+            make_word(f"spoken{n:03d}", audio_key=f"words/{n}/a.mp3")
+
+        result = await service.delta(db_session, since=0, limit=500)
+
+        assert len(result.words) == service.AUDIO_PER_PAGE
+        assert result.has_more
+
+    async def test_the_delta_hands_out_public_urls_and_signs_nothing(
+        self,
+        client: AsyncClient,
+        token: str,
+        make_word: Callable[..., Word],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from extraschool_api.routers import examiner_sync as router
+
+        monkeypatch.setattr(router, "word_audio_base_url", lambda _s: "https://bucket.test")
+
+        def refuse(keys):  # pragma: no cover - the point is that it is not called
+            raise AssertionError("signed a URL when the bucket is public")
+
+        monkeypatch.setattr(router, "sign_page", refuse)
+        word = make_word("atlas", audio_key="words/abc/def.mp3")
+
+        response = await client.get(f"{BASE}/sync", params={"since": 0}, headers=auth(token))
+
+        assert response.status_code == 200, response.text
+        got = response.json()["data"]["words"][0]
+        assert got["id"] == str(word.id)
+        assert got["audio_url"] == "https://bucket.test/words/abc/def.mp3"
+
+    async def test_a_word_with_no_recording_still_has_no_url(
+        self,
+        client: AsyncClient,
+        token: str,
+        make_word: Callable[..., Word],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A built URL is cheap, which makes it tempting to build one for
+        every word. A URL to an object that was never written is a 404 the
+        laptop retries three times before giving up on a word it could have
+        spoken in the British voice immediately."""
+        from extraschool_api.routers import examiner_sync as router
+
+        monkeypatch.setattr(router, "word_audio_base_url", lambda _s: "https://bucket.test")
+        make_word("silent")
+
+        response = await client.get(f"{BASE}/sync", params={"since": 0}, headers=auth(token))
+
+        assert response.json()["data"]["words"][0]["audio_url"] is None

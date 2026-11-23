@@ -248,8 +248,24 @@ one will, so the answers exist to be checked rather than promised.
   whoever holds the URL can store an HTML document at a key the rest of the
   system believes is a photograph.
 - Accepted types are an **allowlist**: JPEG, PNG, WebP.
-- The bucket has **uniform access and public access prevention enforced**,
-  and CORS allows only the origins that need it.
+- The **media bucket** — answer sheets, exports — has **uniform access and
+  public access prevention enforced**, and CORS allows only the origins that
+  need it.
+- Word recordings live in a **second bucket that is public to read**, and are
+  served without a signature. It holds nothing but synthetic speech of
+  dictionary words, generated once and byte-identical on every laptop; no
+  personal data is written there, which is the reason it is a separate
+  bucket rather than a prefix in the one above. Relaxing public access
+  prevention for a prefix relaxes it for every object beside it, and the
+  object beside it is a photograph of a child's work.
+  The binding is `roles/storage.legacyObjectReader`, **not**
+  `roles/storage.objectViewer`: the latter carries `storage.objects.list`,
+  which would publish an index of the national word bank. Without it, a
+  recording is reachable only by someone who already holds the word's UUID,
+  and UUIDs come only from the authenticated API.
+  This replaced per-object signing, which cost a round trip to IAM apiece
+  (there is no private key — ADR 0004) and made a 12,485-word sync spend
+  about twenty minutes signing before a laptop had downloaded anything.
 - URLs are **short-lived**: five minutes to upload, fifteen to download.
 - Filenames reaching `Content-Disposition` are sanitised, because a quote or
   a newline in one is a header injection.

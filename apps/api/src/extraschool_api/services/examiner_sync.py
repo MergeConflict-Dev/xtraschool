@@ -55,12 +55,19 @@ class Delta:
     has_more: bool
 
 
-async def delta(db: AsyncSession, *, since: int, limit: int) -> Delta:
+async def delta(
+    db: AsyncSession, *, since: int, limit: int, audio_cap: int | None = AUDIO_PER_PAGE
+) -> Delta:
     """Everything that changed after `since`, oldest change first.
 
     Soft-deleted rows are included and split out by the caller: the laptop
     needs to be told a word was withdrawn, and `deleted_at` is the only
     thing that distinguishes "withdrawn" from "edited".
+
+    `audio_cap` is None where recordings are served from the public bucket.
+    Nothing is signed there, so a page carrying five hundred recordings
+    costs no more than one carrying none, and cutting it short would turn a
+    25-page sync back into a 250-page one for no reason at all.
     """
     limit = max(1, min(limit, MAX_SYNC_LIMIT))
 
@@ -84,17 +91,18 @@ async def delta(db: AsyncSession, *, since: int, limit: int) -> Delta:
     # should sign. `limit` is the caller's maximum, not a promise, and
     # returning fewer with `has_more` set is what the contract already
     # describes and the client already does -- it simply asks again.
-    carried = 0
-    for index, row in enumerate(page):
-        if row.audio_key is None or row.deleted_at is not None:
-            continue
-        carried += 1
-        # `index + 1 < len(page)` so a page whose last row happens to hit
-        # the cap is not declared to have a successor it does not have.
-        if carried >= AUDIO_PER_PAGE and index + 1 < len(page):
-            page = page[: index + 1]
-            has_more = True
-            break
+    if audio_cap is not None:
+        carried = 0
+        for index, row in enumerate(page):
+            if row.audio_key is None or row.deleted_at is not None:
+                continue
+            carried += 1
+            # `index + 1 < len(page)` so a page whose last row happens to hit
+            # the cap is not declared to have a successor it does not have.
+            if carried >= audio_cap and index + 1 < len(page):
+                page = page[: index + 1]
+                has_more = True
+                break
 
     return Delta(
         words=[w for w in page if w.deleted_at is None],

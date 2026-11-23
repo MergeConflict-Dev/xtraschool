@@ -29,11 +29,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from extraschool_api.api.envelope import Envelope, envelope
 from extraschool_api.api.errors import ErrorCode, ProblemError
-from extraschool_api.db import SessionDep
+from extraschool_api.db import SessionDep, SettingsDep
 from extraschool_api.models.word import Word
 from extraschool_api.routers.examiner_auth import BearerDep
 from extraschool_api.services import examiner_sync as service
-from extraschool_api.services.storage import ObjectStore, build_object_store
+from extraschool_api.services.storage import (
+    ObjectStore,
+    build_object_store,
+    word_audio_base_url,
+)
 from extraschool_api.settings import get_settings
 
 log = structlog.get_logger(__name__)
@@ -208,24 +212,42 @@ async def sync_delta(
     request: Request,
     db: SessionDep,
     bearer: BearerDep,
+    settings: SettingsDep,
     since: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=SYNC_PAGE_LIMIT)] = SYNC_PAGE_LIMIT,
 ) -> Envelope[SyncDeltaOut]:
     """Everything that changed after `since`, oldest first."""
-    result = await service.delta(db, since=since, limit=limit)
-    # Off the event loop, and several at a time. Signed inline and one by
-    # one, as this was, a page of five hundred recordings held the loop for
-    # about fifty seconds: past the laptop's twenty-second timeout, which it
-    # reports to the examiner as "no connection", and long enough that every
-    # other request to the same container queued behind it.
-    signed = await asyncio.to_thread(sign_page, [w.audio_key for w in result.words if w.audio_key])
+    # Where the recordings are served without a signature, there is nothing
+    # to sign and so nothing to cap: the page goes back to five hundred
+    # words, and a full list is twenty-five requests rather than two
+    # hundred and fifty.
+    public = word_audio_base_url(settings)
+
+    result = await service.delta(
+        db, since=since, limit=limit, audio_cap=None if public else service.AUDIO_PER_PAGE
+    )
+
+    if public:
+        # String building. No IAM, no thread pool, no expiry -- the twenty
+        # minutes this used to cost a full sync were all round trips.
+        urls = {w.audio_key: f"{public}/{w.audio_key}" for w in result.words if w.audio_key}
+    else:
+        # The old path, until GCS_WORDS_BUCKET is set in this environment.
+        # Off the event loop, and several at a time. Signed inline and one by
+        # one, as this was, a page of five hundred recordings held the loop for
+        # about fifty seconds: past the laptop's twenty-second timeout, which it
+        # reports to the examiner as "no connection", and long enough that every
+        # other request to the same container queued behind it.
+        urls = await asyncio.to_thread(
+            sign_page, [w.audio_key for w in result.words if w.audio_key]
+        )
 
     return envelope(
         SyncDeltaOut(
-            # A key missing from `signed` is a word that arrives without a
+            # A key missing from `urls` is a word that arrives without a
             # URL, and the laptop speaks it in the British voice. That is
             # the whole reason for keeping both voices.
-            words=[SyncWordOut.of(w, signed.get) for w in result.words],
+            words=[SyncWordOut.of(w, urls.get) for w in result.words],
             deleted=result.deleted,
             server_version=result.server_version,
             has_more=result.has_more,

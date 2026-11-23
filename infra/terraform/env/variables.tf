@@ -174,3 +174,23 @@ variable "portal_base_url" {
     sends people to their own laptop.
   EOT
 }
+
+variable "serve_word_audio_publicly" {
+  type        = bool
+  default     = false
+  description = <<-EOT
+    Whether the API hands out public URLs for word recordings instead of
+    signing one per word.
+
+    Off by default, and deliberately a second step. The bucket is created
+    either way, but it is created empty, and an API pointed at an empty
+    bucket answers every recording with a 404 -- a word list that syncs
+    "successfully" and is silent. Staging applies from CI without anybody
+    watching, so the default has to be the safe one.
+
+    The order is: apply (bucket appears), copy the recordings into it, then
+    set this true and apply again. Flipping it back is a safe rollback at
+    any point -- the API returns to signing against the media bucket, where
+    the originals still are.
+  EOT
+}

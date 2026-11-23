@@ -542,7 +542,10 @@ class TestWhenGenerationActuallySucceeds:
     def generation_works(self, monkeypatch: pytest.MonkeyPatch):
         from extraschool_api.services import word_audio
 
-        monkeypatch.setattr(word_audio, "build_object_store", lambda _settings: FakeStore())
+        # build_word_audio_store, not build_object_store: recordings are
+        # written to the public words bucket, and the sync serves them from
+        # there. Patching the wrong one would test a path nothing uses.
+        monkeypatch.setattr(word_audio, "build_word_audio_store", lambda _settings: FakeStore())
         monkeypatch.setattr(
             word_audio, "GoogleTts", lambda project: CountingVoice(b"ID3realish-bytes")
         )

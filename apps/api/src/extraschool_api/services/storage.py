@@ -250,12 +250,20 @@ class GcsObjectStore:
     access_token: _TokenSource
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> GcsObjectStore:
+    def from_settings(cls, settings: Settings, *, bucket_name: str | None = None) -> GcsObjectStore:
+        """`bucket_name` overrides GCS_BUCKET, for the word-audio bucket.
+
+        One adapter per bucket rather than one adapter that knows about two:
+        everything below this line -- signing, reading, writing -- is about
+        "the bucket", and a field that sometimes means a different one is
+        how an answer sheet ends up written somewhere public.
+        """
+        name = bucket_name if bucket_name is not None else settings.gcs_bucket
         missing = [
-            name
-            for name, value in (
+            label
+            for label, value in (
                 ("GOOGLE_CLOUD_PROJECT", settings.google_cloud_project),
-                ("GCS_BUCKET", settings.gcs_bucket),
+                ("GCS_BUCKET", name),
             )
             if not value
         ]
@@ -306,7 +314,7 @@ class GcsObjectStore:
         client = storage.Client(project=settings.google_cloud_project, credentials=credentials)
         return cls(
             settings=settings,
-            bucket=client.bucket(settings.gcs_bucket),
+            bucket=client.bucket(name),
             signer_email=email,
             access_token=token,
         )
@@ -392,6 +400,49 @@ class GcsObjectStore:
         self.bucket.blob(key).upload_from_string(data, content_type=content_type)
 
 
+def word_audio_base_url(settings: Settings) -> str | None:
+    """Where word recordings are served from, or None while still signed.
+
+    None is not a failure. It means GCS_WORDS_BUCKET has not been set in this
+    environment yet, and the sync signs against the private bucket as it
+    always did. The two paths coexist so that the code can deploy before the
+    bucket exists -- which it must, because production infrastructure is
+    applied by hand and the deploy pipeline will not wait for it.
+    """
+    if not settings.gcs_words_bucket:
+        return None
+    return f"https://storage.googleapis.com/{settings.gcs_words_bucket}"
+
+
+def word_audio_url(settings: Settings, key: str) -> str | None:
+    """The URL for one recording, built rather than signed.
+
+    No network, no IAM, no expiry. This is the whole point: the signature it
+    replaces cost a round trip each, and a full word list is 12,485 of them.
+
+    What keeps it from being a public index of the word bank is the key --
+    `words/{word_id}/{sha256 of the text}.mp3`. The hash is computable by
+    anyone who already knows the word; the word id is a UUID that only the
+    authenticated API hands out. Reading one recording therefore requires
+    already knowing which word it belongs to, and the bucket grants no
+    listing, so there is nothing to enumerate.
+    """
+    base = word_audio_base_url(settings)
+    return f"{base}/{key}" if base else None
+
+
+def build_word_audio_store(settings: Settings) -> ObjectStore:
+    """Where generated recordings are written.
+
+    Falls back to the private bucket until the public one is provisioned, so
+    that a backfill run in either state writes somewhere the sync will then
+    look for it.
+    """
+    return GcsObjectStore.from_settings(
+        settings, bucket_name=settings.gcs_words_bucket or settings.gcs_bucket
+    )
+
+
 def build_object_store(settings: Settings) -> ObjectStore:
     """One adapter, deliberately.
 
@@ -416,9 +467,12 @@ __all__ = [
     "batch_page_key",
     "batch_source_key",
     "build_object_store",
+    "build_word_audio_store",
     "entry_key",
     "export_content_type",
     "export_key",
     "safe_filename",
+    "word_audio_base_url",
     "word_audio_key",
+    "word_audio_url",
 ]

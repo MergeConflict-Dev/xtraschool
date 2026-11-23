@@ -39,7 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models.word import Scope, Word
 from ..settings import Settings
-from .storage import ObjectStore, build_object_store, word_audio_key
+from .storage import ObjectStore, build_word_audio_store, word_audio_key
 from .tasks import task
 
 log = structlog.get_logger(__name__)
@@ -310,7 +310,7 @@ async def generate_word_audio(
     await generate_for_word(
         session,
         settings,
-        build_object_store(settings),
+        build_word_audio_store(settings),
         GoogleTts(project=settings.google_cloud_project),
         word_id=UUID(str(payload["word_id"])),
     )
@@ -330,7 +330,7 @@ async def backfill_word_audio(
     It stops when a pass finds nothing left, which is also what makes
     running it twice harmless.
     """
-    store = build_object_store(settings)
+    store = build_word_audio_store(settings)
     speak = GoogleTts(project=settings.google_cloud_project)
     limit = int(payload.get("limit", BACKFILL_PAGE))
 

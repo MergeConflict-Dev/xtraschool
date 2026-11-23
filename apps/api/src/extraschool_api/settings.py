@@ -93,6 +93,22 @@ class Settings(BaseSettings):
     # --- google cloud -----------------------------------------------------
     google_cloud_project: str = ""
     gcs_bucket: str = ""
+    #: Where word recordings live, served without a signature.
+    #:
+    #: A bucket of its own, and public to read. Every other object in
+    #: `gcs_bucket` is a photograph of a child's work behind a presigned URL,
+    #: and that bucket keeps `public_access_prevention = enforced`; this one
+    #: holds nothing but synthetic speech that is identical on every laptop.
+    #:
+    #: It exists because signing was the cost. Each URL is signed by its own
+    #: round trip to IAM -- this project holds no private key -- and a full
+    #: list is 12,485 of them, about twenty minutes before a laptop has
+    #: downloaded anything. A public object needs no signature at all.
+    #:
+    #: Empty means "not provisioned yet", and the sync falls back to signing
+    #: against `gcs_bucket`. That is what makes the rollout safe in either
+    #: order: the code may ship before the bucket exists, and does.
+    gcs_words_bucket: str = ""
 
     # --- the second voice -------------------------------------------------
     #: The examiner app offers two voices and the student hears one of them.

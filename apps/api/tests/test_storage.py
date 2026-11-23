@@ -295,3 +295,56 @@ class TestTheDependency:
 
         assert first is second
         assert built == [settings], "discovering credentials is not a per-request cost"
+
+
+class TestWordAudioUrls:
+    """Built, not signed.
+
+    The URL these replace cost a round trip to IAM apiece. These cost
+    nothing, never expire, and are therefore only safe because of the key:
+    `words/{word_id}/{sha256 of the text}.mp3`, where the id is a UUID that
+    only the authenticated API gives out and the bucket grants no listing.
+    """
+
+    def test_there_is_no_url_until_the_bucket_is_provisioned(self, settings: Settings) -> None:
+        """Not an error. Production Terraform is applied by hand, so the
+        code necessarily runs before the bucket exists, and must keep
+        signing against the private bucket until it does."""
+        from extraschool_api.services.storage import word_audio_base_url, word_audio_url
+
+        unset = settings.model_copy(update={"gcs_words_bucket": ""})
+
+        assert word_audio_base_url(unset) is None
+        assert word_audio_url(unset, "words/abc/def.mp3") is None
+
+    def test_it_addresses_the_object_in_the_public_bucket(self, settings: Settings) -> None:
+        from extraschool_api.services.storage import word_audio_url
+
+        public = settings.model_copy(update={"gcs_words_bucket": "es-production-words"})
+
+        assert (
+            word_audio_url(public, "words/abc/def.mp3")
+            == "https://storage.googleapis.com/es-production-words/words/abc/def.mp3"
+        )
+
+    def test_the_backfill_writes_where_the_sync_reads(self, settings: Settings) -> None:
+        """The pair that must not drift. Writing to one bucket and serving
+        from the other is a word bank that is silently all 404s."""
+        from extraschool_api.services import storage
+
+        captured: dict[str, str | None] = {}
+
+        def fake(settings, *, bucket_name=None):
+            captured["bucket"] = bucket_name
+            return object()
+
+        original = storage.GcsObjectStore.from_settings
+        try:
+            storage.GcsObjectStore.from_settings = fake  # type: ignore[assignment]
+            storage.build_word_audio_store(
+                settings.model_copy(update={"gcs_words_bucket": "es-production-words"})
+            )
+        finally:
+            storage.GcsObjectStore.from_settings = original  # type: ignore[assignment]
+
+        assert captured["bucket"] == "es-production-words"
