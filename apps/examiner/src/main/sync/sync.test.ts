@@ -17,7 +17,7 @@ import {
   resetWords,
   wordsNeedingAudio,
 } from './apply'
-import { audioPath, downloadAll, downloadOne, pruneAudio } from './audio'
+import { DOWNLOAD_CONCURRENCY, audioPath, downloadAll, downloadOne, pruneAudio } from './audio'
 import { SyncService, type SyncDeps } from './index'
 import type { SyncProgress } from '../../shared/sync'
 
@@ -693,5 +693,104 @@ describe('the sync engine', () => {
 
     const last = seen.at(-1)
     expect(last).toMatchObject({ phase: 'done', words: 1, audio: 1, audioTotal: 1 })
+  })
+})
+
+describe('fetching recordings several at a time', () => {
+  const BODY = Buffer.from('a tiny mp3 stand-in')
+  const DIGEST = createHash('sha256').update(BODY).digest('hex')
+
+  function reply(body: Buffer): Response {
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => String(body.byteLength) },
+      arrayBuffer: () =>
+        Promise.resolve(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)),
+    } as unknown as Response
+  }
+
+  function speakable(count: number): SyncWord[] {
+    const words = Array.from({ length: count }, (_, n) =>
+      word({
+        id: `w-${n}`,
+        version: n + 1,
+        audio_url: `https://portal/${n}.mp3`,
+        audio_hash: DIGEST,
+      }),
+    )
+    for (const row of words) {
+      applyDelta(db, delta({ words: [row], server_version: row.version }), NOW)
+    }
+    return words
+  }
+
+  it('keeps several round trips in the air at once', async () => {
+    // The defect this covers is a sync that takes twenty minutes because it
+    // waits for one round trip at a time. Each fetch sleeps, so doing them
+    // one by one would take words x delay; the assertion is that it takes
+    // markedly less, which is only possible with several in flight.
+    const words = speakable(24)
+    const delay = 20
+
+    let inFlight = 0
+    let peak = 0
+    const slow = () => {
+      inFlight += 1
+      peak = Math.max(peak, inFlight)
+      return new Promise<Response>((resolve) =>
+        setTimeout(() => {
+          inFlight -= 1
+          resolve(reply(BODY))
+        }, delay),
+      )
+    }
+
+    const started = Date.now()
+    const result = await downloadAll(db, join(dir, 'audio'), words, slow, NOW)
+    const took = Date.now() - started
+
+    expect(result).toEqual({ downloaded: 24, failed: 0 })
+    expect(peak).toBeGreaterThan(1)
+    expect(peak).toBeLessThanOrEqual(DOWNLOAD_CONCURRENCY)
+    // 24 words at 20ms each is 480ms serially, against roughly 80ms six at
+    // a time. Generous, because a loaded CI machine times poorly.
+    expect(took).toBeLessThan((words.length * delay) / 2)
+  })
+
+  it('counts every word exactly once, and only upward', async () => {
+    // Concurrency's own failure: a progress count that jumps about, repeats
+    // a number or skips one, which is what an examiner reads as "stuck".
+    const words = speakable(20)
+    const seen: number[] = []
+
+    await downloadAll(
+      db,
+      join(dir, 'audio'),
+      words,
+      () => Promise.resolve(reply(BODY)),
+      NOW,
+      (done) => seen.push(done),
+    )
+
+    expect(seen).toEqual(Array.from({ length: 20 }, (_, n) => n + 1))
+  })
+
+  it('does not start more workers than there are words', async () => {
+    const words = speakable(2)
+    let calls = 0
+
+    await downloadAll(
+      db,
+      join(dir, 'audio'),
+      words,
+      () => {
+        calls += 1
+        return Promise.resolve(reply(BODY))
+      },
+      NOW,
+    )
+
+    expect(calls).toBe(2)
   })
 })

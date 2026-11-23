@@ -133,6 +133,23 @@ export async function downloadOne(
   return false
 }
 
+/**
+ * How many recordings are in flight at once.
+ *
+ * This was one, deliberately, on the reasoning that a school's connection is
+ * the constraint and parallel downloads would finish no sooner. That holds
+ * when the limit is bandwidth. It does not hold here, because the limit is
+ * latency: these files are a few tens of kilobytes each and a full list is
+ * 12,485 of them, so the sync spends its time waiting for round trips, not
+ * filling a pipe. One at a time, that is twenty minutes of waiting.
+ *
+ * Six, not sixty. The point is to keep several round trips in the air, which
+ * the first few achieve; past that the connection does become the limit, and
+ * a hall full of laptops hitting the same bucket is not something to
+ * discover during a contest.
+ */
+export const DOWNLOAD_CONCURRENCY = 6
+
 export async function downloadAll(
   db: Database,
   directory: string,
@@ -143,16 +160,38 @@ export async function downloadAll(
 ): Promise<AudioResult> {
   const result: AudioResult = { downloaded: 0, failed: 0 }
 
-  // Sequential on purpose. A school's connection is the constraint, and six
-  // parallel downloads on it finish no sooner while making the progress
-  // count jump about. It also keeps the failure story simple: one file at a
-  // time, each either on disk or not.
-  for (const [index, word] of words.entries()) {
-    const ok = await downloadOne(db, directory, word, fetchLike, now)
-    if (ok) result.downloaded += 1
-    else result.failed += 1
-    onProgress?.(index + 1, words.length)
+  // A shared cursor rather than slicing into batches: a batch finishes only
+  // when its slowest member does, so one stalled word would idle the other
+  // five until it timed out. Here a worker that finishes takes the next word
+  // immediately and nothing waits on anything.
+  let next = 0
+  let done = 0
+
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const index = next
+      next += 1
+      const word = words[index]
+      if (word === undefined) return
+
+      const ok = await downloadOne(db, directory, word, fetchLike, now)
+      if (ok) result.downloaded += 1
+      else result.failed += 1
+
+      // Counted on completion, so the number only ever climbs. Reporting
+      // the cursor instead would run ahead of what is actually on disk.
+      done += 1
+      onProgress?.(done, words.length)
+    }
   }
+
+  // Every write here is better-sqlite3, which is synchronous, on one
+  // JavaScript thread: these workers interleave at `await` points and never
+  // actually run at the same instant, so there is no row being written
+  // twice. What overlaps is the waiting, which is the whole idea.
+  await Promise.all(
+    Array.from({ length: Math.min(DOWNLOAD_CONCURRENCY, words.length) }, () => worker()),
+  )
 
   return result
 }
