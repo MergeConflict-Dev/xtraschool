@@ -485,63 +485,45 @@ class TestWhatQueuesGeneration:
         await client.patch(f"{WORDS}/{word_id}", json={"meaning": "a very large animal"})
         assert len(queued()) == before
 
-    async def test_asking_twice_for_the_same_spelling_is_one_job(self) -> None:
-        """What the key is actually for: a retry is not new work."""
-        from extraschool_api.services.words import queue_audio
+    async def test_every_edit_asks_for_its_own_job(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        """Including a rename back to a spelling used before.
 
-        keys: list[str | None] = []
-
-        class Recorder:
-            async def enqueue(self, name, payload=None, *, key=None, delay=None):
-                keys.append(key)
-                return key
-
-        word_id = uuid.uuid4()
-        await queue_audio(Recorder(), [(word_id, "elephant")])
-        await queue_audio(Recorder(), [(word_id, "elephant")])
-
-        assert len(set(keys)) == 1
-
-    async def test_a_change_of_case_is_still_a_change(self) -> None:
-        """Because the bookkeeping cares even though the sound does not.
-
-        `update_word` clears `audio_key` for a change of case like any
-        other, and the stored object is named after the exact text. A key
-        that folded case would clear the recording and then refuse to
-        make a new one, which is the bug this key exists to prevent
-        wearing a smaller hat.
-        """
-        from extraschool_api.services.words import queue_audio
-
-        keys: list[str | None] = []
-
-        class Recorder:
-            async def enqueue(self, name, payload=None, *, key=None, delay=None):
-                keys.append(key)
-                return key
-
-        word_id = uuid.uuid4()
-        await queue_audio(Recorder(), [(word_id, "PLAYGROUND")])
-        await queue_audio(Recorder(), [(word_id, "Playground")])
-
-        assert len(set(keys)) == 2
-
-    async def test_a_rename_is_new_work(self, client: AsyncClient, signed_in: User, queued) -> None:
-        """The bug this replaced a test for.
-
-        Keyed on the row alone, the second spelling matched a key that had
-        already succeeded, the queue answered "already done", and the word
-        kept its cleared key for ever. `play` corrected to `playground`
-        lost its Indian voice silently and fell back to British -- the one
-        outcome this path exists to prevent.
+        This is the whole history of the bug in one test. Keyed on the row
+        alone, the second spelling was refused as work already done, and
+        `play` corrected to `playground` lost its Indian voice for ever.
+        Keyed on the spelling, the *third* edit here -- back to the
+        original -- was refused for the same reason. Nothing drawn from
+        the word can be unique per change, so the key is not drawn from
+        the word.
         """
         word_id = await a_word(client)
         await client.patch(f"{WORDS}/{word_id}", json={"word": "elephants"})
-        await client.patch(f"{WORDS}/{word_id}", json={"word": "elephantine"})
+        await client.patch(f"{WORDS}/{word_id}", json={"word": "elephant"})
 
-        keys = {j["key"] for j in queued()}
-        assert len(keys) == 3, "each spelling is its own job"
-        assert all(k.startswith(f"word-audio-{word_id}-") for k in keys)
+        keys = [j["key"] for j in queued()]
+        assert len(keys) == 3
+        assert len(set(keys)) == 3, "an edit was dropped as a job already done"
+        assert all(k.startswith(f"word-audio-{word_id}-") for k in keys), (
+            "the word id stays in front, so a log line says which word it is"
+        )
+
+    async def test_a_change_of_case_counts(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        """`update_word` clears the recording for it, so something must replace it.
+
+        The sound does not change; the bookkeeping does. The object is
+        named after the exact text, so the stored key no longer matches
+        and the word has nothing to offer the laptop until it is spoken
+        again.
+        """
+        word_id = await a_word(client)
+        before = len(queued())
+        await client.patch(f"{WORDS}/{word_id}", json={"word": "Elephant"})
+
+        assert len(queued()) == before + 1
 
 
 class TestWhenGenerationActuallySucceeds:
