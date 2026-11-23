@@ -485,17 +485,41 @@ class TestWhatQueuesGeneration:
         await client.patch(f"{WORDS}/{word_id}", json={"meaning": "a very large animal"})
         assert len(queued()) == before
 
-    async def test_one_job_per_word_however_often_it_is_edited(
-        self, client: AsyncClient, signed_in: User, queued
-    ) -> None:
-        # Keyed on the word, so two quick edits collapse rather than
-        # speaking it twice.
+    async def test_asking_twice_for_the_same_spelling_is_one_job(self) -> None:
+        """What the key is actually for: a retry is not new work."""
+        from extraschool_api.services.words import queue_audio
+
+        keys: list[str | None] = []
+
+        class Recorder:
+            async def enqueue(self, name, payload=None, *, key=None, delay=None):
+                keys.append(key)
+                return key
+
+        word_id = uuid.uuid4()
+        await queue_audio(Recorder(), [(word_id, "elephant")])
+        await queue_audio(Recorder(), [(word_id, "elephant")])
+        # Case and surrounding space do not change how it is said.
+        await queue_audio(Recorder(), [(word_id, "  Elephant ")])
+
+        assert len(set(keys)) == 1
+
+    async def test_a_rename_is_new_work(self, client: AsyncClient, signed_in: User, queued) -> None:
+        """The bug this replaced a test for.
+
+        Keyed on the row alone, the second spelling matched a key that had
+        already succeeded, the queue answered "already done", and the word
+        kept its cleared key for ever. `play` corrected to `playground`
+        lost its Indian voice silently and fell back to British -- the one
+        outcome this path exists to prevent.
+        """
         word_id = await a_word(client)
         await client.patch(f"{WORDS}/{word_id}", json={"word": "elephants"})
         await client.patch(f"{WORDS}/{word_id}", json={"word": "elephantine"})
 
         keys = {j["key"] for j in queued()}
-        assert keys == {f"word-audio-{word_id}"}
+        assert len(keys) == 3, "each spelling is its own job"
+        assert all(k.startswith(f"word-audio-{word_id}-") for k in keys)
 
 
 class TestWhenGenerationActuallySucceeds:

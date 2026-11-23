@@ -22,6 +22,7 @@ marked; see routers/words.py.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -217,7 +218,7 @@ async def create_word(
     await session.commit()
     # After the commit, never before: a job for a word the database never
     # kept would be a recording nothing points at.
-    await queue_audio(queue, [row.id])
+    await queue_audio(queue, [(row.id, word)])
     # Loaded again because the job may already have run. The inline queue
     # used in development runs a handler the moment it is enqueued, in
     # this very session, and that handler commits -- which expires `row`
@@ -301,7 +302,7 @@ async def update_word(
     # said, and regenerating every word on every typo fix would be paying
     # Google to produce the same audio again.
     if "word" in actual:
-        await queue_audio(queue, [updated.id])
+        await queue_audio(queue, [(updated.id, actual["word"])])
         await session.refresh(updated)
     return updated
 
@@ -463,7 +464,7 @@ async def import_words(
     outcomes: list[RowOutcome] = []
     # The words whose sound changed, so the Indian voice can be made for
     # them once the import has actually committed.
-    spoke: list[uuid.UUID] = []
+    spoke: list[tuple[uuid.UUID, str]] = []
     counts = {"added": 0, "updated": 0, "unchanged": 0, "rejected": 0}
     # Within-file duplicates are the common real failure: two people added
     # the same word to different parts of the sheet. The first wins and the
@@ -510,7 +511,7 @@ async def import_words(
                     class_number=row.class_number,
                     scope=Scope(row.scope),
                 )
-                spoke.append(made.id)
+                spoke.append((made.id, row.word))
             outcomes.append(RowOutcome(row=row.number, word=row.word, action="added"))
             counts["added"] += 1
             continue
@@ -557,8 +558,21 @@ async def import_words(
 BULK = 20
 
 
-async def queue_audio(queue: TaskQueue | None, word_ids: Sequence[uuid.UUID]) -> None:
+def _said(text: str) -> str:
+    """A short digest of what will be spoken, for the queue key.
+
+    Not `word_audio.text_hash`, which also folds in the voice and needs
+    the settings to know it. Nothing here needs to match the name of the
+    stored object; it only needs to differ when the spelling does.
+    """
+    return hashlib.sha256(text.strip().casefold().encode()).hexdigest()[:16]
+
+
+async def queue_audio(queue: TaskQueue | None, spoken: Sequence[tuple[uuid.UUID, str]]) -> None:
     """Have the Indian voice spoken for words that were added or changed.
+
+    Takes the text as well as the id, because the queue key is built from
+    both -- see the loop below for why that matters.
 
     Was a named no-op until 2026-11-23, waiting on a handler to exist.
     `generate_word_audio` is registered now, so this does what its name
@@ -575,11 +589,11 @@ async def queue_audio(queue: TaskQueue | None, word_ids: Sequence[uuid.UUID]) ->
     the other voice rather than not at all. Losing an edit because a queue
     was briefly unreachable would be the worse trade.
     """
-    if not word_ids or queue is None:
+    if not spoken or queue is None:
         return
 
     try:
-        if len(word_ids) > BULK:
+        if len(spoken) > BULK:
             # One job, not thousands. Each enqueue is its own Cloud Tasks
             # call, so a spreadsheet of three thousand words would make
             # three thousand of them *inside the upload request* -- which
@@ -587,14 +601,26 @@ async def queue_audio(queue: TaskQueue | None, word_ids: Sequence[uuid.UUID]) ->
             # these words, because a word with no recording is what it
             # looks for, and works through them a page at a time.
             await queue.enqueue("backfill_word_audio", {}, key="word-audio-backfill")
-            log.info("word_audio_bulk", words=len(word_ids))
+            log.info("word_audio_bulk", words=len(spoken))
             return
 
-        for word_id in word_ids:
-            # Keyed on the word, so two edits in quick succession collapse
-            # into one job rather than speaking it twice.
+        for word_id, text in spoken:
+            # Keyed on the row *and* what it now says.
+            #
+            # On the row alone, as this was until 2026-11-23, a rename was
+            # dropped: the key had already succeeded for the old spelling,
+            # the queue answered "already done", and the word kept the
+            # cleared key for ever. `play` corrected to `playground` lost
+            # its Indian voice silently and fell back to British, which is
+            # the one failure this whole path exists to avoid.
+            #
+            # With the text in the key, a retry of the same work still
+            # collapses -- which is what the key is for -- and a change of
+            # spelling is new work, because it is.
             await queue.enqueue(
-                "generate_word_audio", {"word_id": str(word_id)}, key=f"word-audio-{word_id}"
+                "generate_word_audio",
+                {"word_id": str(word_id)},
+                key=f"word-audio-{word_id}-{_said(text)}",
             )
     except Exception:
-        log.warning("word_audio_queue_failed", words=len(word_ids))
+        log.warning("word_audio_queue_failed", words=len(spoken))
