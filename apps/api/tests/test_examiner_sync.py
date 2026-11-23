@@ -39,6 +39,7 @@ def make_word(sync_engine: Engine) -> Callable[..., Word]:
         scope: str = "state",
         class_number: int | None = None,
         deleted: bool = False,
+        audio_key: str | None = None,
     ) -> Word:
         with SyncSession(sync_engine) as session:
             row = Word(
@@ -47,6 +48,7 @@ def make_word(sync_engine: Engine) -> Callable[..., Word]:
                 scope=scope,
                 class_number=class_number,
                 deleted_at=datetime.now(UTC) if deleted else None,
+                audio_key=audio_key,
             )
             session.add(row)
             session.commit()
@@ -449,3 +451,63 @@ class TestSigningAPageOfRecordings:
         monkeypatch.setattr(router, "_store", explode)
 
         assert router.sign_page([]) == {}
+
+
+class TestHowBigAPageIs:
+    """A page costs what it signs, not what it counts.
+
+    Five hundred plain words answer in 30ms. Five hundred carrying
+    recordings took fifty seconds, because each URL is signed by a round
+    trip to IAM -- and the laptop gives up at twenty and says "no
+    connection", which is how this was found rather than by reading it.
+    """
+
+    async def test_a_page_of_plain_words_still_travels_whole(self, db_session, make_word) -> None:
+        """The cap must not slow a list that has no audio in it."""
+        from extraschool_api.services import examiner_sync as service
+
+        for n in range(120):
+            make_word(f"plain{n:03d}")
+
+        result = await service.delta(db_session, since=0, limit=500)
+
+        assert len(result.words) == 120
+        assert not result.has_more
+
+    async def test_a_page_heavy_with_recordings_is_cut_short(self, db_session, make_word) -> None:
+        from extraschool_api.services import examiner_sync as service
+
+        for n in range(120):
+            make_word(f"spoken{n:03d}", audio_key=f"audio/{n}.mp3")
+
+        result = await service.delta(db_session, since=0, limit=500)
+
+        assert len(result.words) == service.AUDIO_PER_PAGE
+        assert result.has_more, "the rest must still be offered"
+        assert result.server_version == result.words[-1].version
+
+    async def test_paging_through_reaches_every_word(self, db_session, make_word) -> None:
+        """The cap must not lose anything, only spread it.
+
+        The failure this guards against is a laptop that syncs, reports
+        success, and is quietly missing words -- which nobody discovers
+        until a contest asks for one.
+        """
+        from extraschool_api.services import examiner_sync as service
+
+        for n in range(120):
+            make_word(f"spoken{n:03d}", audio_key=f"audio/{n}.mp3")
+
+        seen: list[str] = []
+        since = 0
+        for _ in range(20):
+            page = await service.delta(db_session, since=since, limit=500)
+            seen.extend(w.word for w in page.words)
+            since = page.server_version
+            if not page.has_more:
+                break
+        else:
+            raise AssertionError("paging never finished")
+
+        assert len(seen) == 120
+        assert len(set(seen)) == 120

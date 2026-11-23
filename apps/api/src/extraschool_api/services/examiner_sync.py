@@ -31,6 +31,21 @@ log = structlog.get_logger(__name__)
 #: The contract's cap. The client pages until `has_more` is false.
 MAX_SYNC_LIMIT = 500
 
+#: How many recordings one page may carry.
+#:
+#: A page costs what it signs, not what it counts. Five hundred plain words
+#: answer in 30ms; five hundred carrying recordings took fifty seconds,
+#: because each URL is signed by a round trip to IAM and this project holds
+#: no private key (ADR 0004). The laptop gives up at twenty seconds and
+#: tells the examiner "no connection".
+#:
+#: Signing them in parallel helped less than arithmetic suggests -- sixteen
+#: at a time gave about three times the throughput, not sixteen, the rest
+#: lost to TLS setup on a small container and to IAM itself. So the page is
+#: cut instead. Fifty signs in a few seconds with room to spare, and a word
+#: list that is mostly text still travels five hundred at a time.
+AUDIO_PER_PAGE = 50
+
 
 @dataclass(slots=True)
 class Delta:
@@ -64,6 +79,22 @@ async def delta(db: AsyncSession, *, since: int, limit: int) -> Delta:
 
     has_more = len(rows) > limit
     page = list(rows[:limit])
+
+    # Cut the page short when it carries more recordings than one request
+    # should sign. `limit` is the caller's maximum, not a promise, and
+    # returning fewer with `has_more` set is what the contract already
+    # describes and the client already does -- it simply asks again.
+    carried = 0
+    for index, row in enumerate(page):
+        if row.audio_key is None or row.deleted_at is not None:
+            continue
+        carried += 1
+        # `index + 1 < len(page)` so a page whose last row happens to hit
+        # the cap is not declared to have a successor it does not have.
+        if carried >= AUDIO_PER_PAGE and index + 1 < len(page):
+            page = page[: index + 1]
+            has_more = True
+            break
 
     return Delta(
         words=[w for w in page if w.deleted_at is None],
