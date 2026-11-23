@@ -114,12 +114,29 @@ export class SyncService {
   async #run(): Promise<SyncOutcome> {
     const { db, now, onProgress } = this.#deps
     const added = { added: 0, updated: 0, deleted: 0 }
+    const audio = { downloaded: 0, failed: 0 }
     let pages = 0
 
-    try {
-      onProgress({ phase: 'words', done: 0, total: 0 })
+    // What the panel shows. Both pairs climb across the whole run rather
+    // than one following the other -- see the note on SyncPhase in
+    // shared/sync.ts. `audioDone` counts recordings finished with, failures
+    // included, so one word the portal cannot serve does not stall the bar.
+    let wordsTotal = 0
+    let audioTotal = 0
+    let audioDone = 0
+    const report = (phase: SyncPhase, done = audioDone): void =>
+      onProgress({
+        phase,
+        words: added.added + added.updated + added.deleted,
+        wordsTotal,
+        audio: done,
+        audioTotal,
+      })
 
-      let since = readVersion(db)
+    // One pass of "apply a page, then fetch that page's recordings", from
+    // `from` to the end of the list.
+    const sweep = async (from: number): Promise<void> => {
+      let since = from
       for (;;) {
         const delta = await this.#page(since)
         const counts = applyDelta(db, delta, now().toISOString())
@@ -127,8 +144,42 @@ export class SyncService {
         added.updated += counts.updated
         added.deleted += counts.deleted
         pages += 1
+        report('words')
 
-        onProgress({ phase: 'words', done: added.added + added.updated, total: 0 })
+        // This page's recordings, now, while its URLs are still young.
+        //
+        // Every audio_url is signed by its own round trip to IAM and lives
+        // `signed_url_download_ttl_seconds` -- fifteen minutes. This used to
+        // fetch all of them after the last page, which was fine for a short
+        // list and fatal for a full one: 12,485 recordings arrive fifty to a
+        // page, about twenty-two minutes of signing, so the first page's
+        // URLs were already a quarter of an hour dead when the downloads
+        // began. Every one answered 403, each 403 was retried three times as
+        // though it were a flaky connection, and a sync that could not
+        // possibly succeed ran for hours before admitting it.
+        //
+        // Fetching here spends a URL seconds after it is signed, and the gap
+        // no longer grows with the length of the list.
+        const needing = wordsNeedingAudio(
+          db,
+          delta.words.map((w) => w.id),
+        )
+        if (needing.length > 0) {
+          audioTotal += needing.length
+          report('audio')
+          const got = await downloadAll(
+            db,
+            this.audioDir,
+            needing,
+            this.#deps.fetch,
+            now().toISOString(),
+            (done) => report('audio', audioDone + done),
+          )
+          audio.downloaded += got.downloaded
+          audio.failed += got.failed
+          audioDone += needing.length
+          report('audio')
+        }
 
         if (!delta.has_more) break
         // The page's own version, not the one we asked with: resuming from
@@ -140,20 +191,47 @@ export class SyncService {
         }
         since = delta.server_version
       }
+    }
 
-      const pending = wordsNeedingAudio(db)
-      onProgress({ phase: 'audio', done: 0, total: pending.length })
-      const audio = await downloadAll(
-        db,
-        this.audioDir,
-        pending,
-        this.#deps.fetch,
-        now().toISOString(),
-        (done, total) => onProgress({ phase: 'audio', done, total }),
-      )
+    try {
+      report('words')
+
+      // How many words are coming, so the bar has a ceiling from the first
+      // second rather than from the last page. Best effort by construction:
+      // status() answers null rather than throwing, and a poll that failed
+      // costs the examiner a percentage, not a sync.
+      const ahead = await this.status()
+      if (ahead !== null) {
+        wordsTotal = ahead.pending
+        report('words')
+      }
+
+      await sweep(readVersion(db))
+
+      // Words that still have no recording after the page that carried them.
+      //
+      // Either the download failed, or -- the case this exists for -- the
+      // list was synced by a build that fetched audio in a second phase, and
+      // those rows hold URLs that expired long ago. Their versions are below
+      // the one this machine now holds, so no future delta will offer them
+      // again and the recordings would never arrive at all. Asking for those
+      // pages a second time is the only way to be given URLs that still
+      // work.
+      //
+      // Once, not in a loop. A word that fails twice is something to report,
+      // not something to keep a laptop busy over.
+      const leftover = wordsNeedingAudio(db)
+      if (leftover.length > 0) {
+        const earliest = leftover.reduce((low, w) => (w.version < low ? w.version : low), Infinity)
+        const from = Math.max(0, earliest - 1)
+        console.warn(
+          `[sync] ${leftover.length} recordings still missing; re-reading from version ${from}`,
+        )
+        await sweep(from)
+      }
 
       pruneAudio(db, this.audioDir)
-      onProgress({ phase: 'done', done: 0, total: 0 })
+      report('done')
 
       const outcome: SyncOutcome = {
         ok: true,
@@ -165,7 +243,7 @@ export class SyncService {
       this.#lastOutcome = outcome
       return outcome
     } catch (err) {
-      onProgress({ phase: 'failed', done: 0, total: 0 })
+      report('failed')
       const outcome = this.#translate(err)
       this.#lastOutcome = outcome
       return outcome

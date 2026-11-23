@@ -18,6 +18,8 @@ import {
   wordsNeedingAudio,
 } from './apply'
 import { audioPath, downloadAll, downloadOne, pruneAudio } from './audio'
+import { SyncService, type SyncDeps } from './index'
+import type { SyncProgress } from '../../shared/sync'
 
 /**
  * Applying a delta, and keeping the audio honest.
@@ -534,5 +536,162 @@ describe('the database the engine writes to', () => {
     const found = direct.prepare(`SELECT word FROM words WHERE deleted_at IS NULL`).get()
     direct.close()
     expect(found).toEqual({ word: 'atlas' })
+  })
+})
+
+/**
+ * The engine loop, which is where the two halves meet.
+ *
+ * These are ordering tests, and ordering is the whole defect they cover. A
+ * recording's URL is signed on the portal by its own round trip to IAM and
+ * lives fifteen minutes. Fetching every recording after the last page -- the
+ * obvious reading of "words first, then audio" -- works on a list of ten and
+ * cannot work on a list of twelve thousand, because by the time the first
+ * download starts the first page's URLs are a quarter of an hour stale.
+ * Nothing about that shows up in a unit test of either half on its own.
+ */
+describe('the sync engine', () => {
+  const BODY = Buffer.from('a tiny mp3 stand-in')
+  const DIGEST = createHash('sha256').update(BODY).digest('hex')
+
+  function reply(body: Buffer): Response {
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => String(body.byteLength) },
+      arrayBuffer: () =>
+        Promise.resolve(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)),
+    } as unknown as Response
+  }
+
+  function spoken(id: string, version: number, file: string): SyncWord {
+    return word({ id, version, audio_url: `https://portal/${file}`, audio_hash: DIGEST })
+  }
+
+  /**
+   * A portal that hands out the given pages in order, and one trace of every
+   * request it received -- API calls and MP3 fetches in the same list, in
+   * the order they happened, because how the two interleave is the thing
+   * under test.
+   */
+  function engine(pages: SyncDelta[], pending = 0) {
+    const trace: string[] = []
+    const seen: SyncProgress[] = []
+    let next = 0
+
+    const auth = {
+      authed: (path: string) => {
+        if (path.includes('/sync/status')) {
+          trace.push('status')
+          return Promise.resolve({ has_updates: true, pending, server_version: 999 })
+        }
+        trace.push(`delta:${/since=(\d+)/.exec(path)?.[1] ?? '?'}`)
+        const page = pages[next]
+        next += 1
+        return Promise.resolve(page ?? delta({ server_version: 999 }))
+      },
+    } as unknown as SyncDeps['auth']
+
+    const service = new SyncService({
+      db,
+      auth,
+      userDataDir: dir,
+      fetch: (url: string) => {
+        trace.push(`mp3:${url.replace('https://portal/', '')}`)
+        return Promise.resolve(reply(BODY))
+      },
+      now: () => new Date(NOW),
+      onProgress: (p) => seen.push({ ...p }),
+      sessionRunning: () => false,
+      deviceId: 'device-1',
+    })
+
+    return { service, trace, seen }
+  }
+
+  it("fetches a page's recordings before asking for the next page", async () => {
+    // The regression. Reverse this and the trace becomes
+    // delta,delta,mp3,mp3 -- which is the shape that let every URL expire
+    // before it was spent.
+    const { service, trace } = engine([
+      delta({ words: [spoken('w-1', 10, 'a.mp3')], server_version: 10, has_more: true }),
+      delta({ words: [spoken('w-2', 20, 'b.mp3')], server_version: 20, has_more: false }),
+    ])
+
+    const outcome = await service.sync()
+
+    expect(outcome.ok).toBe(true)
+    expect(trace).toEqual(['status', 'delta:0', 'mp3:a.mp3', 'delta:10', 'mp3:b.mp3'])
+  })
+
+  it('asks for the page again when a word is still missing its recording', async () => {
+    // The laptop this shipped to: the words landed, the recordings did not,
+    // and those rows hold URLs that expired long ago. Their versions are
+    // below the version the machine now holds, so no future delta will ever
+    // mention them again -- without this, the recordings simply never
+    // arrive, and the app reports "already up to date" for ever.
+    applyDelta(db, delta({ words: [spoken('w-1', 5, 'a.mp3')], server_version: 50 }), NOW)
+    expect(wordsNeedingAudio(db)).toHaveLength(1)
+
+    const { service, trace } = engine([
+      // Nothing new: the machine is at the portal's newest version.
+      delta({ server_version: 50, has_more: false }),
+      // The re-read, handed a URL that still works.
+      delta({ words: [spoken('w-1', 5, 'a.mp3')], server_version: 50, has_more: false }),
+    ])
+
+    await service.sync()
+
+    // From version 4: one below the earliest word still wanting audio, so
+    // the page carrying it is included rather than skipped.
+    expect(trace).toEqual(['status', 'delta:50', 'delta:4', 'mp3:a.mp3'])
+    expect(wordsNeedingAudio(db)).toHaveLength(0)
+  })
+
+  it('does not re-read for ever when a recording cannot be fetched', async () => {
+    // A word the portal will not serve must cost one extra sweep, not a
+    // laptop that pages until somebody closes it.
+    applyDelta(db, delta({ words: [spoken('w-1', 5, 'a.mp3')], server_version: 50 }), NOW)
+
+    const trace: string[] = []
+    const service = new SyncService({
+      db,
+      auth: {
+        authed: (path: string) => {
+          if (path.includes('/sync/status')) {
+            return Promise.resolve({ has_updates: false, pending: 0, server_version: 50 })
+          }
+          trace.push(`delta:${/since=(\d+)/.exec(path)?.[1] ?? '?'}`)
+          return Promise.resolve(delta({ server_version: 50, has_more: false }))
+        },
+      } as unknown as SyncDeps['auth'],
+      userDataDir: dir,
+      fetch: () => Promise.resolve({ ok: false, status: 403 } as unknown as Response),
+      now: () => new Date(NOW),
+      onProgress: () => undefined,
+      sessionRunning: () => false,
+      deviceId: 'device-1',
+    })
+
+    const outcome = await service.sync()
+
+    expect(outcome.ok).toBe(true)
+    expect(trace).toEqual(['delta:50', 'delta:4'])
+  })
+
+  it('reports both counts, and takes the word total from the status poll', async () => {
+    const { service, seen } = engine(
+      [delta({ words: [spoken('w-1', 10, 'a.mp3')], server_version: 10, has_more: false })],
+      1,
+    )
+
+    await service.sync()
+
+    // The ceiling is known before the first page, so the bar is a real
+    // percentage from the start rather than a stripe that resolves at the end.
+    expect(seen.some((p) => p.wordsTotal === 1)).toBe(true)
+
+    const last = seen.at(-1)
+    expect(last).toMatchObject({ phase: 'done', words: 1, audio: 1, audioTotal: 1 })
   })
 })

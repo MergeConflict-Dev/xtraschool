@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Card, Pager, Pill, Select, Table, type Column } from '@extraschool/ui'
 
 import type { Level, PoolCounts, Scope } from '../../shared/exam'
+import { SyncProgressPanel } from '../components/SyncProgress'
 import type { UseSync } from '../hooks/useSync'
 import type { WordPage, WordRow } from '../../shared/words'
 
@@ -218,10 +219,12 @@ export function WordList({
           {/* The state first, then the control: an examiner checks whether
               they need to sync before deciding to. */}
           {sync.progress ? (
+            // The pill says only which step is running. The counts, the bars
+            // and the estimate are in the panel below the header, where
+            // there is room for them to be read rather than glanced at.
             <span className="words__state">
               {sync.progress.phase === 'words' && 'Fetching words…'}
-              {sync.progress.phase === 'audio' &&
-                `Downloading recordings ${sync.progress.done} of ${sync.progress.total}…`}
+              {sync.progress.phase === 'audio' && 'Downloading recordings…'}
               {sync.progress.phase === 'done' && 'Done.'}
               {sync.progress.phase === 'failed' && 'Could not finish.'}
             </span>
@@ -244,6 +247,11 @@ export function WordList({
           </Button>
         </div>
       </header>
+
+      {/* Between the header and the counts: the counts are what the list
+          looks like now, and while a sync is running they are a number in
+          motion. The panel explains why. */}
+      {sync.progress ? <SyncProgressPanel progress={sync.progress} /> : null}
 
       <div className="words__counts">
         {/* The first tile is the headline number and is coloured for it.

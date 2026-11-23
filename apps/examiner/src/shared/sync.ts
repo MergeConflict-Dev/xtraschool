@@ -7,19 +7,47 @@
  * would make the bridge a place where the API's field names matter.
  */
 
-/** Where a running sync has got to. 'words' first, then 'audio': the list is
- *  what a session needs to run at all, the MP3s are what make it sound
- *  right, and an examiner interrupted between the two can still hold a
- *  contest through the fallback voice. */
+/**
+ * Where a running sync has got to.
+ *
+ * 'words' and 'audio' now alternate, once per page, rather than running as
+ * two halves of the sync. A page's recordings are fetched the moment the
+ * page lands, because the URLs carrying them expire -- see the note on the
+ * download step in main/sync/index.ts. The phase therefore says which of
+ * the two the engine is busy with at this instant, not which half of the
+ * run it is in, and both counts below climb throughout.
+ */
 export type SyncPhase = 'words' | 'audio' | 'done' | 'failed'
 
 export interface SyncProgress {
   phase: SyncPhase
-  done: number
-  /** Zero while counting words: the portal does not say how many are coming
-   *  until the last page, and a progress bar that invents a total is worse
-   *  than one that counts up. */
-  total: number
+  /** Words applied so far this run. */
+  words: number
+  /**
+   * How many words this run expects in all, from the status poll taken
+   * before the first page.
+   *
+   * Zero when the portal could not be asked, and the bar then counts up
+   * without a ceiling rather than inventing one: a progress bar that
+   * guesses its total is worse than one that only counts.
+   */
+  wordsTotal: number
+  /**
+   * Recordings finished with so far, failures included.
+   *
+   * Not "stored": a word whose recording the portal cannot serve is done
+   * with, and a bar that stalled on it would be reporting the wrong thing.
+   * What actually landed is in the outcome's AudioCounts.
+   */
+  audio: number
+  /**
+   * How many recordings this run has so far discovered it needs.
+   *
+   * Climbs as pages arrive rather than being known at the start: only a
+   * fetched page says which of its words carry audio, so this is the
+   * honest total -- "1,200 of 1,250 so far" -- not a prediction.
+   */
+  audioTotal: number
 }
 
 export interface SyncCounts {

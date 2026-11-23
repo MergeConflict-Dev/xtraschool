@@ -56,7 +56,7 @@ export function useSync(onSynced?: () => void): UseSync {
     async (options?: RunOptions) => {
       if (syncing) return
       setSyncing(true)
-      setProgress({ phase: 'words', done: 0, total: 0 })
+      setProgress({ phase: 'words', words: 0, wordsTotal: 0, audio: 0, audioTotal: 0 })
 
       const outcome = await window.examiner.syncNow()
 

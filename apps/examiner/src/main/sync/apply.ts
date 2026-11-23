@@ -136,8 +136,25 @@ export function applyDelta(db: Database, delta: SyncDelta, now: string): ApplyCo
   return counts
 }
 
-/** Words that should have audio on disk but do not yet. EX-011 plays these. */
-export function wordsNeedingAudio(db: Database): SyncWord[] {
+/**
+ * Words that should have audio on disk but do not yet. EX-011 plays these.
+ *
+ * `ids` narrows the answer to the words of one page, which is what the sync
+ * loop asks for: it fetches a page's recordings straight after applying the
+ * page, while the signed URLs in those rows are still young. Called without
+ * it, this reports every word still missing audio, which is how a run finds
+ * what slipped past it.
+ */
+export function wordsNeedingAudio(db: Database, ids?: readonly string[]): SyncWord[] {
+  // An empty page asks for nothing. Without this the `IN ()` below would be
+  // a syntax error, and "this page carried no words" is an ordinary thing
+  // for a delta of pure withdrawals to say.
+  if (ids !== undefined && ids.length === 0) return []
+
+  // A page is at most SYNC_PAGE_LIMIT rows, well inside SQLite's variable
+  // limit, so the ids are bound as parameters rather than pasted into SQL.
+  const filter = ids === undefined ? '' : `AND w.id IN (${ids.map(() => '?').join(', ')})`
+
   return db
     .prepare(
       `SELECT w.id, w.word, w.meaning, w.level, w.scope, w.version,
@@ -151,9 +168,10 @@ export function wordsNeedingAudio(db: Database): SyncWord[] {
         WHERE w.deleted_at IS NULL
           AND w.audio_url IS NOT NULL
           AND (a.word_id IS NULL OR a.sha256 <> w.audio_sha256)
+          ${filter}
         ORDER BY w.id`,
     )
-    .all() as SyncWord[]
+    .all(...(ids ?? [])) as SyncWord[]
 }
 
 /** Clears the local word list and the version. Used when the portal answers

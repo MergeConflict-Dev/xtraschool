@@ -2651,3 +2651,131 @@
   padding: 3px 9px;
   font-size: 12.5px;
 }
+
+/* --- Sync progress panel (EX-004) -------------------------------------
+ *
+ * Shown only while a sync is running. A full list takes minutes, and the
+ * panel is what tells an examiner the difference between working and hung.
+ */
+
+.syncpanel {
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.syncpanel__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.syncpanel__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.syncpanel__hint {
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.syncpanel__spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--brand) 25%, transparent);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: syncpanel-spin 900ms linear infinite;
+}
+
+@keyframes syncpanel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.syncpanel__note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.syncbar + .syncbar {
+  margin-top: 12px;
+}
+
+.syncbar__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.syncbar__label {
+  color: var(--text2);
+}
+
+/* Tabular figures so a counter climbing through thousands does not shuffle
+   the digits beside it on every page. */
+.syncbar__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.syncbar--active .syncbar__label,
+.syncbar--active .syncbar__count {
+  color: var(--brand);
+}
+
+.syncbar__track {
+  position: relative;
+  overflow: hidden;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--border) 70%, var(--panel));
+}
+
+.syncbar__fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand), var(--brand2));
+  transition: width 400ms ease;
+}
+
+/* No total yet, so no percentage: a stripe that travels says "working"
+   without claiming to know how far along it is. */
+.syncbar__track--unknown .syncbar__fill {
+  width: 35%;
+  animation: syncbar-slide 1400ms ease-in-out infinite;
+}
+
+@keyframes syncbar-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(340%);
+  }
+}
+
+/* An examiner who has turned motion down gets a still bar and the numbers,
+   which are the part that actually carries the information. */
+@media (prefers-reduced-motion: reduce) {
+  .syncpanel__spinner,
+  .syncbar__track--unknown .syncbar__fill {
+    animation: none;
+  }
+
+  .syncbar__fill {
+    transition: none;
+  }
+}
