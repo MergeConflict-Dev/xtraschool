@@ -108,6 +108,21 @@ def listing(
     if is_active is not None:
         stmt = stmt.where(User.is_active.is_(is_active))
 
+    if role != Role.EXAMINER:
+        # Examiner accounts are made by the Spell Bee desktop app's own
+        # sign-up, a few dozen a season, and nobody manages them from the
+        # portal's people list -- among the portal's staff they were noise.
+        # Hidden only when examiner is all they are: someone who is also an
+        # organiser is still one of the portal's people. Asking for the
+        # examiner role by name still lists them.
+        examiner = select(RoleGrant.id).where(
+            RoleGrant.user_id == User.id, RoleGrant.role == Role.EXAMINER
+        )
+        portal = select(RoleGrant.id).where(
+            RoleGrant.user_id == User.id, RoleGrant.role != Role.EXAMINER
+        )
+        stmt = stmt.where(~(examiner.exists() & ~portal.exists()))
+
     if role is not None:
         # EXISTS rather than a join: a user with the same role granted on
         # three evaluations is one person, and a join would list them three
