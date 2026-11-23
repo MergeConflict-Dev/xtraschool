@@ -17,6 +17,7 @@ import type {
 } from '../shared/sync'
 import type { DisplaySummary, OverlayCard, OverlayState } from '../shared/overlay'
 import type { WordPage, WordQuery } from '../shared/words'
+import type { Voice } from '../shared/voice'
 import {
   IpcChannel,
   type AppInfo,
@@ -48,10 +49,12 @@ const api: ExaminerApi = {
   listWords: (query: WordQuery) =>
     ipcRenderer.invoke(IpcChannel.wordsList, query) as Promise<WordPage>,
 
-  getWordAudio: (wordId) =>
-    ipcRenderer.invoke(IpcChannel.audioGet, wordId) as Promise<{
+  getWordAudio: (wordId, voice) =>
+    ipcRenderer.invoke(IpcChannel.audioGet, wordId, voice) as Promise<{
       bytes: Uint8Array
       hash: string
+      voice: Voice
+      fellBack?: boolean
     } | null>,
 
   sayPhrase: (text) =>
@@ -61,6 +64,9 @@ const api: ExaminerApi = {
     } | null>,
 
   resetAudio: () => ipcRenderer.invoke(IpcChannel.audioReset) as Promise<number>,
+
+  getVoice: () => ipcRenderer.invoke(IpcChannel.voiceGet) as Promise<Voice>,
+  setVoice: (voice) => ipcRenderer.invoke(IpcChannel.voiceSet, voice) as Promise<Voice>,
 
   getSyncState: () => ipcRenderer.invoke(IpcChannel.syncState) as Promise<SyncState>,
   syncNow: () => ipcRenderer.invoke(IpcChannel.syncNow) as Promise<SyncOutcome>,

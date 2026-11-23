@@ -16,9 +16,11 @@ CSRF-and-cookie scheme is for browsers and does not apply.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import datetime
 from typing import Annotated, Literal
 
+import structlog
 from fastapi import APIRouter, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,6 +30,10 @@ from extraschool_api.db import SessionDep
 from extraschool_api.models.word import Word
 from extraschool_api.routers.examiner_auth import BearerDep
 from extraschool_api.services import examiner_sync as service
+from extraschool_api.services.storage import ObjectStore, build_object_store
+from extraschool_api.settings import get_settings
+
+log = structlog.get_logger(__name__)
 
 router = APIRouter(prefix="/examiner", tags=["spellbee"])
 
@@ -62,7 +68,7 @@ class SyncWordOut(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def of(cls, word: Word) -> SyncWordOut:
+    def of(cls, word: Word, sign: Callable[[str], str | None] = lambda _key: None) -> SyncWordOut:
         return cls(
             id=word.id,
             word=word.word,
@@ -72,7 +78,11 @@ class SyncWordOut(BaseModel):
             class_number=word.class_number,
             scope=word.scope,
             version=word.version,
-            audio_url=None,
+            # Signed here rather than stored, because a signed URL expires
+            # and the laptop may sync a week after the row was written. The
+            # examiner downloads it, checks it against audio_hash and keeps
+            # the file; the URL is never kept.
+            audio_url=sign(word.audio_key) if word.audio_key else None,
             audio_hash=word.audio_hash,
             updated_at=word.updated_at,
         )
@@ -139,9 +149,32 @@ async def sync_delta(
 ) -> Envelope[SyncDeltaOut]:
     """Everything that changed after `since`, oldest first."""
     result = await service.delta(db, since=since, limit=limit)
+    # Built on first use, and only if some word in this page actually has a
+    # recording. Eagerly, an environment with no bucket configured -- which
+    # is every environment until the second voice is switched on -- made
+    # every sync fail, and a laptop that cannot sync cannot run a contest.
+    store: ObjectStore | None = None
+    unavailable = False
+
+    def sign(key: str) -> str | None:
+        nonlocal store, unavailable
+        if unavailable:
+            return None
+        try:
+            if store is None:
+                store = build_object_store(get_settings())
+            return store.download_url(key).url
+        except Exception:
+            # One bad key, or no storage at all, must not fail a sync page.
+            # The word arrives without a URL and the laptop speaks it in the
+            # British voice, which is the whole point of keeping both.
+            log.warning("sync_audio_url_failed", key=key)
+            unavailable = True
+            return None
+
     return envelope(
         SyncDeltaOut(
-            words=[SyncWordOut.of(w) for w in result.words],
+            words=[SyncWordOut.of(w, sign) for w in result.words],
             deleted=result.deleted,
             server_version=result.server_version,
             has_more=result.has_more,

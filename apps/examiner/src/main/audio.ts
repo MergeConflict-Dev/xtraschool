@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Database } from './db'
+import type { Voice } from '../shared/voice'
 
 /**
  * Handing a cached MP3 to the renderer (EX-011).
@@ -41,9 +42,15 @@ interface Row {
   sha256: string
 }
 
-export function readAudio(db: Database, directory: string, wordId: string): CachedAudio | null {
-  const row = db.prepare(`SELECT path, sha256 FROM audio WHERE word_id = ?`).get(wordId) as
-    Row | undefined
+export function readAudio(
+  db: Database,
+  directory: string,
+  wordId: string,
+  voice: Voice,
+): CachedAudio | null {
+  const row = db
+    .prepare(`SELECT path, sha256 FROM audio WHERE word_id = ? AND voice = ?`)
+    .get(wordId, voice) as Row | undefined
   if (!row) return null
 
   const full = join(directory, row.path)
@@ -51,7 +58,7 @@ export function readAudio(db: Database, directory: string, wordId: string): Cach
     // The row says we have it and the disk says otherwise. Somebody cleared
     // the folder, or a backup restored the database without the files.
     console.warn(`[audio] ${wordId}: recorded but missing from disk; will re-download`)
-    forget(db, wordId)
+    forget(db, wordId, voice)
     return null
   }
 
@@ -60,14 +67,14 @@ export function readAudio(db: Database, directory: string, wordId: string): Cach
     bytes = readFileSync(full)
   } catch (err) {
     console.warn(`[audio] ${wordId}: could not be read: ${String(err)}`)
-    forget(db, wordId)
+    forget(db, wordId, voice)
     return null
   }
 
   const digest = createHash('sha256').update(bytes).digest('hex')
   if (digest !== row.sha256) {
     console.warn(`[audio] ${wordId}: cached file does not match its hash; will re-download`)
-    forget(db, wordId)
+    forget(db, wordId, voice)
     return null
   }
 
@@ -81,8 +88,8 @@ export function readAudio(db: Database, directory: string, wordId: string): Cach
  * when nothing is playing, whereas this can be called in the middle of a
  * session with the player holding a handle to it.
  */
-function forget(db: Database, wordId: string): void {
-  db.prepare(`DELETE FROM audio WHERE word_id = ?`).run(wordId)
+function forget(db: Database, wordId: string, voice: Voice): void {
+  db.prepare(`DELETE FROM audio WHERE word_id = ? AND voice = ?`).run(wordId, voice)
 }
 
 export { forget as forgetAudio }

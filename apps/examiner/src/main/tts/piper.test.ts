@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { forSynthesis, keyFor, PIPELINE, Piper, VOICE } from './piper'
+import { LEAD_IN_MS } from './wav'
 
 /**
  * Speaking a word locally.
@@ -230,4 +231,110 @@ describe.skipIf(!haveBinary)('with the real binary', () => {
 
     piper.stop()
   }, 30_000)
+})
+
+describe.skipIf(!haveBinary)('speaking the same word twice over', () => {
+  /**
+   * The fault this covers was found in use on 2026-11-23, and only ever on
+   * a word's first synthesis.
+   *
+   * piper prints the output path on stdout, and that can arrive across two
+   * chunks, or alongside the process exit. Both handlers ran the
+   * post-processing, so two read-modify-write cycles overlapped on one
+   * file: one read what the other had already truncated, and the word came
+   * back as a torn wav the player refused with "no supported source".
+   * Afterwards the file on disk was perfectly valid, because the last
+   * writer won -- which is why inspecting it gave nothing away.
+   */
+
+  it('produces a wav the whole way through, every time', async () => {
+    const piper = new Piper({ resources: RESOURCES, audioDir: dir })
+
+    for (const word of ['Nefarious', 'Deference', 'Abattoir']) {
+      const path = await piper.say(word)
+      expect(path).not.toBeNull()
+
+      const bytes = readFileSync(path!)
+      // The three things a torn file fails: the magic, and the two sizes
+      // the header promises.
+      expect(bytes.subarray(0, 4).toString()).toBe('RIFF')
+      expect(bytes.readUInt32LE(4)).toBe(bytes.byteLength - 8)
+      expect(bytes.readUInt32LE(40)).toBe(bytes.byteLength - 44)
+    }
+  })
+
+  it('pads and levels once, not twice', async () => {
+    // Polishing an already-polished file would pad it again. Two lead-ins
+    // is not a broken word, which is what makes it the kind of thing that
+    // ships: 400 ms of silence in front of every word, and nobody can say
+    // why the round feels slow.
+    const piper = new Piper({ resources: RESOURCES, audioDir: dir })
+    const path = await piper.say('Elephant')
+    const bytes = readFileSync(path!)
+
+    const rate = bytes.readUInt32LE(24)
+    const lead = Math.round((rate * LEAD_IN_MS) / 1000)
+    let silent = 0
+    while (silent < lead * 3 && bytes.readInt16LE(44 + silent * 2) === 0) silent += 1
+
+    expect(silent).toBeGreaterThanOrEqual(lead)
+    expect(silent).toBeLessThan(lead * 2)
+  })
+})
+
+describe.skipIf(!haveBinary)('asking for the same word twice at once', () => {
+  /**
+   * The fault this covers was reported from use on 2026-11-23 and took
+   * three wrong diagnoses to find.
+   *
+   * `say` returned the path as soon as the file *existed*. piper creates
+   * it, and the padding and levelling then rewrite it -- and a rewrite
+   * truncates to zero before it writes. A second request landing in that
+   * window got the path to an empty file, and the caller read nothing: the
+   * word was silent with "no supported source" while the finished file on
+   * disk was perfectly good.
+   *
+   * StrictMode's double mount made two requests for the first word of a
+   * session routine, which is why it presented as a fault in the Indian
+   * voice -- that is the path where nothing is cached and every word is
+   * spoken for the first time.
+   */
+
+  it('gives both callers the whole file, never a half-written one', async () => {
+    // The second caller has to arrive *after* piper has created the file
+    // and *while* the padding and levelling are rewriting it. Two calls
+    // started together both miss that window -- they queue behind each
+    // other -- so this waits for the file to appear before asking again.
+    const piper = new Piper({ resources: RESOURCES, audioDir: dir })
+    const target = join(dir, `${keyFor('Ombudsman')}.wav`)
+
+    const first = piper.say('Ombudsman')
+    while (!existsSync(target)) await new Promise((r) => setTimeout(r, 1))
+    const b = await piper.say('Ombudsman')
+    const a = await first
+
+    expect(a).toBe(b)
+    for (const path of [a, b]) {
+      const bytes = readFileSync(path!)
+      expect(bytes.byteLength).toBeGreaterThan(0)
+      expect(bytes.subarray(0, 4).toString()).toBe('RIFF')
+      expect(bytes.readUInt32LE(4)).toBe(bytes.byteLength - 8)
+    }
+  })
+
+  it('speaks it once, however many ask', async () => {
+    const piper = new Piper({ resources: RESOURCES, audioDir: dir })
+
+    const paths = await Promise.all(Array.from({ length: 4 }, () => piper.say('Maudlin')))
+
+    expect(new Set(paths).size).toBe(1)
+    const bytes = readFileSync(paths[0]!)
+    // Spoken twice over, the second pass would pad the first pass's
+    // output again. Same check as the lead-in test: one lead-in, not two.
+    const rate = bytes.readUInt32LE(24)
+    const lead = Math.round((rate * LEAD_IN_MS) / 1000)
+    let silent = 0
+    while (silent < lead * 3 && bytes.readInt16LE(44 + silent * 2) === 0) silent += 1
+    expect(silent).toBeLessThan(lead * 2)
+  })
 })

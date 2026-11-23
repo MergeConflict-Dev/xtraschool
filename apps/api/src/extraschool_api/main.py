@@ -39,10 +39,17 @@ from extraschool_api.routers import (
     words,
 )
 
-# Imported for the side effect of registering its @task handler. A handler
-# that nothing imports is a 404 from the queue, which Cloud Tasks reads as
-# permanent -- the mail would simply never be sent and nothing would say so.
+# Imported for the side effect of registering their @task handlers. A
+# handler that nothing imports is a 404 from the queue, which Cloud Tasks
+# reads as permanent -- the mail would simply never be sent and nothing
+# would say so.
+#
+# word_audio joined on 2026-11-23, after exactly that: adding a word in
+# the portal queued `generate_word_audio`, the name was not registered
+# because nothing imported the module, and the word was saved with no
+# recording and no error anywhere.
 from extraschool_api.services import mail_queue as _mail_queue  # noqa: F401
+from extraschool_api.services import word_audio as _word_audio  # noqa: F401
 from extraschool_api.settings import Settings, get_settings
 
 # Tags carry into the generated TypeScript client as namespaces, so these are

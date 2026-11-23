@@ -107,10 +107,13 @@ export async function downloadOne(
       writeFileSync(temp, bytes)
       renameSync(temp, target)
 
+      // 'indian': a download can only ever be the voice the portal
+      // generates. Piper's output never travels, so nothing else can
+      // arrive on this path.
       db.prepare(
-        `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (word_id) DO UPDATE SET
+        `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+         VALUES (?, 'indian', ?, ?, ?, ?)
+         ON CONFLICT (word_id, voice) DO UPDATE SET
            path = excluded.path, bytes = excluded.bytes,
            sha256 = excluded.sha256, fetched_at = excluded.fetched_at`,
       ).run(word.id, relative, bytes.byteLength, digest, now)

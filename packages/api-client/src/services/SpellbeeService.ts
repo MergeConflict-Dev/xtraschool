@@ -4,6 +4,7 @@
 /* eslint-disable */
 import type { Body_import_words } from '../models/Body_import_words';
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
+import type { Envelope_AudioProgressOut_ } from '../models/Envelope_AudioProgressOut_';
 import type { Envelope_ExamSessionDetailOut_ } from '../models/Envelope_ExamSessionDetailOut_';
 import type { Envelope_ImportReportOut_ } from '../models/Envelope_ImportReportOut_';
 import type { Envelope_MeOut_ } from '../models/Envelope_MeOut_';
@@ -499,6 +500,28 @@ export class SpellbeeService {
       errors: {
         422: `Validation Error`,
       },
+    });
+  }
+  /**
+   * How much of the list has been spoken
+   * Two numbers, polled by the portal while generation is in flight.
+   *
+   * Deliberately cheap. This is the one endpoint here that something asks
+   * again every few seconds, so it is a single aggregate over an indexed
+   * predicate and it does not reuse `/stats`, whose second query lists the
+   * distinct classes for the filter bar -- work nobody polling for
+   * progress has any use for.
+   *
+   * Declared before /{word_id} for the reason /stats spells out: FastAPI
+   * matches in declaration order, and after it this would be shadowed by
+   * the UUID path and fail as a 422 about an invalid UUID.
+   * @returns Envelope_AudioProgressOut_ Successful Response
+   * @throws ApiError
+   */
+  public audioProgress(): CancelablePromise<Envelope_AudioProgressOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/words/audio',
     });
   }
   /**

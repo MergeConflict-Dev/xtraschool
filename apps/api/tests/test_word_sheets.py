@@ -54,6 +54,27 @@ async def upload(client: AsyncClient, data: bytes, *, dry_run: bool = False) -> 
     return response.json()["data"]
 
 
+@pytest.fixture
+def queued(monkeypatch: pytest.MonkeyPatch):
+    """What was put on the queue, without running it.
+
+    The test queue is the inline one, which runs a job the moment it is
+    enqueued -- deliberately, so a broken handler fails in the test that
+    enqueued it. Here that would mean a real call to Google for every word
+    an import touches, so the enqueue is recorded instead.
+    """
+    from extraschool_api.services import tasks as task_module
+
+    calls: list[dict] = []
+
+    async def record(self, name, payload=None, *, key=None, delay=None):
+        calls.append({"name": name, "payload": payload, "key": key})
+        return key or name
+
+    monkeypatch.setattr(task_module.InlineQueue, "enqueue", record)
+    return lambda: calls
+
+
 def rows_of(data: bytes) -> list[tuple]:
     wb = load_workbook(BytesIO(data))
     return list(wb.active.iter_rows(values_only=True))
@@ -595,10 +616,88 @@ class TestExportEndpoint:
 
 
 class TestQueueingAudio:
-    def test_is_a_named_no_op_until_pt_039(self) -> None:
-        # A named function rather than a `# TODO`, so landing PT-039 and
-        # SH-016 is a change to one place rather than a hunt.
-        from extraschool_api.services.words import queue_audio
+    """Landed 2026-11-23. It was a named no-op while no handler existed.
 
-        assert queue_audio([]) is None
-        assert queue_audio(["atlas"]) is None
+    Without this, a word added in the portal is only ever spoken in the
+    British voice: nothing would generate the Indian recording until
+    somebody remembered to run a backfill, which is exactly the kind of
+    thing that is remembered the day after a contest.
+    """
+
+    async def test_an_imported_word_is_queued_to_be_spoken(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        await upload(client, book([["atlas", "A book of maps.", 1, "state"]]))
+        assert [j["name"] for j in queued()] == ["generate_word_audio"]
+
+    async def test_a_dry_run_queues_nothing(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        # Nothing was written, so there is nothing to speak. A job here
+        # would generate audio for a word the database never kept.
+        await upload(client, book([["atlas", "", 1, "state"]]), dry_run=True)
+        assert queued() == []
+
+    async def test_a_reimport_that_changes_nothing_queues_nothing(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        # The same rule the version trigger follows: an import that
+        # re-saves unchanged rows must cost nothing. Paying Google to say
+        # the same word again is this file's version of that.
+        data = book([["atlas", "A book of maps.", 1, "state"]])
+        await upload(client, data)
+        before = len(queued())
+        await upload(client, data)
+        assert len(queued()) == before
+
+    async def test_a_big_import_queues_one_backfill_not_one_job_per_word(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        """Each enqueue is its own Cloud Tasks call.
+
+        One per word would mean thousands of them inside the upload
+        request -- a timeout rather than a slow import. The backfill looks
+        for exactly these words, since a word with no recording is what it
+        selects, and works through them a page at a time.
+        """
+        from extraschool_api.services.words import BULK
+
+        rows = [[f"word{n:04d}", "", 1, "state"] for n in range(BULK + 5)]
+        await upload(client, book(rows))
+
+        jobs = queued()
+        assert [j["name"] for j in jobs] == ["backfill_word_audio"]
+
+    async def test_a_small_import_still_names_each_word(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        await upload(client, book([["atlas", "", 1, "state"], ["beacon", "", 1, "state"]]))
+        assert [j["name"] for j in queued()] == ["generate_word_audio"] * 2
+
+    async def test_a_changed_spelling_arrives_as_a_new_word(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        """A spreadsheet cannot rename a word, and that is worth pinning.
+
+        Rows are matched on (word, class, scope), so a corrected spelling
+        is a different key: it is added, and the old word stays until
+        somebody withdraws it. Which means the new one needs speaking and
+        the old one needs nothing.
+        """
+        await upload(client, book([["atlas", "A book of maps.", 2, "state"]]))
+        before = len(queued())
+
+        await upload(client, book([["atlass", "A book of maps.", 2, "state"]]))
+
+        words = sorted(w["word"] for w in (await client.get(WORDS)).json()["data"])
+        assert words == ["ATLAS", "ATLASS"] or words == ["atlas", "atlass"]
+        assert len(queued()) == before + 1
+
+    async def test_a_corrected_meaning_is_not_respoken(
+        self, client: AsyncClient, signed_in: User, queued
+    ) -> None:
+        # A meaning does not change how a word sounds.
+        await upload(client, book([["atlas", "Old.", 2, "state"]]))
+        before = len(queued())
+        await upload(client, book([["atlas", "A book of maps.", 2, "state"]]))
+        assert len(queued()) == before

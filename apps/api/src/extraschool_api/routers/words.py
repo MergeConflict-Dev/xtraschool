@@ -28,7 +28,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from extraschool_api.api.deps import Principal, require
+from extraschool_api.api.deps import Principal, TaskQueueDep, require
 from extraschool_api.api.envelope import Envelope, Page, envelope
 from extraschool_api.api.errors import ErrorCode, ProblemError
 from extraschool_api.api.pagination import (
@@ -49,6 +49,7 @@ from extraschool_api.models.word import (
     Word,
 )
 from extraschool_api.security.permissions import Permission
+from extraschool_api.services import word_audio
 from extraschool_api.services import word_sheets as sheets
 from extraschool_api.services import words as service
 
@@ -274,6 +275,66 @@ async def word_stats(
     return envelope(WordCountsOut(**counts), _rid(request))
 
 
+class AudioProgressOut(BaseModel):
+    """Whether every word that is ever spoken aloud has its recording yet.
+
+    Unfiltered, unlike the counts above the table, and that is the point:
+    the question it answers is "is the list ready to run a contest on",
+    and an answer narrowed to the filter would say yes while another
+    class was still being generated.
+    """
+
+    #: How many of them have a stored recording.
+    spoken: int
+    #: Words that are ever spoken aloud. The national first round is read
+    #: from a transcription and never played, so it is not counted here.
+    speakable: int
+    #: `speakable - spoken`, served rather than subtracted in the browser
+    #: so the three numbers cannot disagree.
+    pending: int
+    #: Words that are never played, and so are neither waiting nor
+    #: missing. The portal shows this beside the word count, which is
+    #: larger: without it, a list of 600 reporting "480 of 480" reads as
+    #: 120 words gone astray.
+    never_played: int
+    done: bool
+
+
+@router.get(
+    "/audio",
+    summary="How much of the list has been spoken",
+    response_model=Envelope[AudioProgressOut],
+)
+async def audio_progress(
+    request: Request,
+    session: SessionDep,
+    _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
+) -> Envelope[AudioProgressOut]:
+    """Two numbers, polled by the portal while generation is in flight.
+
+    Deliberately cheap. This is the one endpoint here that something asks
+    again every few seconds, so it is a single aggregate over an indexed
+    predicate and it does not reuse `/stats`, whose second query lists the
+    distinct classes for the filter bar -- work nobody polling for
+    progress has any use for.
+
+    Declared before /{word_id} for the reason /stats spells out: FastAPI
+    matches in declaration order, and after it this would be shadowed by
+    the UUID path and fail as a 422 about an invalid UUID.
+    """
+    progress = await word_audio.audio_progress(session)
+    return envelope(
+        AudioProgressOut(
+            spoken=progress.spoken,
+            speakable=progress.speakable,
+            pending=progress.pending,
+            never_played=progress.never_played,
+            done=progress.done,
+        ),
+        _rid(request),
+    )
+
+
 @router.get("/template", summary="Download an import template")
 async def word_template(
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
@@ -331,6 +392,7 @@ async def import_words(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    queue: TaskQueueDep,
     file: Annotated[UploadFile, File(description="An .xlsx file.")],
     dry_run: Annotated[
         bool, Query(description="Validate and report without writing anything.")
@@ -349,7 +411,7 @@ async def import_words(
     """
     data = await read_upload(file)
     try:
-        report = await service.import_words(session, data, dry_run=dry_run)
+        report = await service.import_words(session, data, dry_run=dry_run, queue=queue)
     except sheets.SheetError as exc:
         # The message is written for the person holding the file.
         raise ProblemError(422, ErrorCode.UNPROCESSABLE, str(exc)) from exc
@@ -381,10 +443,12 @@ async def create_word(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    queue: TaskQueueDep,
     body: WordIn,
 ) -> Envelope[WordOut]:
     row = await service.create_word(
         session,
+        queue=queue,
         word=body.word,
         meaning=body.meaning,
         phonetic=body.phonetic,
@@ -400,12 +464,15 @@ async def update_word(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    queue: TaskQueueDep,
     word_id: uuid.UUID,
     body: WordPatch,
 ) -> Envelope[WordOut]:
     # exclude_unset, not exclude_none: `{"meaning": null}` clears the meaning
     # and `{}` changes nothing, and the two have to stay distinguishable.
-    row = await service.update_word(session, word_id, body.model_dump(exclude_unset=True))
+    row = await service.update_word(
+        session, word_id, body.model_dump(exclude_unset=True), queue=queue
+    )
     return envelope(WordOut.of(row), _rid(request))
 
 

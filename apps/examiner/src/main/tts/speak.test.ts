@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -58,7 +59,7 @@ describe('readOrSpeak', () => {
     addWord('w-1', 'atlas')
     const { piper, say } = stubPiper()
 
-    const audio = await readOrSpeak(db, piper, dir, 'w-1', () => NOW)
+    const audio = await readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)
 
     expect(audio).not.toBeNull()
     expect(audio!.bytes.length).toBeGreaterThan(0)
@@ -71,8 +72,8 @@ describe('readOrSpeak', () => {
     addWord('w-1', 'atlas')
     const { piper, say } = stubPiper()
 
-    await readOrSpeak(db, piper, dir, 'w-1', () => NOW)
-    await readOrSpeak(db, piper, dir, 'w-1', () => NOW)
+    await readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)
+    await readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)
 
     expect(say).toHaveBeenCalledTimes(1)
     const row = db.prepare(`SELECT path, bytes, sha256 FROM audio WHERE word_id = 'w-1'`).get() as {
@@ -87,7 +88,7 @@ describe('readOrSpeak', () => {
   it('answers null for a word this machine does not have', async () => {
     const { piper, say } = stubPiper()
 
-    await expect(readOrSpeak(db, piper, dir, 'missing', () => NOW)).resolves.toBeNull()
+    await expect(readOrSpeak(db, piper, dir, 'missing', 'british', () => NOW)).resolves.toBeNull()
     expect(say).not.toHaveBeenCalled()
   })
 
@@ -98,7 +99,7 @@ describe('readOrSpeak', () => {
     db.prepare(`UPDATE words SET deleted_at = ? WHERE id = 'w-1'`).run(NOW)
     const { piper, say } = stubPiper()
 
-    await expect(readOrSpeak(db, piper, dir, 'w-1', () => NOW)).resolves.toBeNull()
+    await expect(readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)).resolves.toBeNull()
     expect(say).not.toHaveBeenCalled()
   })
 
@@ -108,14 +109,14 @@ describe('readOrSpeak', () => {
     addWord('w-1', 'atlas')
     const { piper } = stubPiper(() => Promise.resolve(null))
 
-    await expect(readOrSpeak(db, piper, dir, 'w-1', () => NOW)).resolves.toBeNull()
+    await expect(readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)).resolves.toBeNull()
   })
 
   it('survives a synthesis that produces an unreadable file', async () => {
     addWord('w-1', 'atlas')
     const { piper } = stubPiper(() => Promise.resolve(join(dir, 'does-not-exist.wav')))
 
-    await expect(readOrSpeak(db, piper, dir, 'w-1', () => NOW)).resolves.toBeNull()
+    await expect(readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)).resolves.toBeNull()
     // Nothing recorded, so the next attempt tries again rather than serving
     // a row that points at nothing.
     const row = db.prepare(`SELECT count(*) AS n FROM audio`).get() as { n: number }
@@ -200,5 +201,83 @@ describe('speakPhrase', () => {
     await speakPhrase(piper, dir, 'one\ntwo')
 
     expect(say).toHaveBeenCalledWith('one two')
+  })
+})
+
+describe('two voices', () => {
+  /**
+   * The examiner picks British or Indian on the stage. British is Piper,
+   * here; Indian is downloaded. Asked for a voice this machine does not
+   * have, one word is spoken in the other and the caller is told so.
+   */
+
+  function addIndian(id: string, bytes = Buffer.from('ID3 pretend-mp3')) {
+    const name = `${id}-indian.mp3`
+    writeFileSync(join(dir, name), bytes)
+    db.prepare(
+      `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+       VALUES (?, 'indian', ?, ?, ?, ?)`,
+    ).run(id, name, bytes.byteLength, createHash('sha256').update(bytes).digest('hex'), NOW)
+    return bytes
+  }
+
+  it('serves the Indian recording when it is there', async () => {
+    addWord('w-1', 'elephant')
+    const bytes = addIndian('w-1')
+    const { piper, say } = stubPiper()
+
+    const got = await readOrSpeak(db, piper, dir, 'w-1', 'indian', () => NOW)
+
+    expect(got?.voice).toBe('indian')
+    expect(Buffer.from(got!.bytes)).toEqual(bytes)
+    expect(say).not.toHaveBeenCalled()
+  })
+
+  it('falls back to Piper for a word with no Indian recording', async () => {
+    addWord('w-1', 'nefarious')
+    const { piper, say } = stubPiper()
+
+    const got = await readOrSpeak(db, piper, dir, 'w-1', 'indian', () => NOW)
+
+    expect(say).toHaveBeenCalledWith('nefarious')
+    expect(got?.voice).toBe('british')
+    expect(got?.fellBack).toBe(true)
+  })
+
+  it('hands back audio the player can actually decode', async () => {
+    // Found in use on 2026-11-23: the fallback logged that it was speaking
+    // in British and the stage then played nothing at all, with
+    // "no supported source". Whatever comes back has to BE the wav.
+    addWord('w-1', 'nefarious')
+    const { piper } = stubPiper()
+
+    const got = await readOrSpeak(db, piper, dir, 'w-1', 'indian', () => NOW)
+
+    expect(got).not.toBeNull()
+    expect(got!.bytes.byteLength).toBeGreaterThan(0)
+    expect(Buffer.from(got!.bytes.subarray(0, 4)).toString()).toBe('RIFF')
+  })
+
+  it('keeps both recordings, so switching back does not respeak', async () => {
+    addWord('w-1', 'elephant')
+    addIndian('w-1')
+    const { piper, say } = stubPiper()
+
+    await readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)
+    expect(say).toHaveBeenCalledOnce()
+
+    const indian = await readOrSpeak(db, piper, dir, 'w-1', 'indian', () => NOW)
+    expect(indian?.voice).toBe('indian')
+    // Still once: the British one it just made did not displace the Indian
+    // one, which is what the voice column in `audio` exists for.
+    expect(say).toHaveBeenCalledOnce()
+  })
+
+  it('does not claim a fallback when British was what was asked for', async () => {
+    addWord('w-1', 'elephant')
+    const { piper } = stubPiper()
+
+    const got = await readOrSpeak(db, piper, dir, 'w-1', 'british', () => NOW)
+    expect(got?.fellBack).toBeFalsy()
   })
 })

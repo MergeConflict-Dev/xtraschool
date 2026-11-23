@@ -44,8 +44,8 @@ afterEach(() => {
 
 function record(path: string, hash = HASH): void {
   db.prepare(
-    `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at)
-     VALUES ('w-1', ?, ?, ?, '2026-11-11T00:00:00.000Z')`,
+    `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+     VALUES ('w-1', 'british', ?, ?, ?, '2026-11-11T00:00:00.000Z')`,
   ).run(path, BYTES.byteLength, hash)
 }
 
@@ -59,18 +59,18 @@ describe('reading cached audio', () => {
     writeFileSync(join(audioDir, 'a.mp3'), BYTES)
     record('a.mp3')
 
-    const found = readAudio(db, audioDir, 'w-1')
+    const found = readAudio(db, audioDir, 'w-1', 'british')
     expect(found).not.toBeNull()
     expect(Buffer.from(found!.bytes)).toEqual(BYTES)
     expect(found!.hash).toBe(HASH)
   })
 
   it('returns null for a word with no recording', () => {
-    expect(readAudio(db, audioDir, 'w-1')).toBeNull()
+    expect(readAudio(db, audioDir, 'w-1', 'british')).toBeNull()
   })
 
   it('returns null for a word that does not exist', () => {
-    expect(readAudio(db, audioDir, 'nobody')).toBeNull()
+    expect(readAudio(db, audioDir, 'nobody', 'british')).toBeNull()
   })
 
   it('forgets a row whose file is not on disk', () => {
@@ -78,7 +78,7 @@ describe('reading cached audio', () => {
     // without the files. Dropping the row is what makes the next sync
     // fetch it again.
     record('missing.mp3')
-    expect(readAudio(db, audioDir, 'w-1')).toBeNull()
+    expect(readAudio(db, audioDir, 'w-1', 'british')).toBeNull()
     expect(cachedRows()).toBe(0)
   })
 
@@ -86,7 +86,7 @@ describe('reading cached audio', () => {
     writeFileSync(join(audioDir, 'a.mp3'), Buffer.from('a different file entirely'))
     record('a.mp3')
 
-    expect(readAudio(db, audioDir, 'w-1')).toBeNull()
+    expect(readAudio(db, audioDir, 'w-1', 'british')).toBeNull()
     expect(cachedRows()).toBe(0)
   })
 
@@ -95,7 +95,7 @@ describe('reading cached audio', () => {
     // be called mid-session with the player holding a handle to the file.
     writeFileSync(join(audioDir, 'a.mp3'), Buffer.from('wrong'))
     record('a.mp3')
-    readAudio(db, audioDir, 'w-1')
+    readAudio(db, audioDir, 'w-1', 'british')
 
     expect(existsSync(join(audioDir, 'a.mp3'))).toBe(true)
   })
@@ -103,14 +103,14 @@ describe('reading cached audio', () => {
   it('does not forget a good row', () => {
     writeFileSync(join(audioDir, 'a.mp3'), BYTES)
     record('a.mp3')
-    readAudio(db, audioDir, 'w-1')
+    readAudio(db, audioDir, 'w-1', 'british')
     expect(cachedRows()).toBe(1)
   })
 
   it('reads a second time after a good read', () => {
     writeFileSync(join(audioDir, 'a.mp3'), BYTES)
     record('a.mp3')
-    expect(readAudio(db, audioDir, 'w-1')).not.toBeNull()
-    expect(readAudio(db, audioDir, 'w-1')).not.toBeNull()
+    expect(readAudio(db, audioDir, 'w-1', 'british')).not.toBeNull()
+    expect(readAudio(db, audioDir, 'w-1', 'british')).not.toBeNull()
   })
 })

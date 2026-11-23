@@ -28,6 +28,7 @@ import { join } from 'node:path'
 import { cleanPhrase } from '../../shared/tts'
 import type { Database } from '../db'
 import { readAudio, type CachedAudio } from '../audio'
+import { DEFAULT_VOICE, type Voice } from '../../shared/voice'
 import type { Piper } from './piper'
 
 /** Relative to the audio directory, matching sync/audio.ts's convention. */
@@ -44,6 +45,19 @@ interface WordRow {
 }
 
 /**
+ * A word's audio, and which voice actually said it.
+ *
+ * `voice` is not always the one that was asked for: an Indian recording
+ * that has not been downloaded yet falls back to Piper for that word
+ * alone. `fellBack` says so, so the stage can show it rather than leaving
+ * the examiner to wonder why one word sounded different.
+ */
+export interface SpokenWord extends CachedAudio {
+  voice: Voice
+  fellBack?: boolean
+}
+
+/**
  * The cached audio for a word, speaking it first if it is not there yet.
  *
  * Returns null when the word is unknown, Piper is unavailable, or synthesis
@@ -54,11 +68,24 @@ export async function readOrSpeak(
   piper: Piper,
   directory: string,
   wordId: string,
+  wanted: Voice = DEFAULT_VOICE,
   now: () => string = () => new Date().toISOString(),
-): Promise<CachedAudio | null> {
-  // Already have it, and it passed its hash check.
-  const cached = readAudio(db, directory, wordId)
-  if (cached) return cached
+): Promise<SpokenWord | null> {
+  // The chosen voice first. Asked for the Indian one, this is the only
+  // place it can come from: the portal generated it and sync downloaded
+  // it, and nothing on this machine can make one.
+  const chosen = readAudio(db, directory, wordId, wanted)
+  if (chosen) return { ...chosen, voice: wanted }
+
+  // Falling back, and saying so. The alternative -- quietly speaking in the
+  // other voice -- is what the old "recording first, Piper second" rule
+  // did, and with two voices to choose from that is no longer a fallback
+  // but a silent override: the examiner picks Indian, hears British, and
+  // has nothing on screen to explain it. The stage shows this.
+  const fellBack = wanted !== DEFAULT_VOICE
+
+  const british = readAudio(db, directory, wordId, DEFAULT_VOICE)
+  if (british) return { ...british, voice: DEFAULT_VOICE, fellBack }
 
   const row = db
     .prepare(`SELECT word FROM words WHERE id = ? AND deleted_at IS NULL`)
@@ -71,6 +98,10 @@ export async function readOrSpeak(
   if (!piper.available) {
     console.warn(`[tts] ${row.word}: Piper is not installed; run fetch:piper`)
     return null
+  }
+
+  if (fellBack) {
+    console.warn(`[tts] ${row.word}: no Indian recording on this machine; speaking it in British`)
   }
 
   const spoken = await piper.say(row.word)
@@ -91,15 +122,18 @@ export async function readOrSpeak(
     await writeFile(temp, bytes)
     await rename(temp, target)
 
+    // Always stored as the British voice, because Piper is the only thing
+    // that made it. Storing it under the asked-for voice would mean the
+    // next sync's real Indian recording could never land beside it.
     db.prepare(
-      `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at)
-       VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (word_id) DO UPDATE SET
+      `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (word_id, voice) DO UPDATE SET
          path = excluded.path, bytes = excluded.bytes,
          sha256 = excluded.sha256, fetched_at = excluded.fetched_at`,
-    ).run(wordId, relative, bytes.byteLength, digest, now())
+    ).run(wordId, DEFAULT_VOICE, relative, bytes.byteLength, digest, now())
 
-    return { bytes, hash: digest }
+    return { bytes, hash: digest, voice: DEFAULT_VOICE, fellBack }
   } catch (err) {
     console.warn(`[tts] ${row.word}: could not store the spoken word: ${String(err)}`)
     return null

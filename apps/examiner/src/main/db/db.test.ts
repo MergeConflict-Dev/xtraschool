@@ -130,8 +130,11 @@ describe('schema', () => {
 
     expect(() =>
       db
-        .prepare(`INSERT INTO audio (word_id, path, bytes, sha256, fetched_at) VALUES (?,?,?,?,?)`)
-        .run(999, 'a.mp3', 1, 'x', 'now'),
+        .prepare(
+          `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+           VALUES (?,?,?,?,?,?)`,
+        )
+        .run(999, 'british', 'a.mp3', 1, 'x', 'now'),
     ).toThrow(/FOREIGN KEY/i)
 
     closeDatabase(db)
@@ -283,11 +286,12 @@ describe('migration 2: word ids become text', () => {
     const db = buildV1(file)
     seedV1(db)
 
-    // A v1 database is four migrations behind: words gained a class (3),
+    // A v1 database is five migrations behind: words gained a class (3),
     // the cached audio was cleared so every word is spoken again with the
-    // full stop that stops Piper clipping its last phoneme (4), and words
-    // gained a phonetic spelling for the national first round (5).
-    expect(migrate(db)).toEqual([2, 3, 4, 5])
+    // full stop that stops Piper clipping its last phoneme (4), words
+    // gained a phonetic spelling for the national first round (5), and the
+    // audio table gained a voice so a word can hold a recording of each (6).
+    expect(migrate(db)).toEqual([2, 3, 4, 5, 6])
 
     const word = db.prepare(`SELECT id, typeof(id) AS t, word, version FROM words`).get() as {
       id: string

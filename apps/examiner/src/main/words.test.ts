@@ -210,7 +210,8 @@ describe('listing words', () => {
         id,
       )
       db.prepare(
-        `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at) VALUES (?,?,?,?,?)`,
+        `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+       VALUES (?,'indian',?,?,?,?)`,
       ).run(id, 'a.mp3', 10, 'a'.repeat(64), '2026-11-11T00:00:00.000Z')
       expect(query().rows[0]).toMatchObject({ hasAudio: true, cached: true })
     })

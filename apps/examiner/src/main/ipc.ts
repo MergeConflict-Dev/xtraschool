@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { app, dialog, ipcMain, shell } from 'electron'
 
-import { AppStateKey, readFlag, writeFlag } from './db/app-state'
+import { AppStateKey, readFlag, writeFlag, readText, writeText } from './db/app-state'
 import type { Piper } from './tts/piper'
 import { readOrSpeak, speakPhrase } from './tts/speak'
 import {
@@ -46,6 +46,7 @@ import {
 } from './overlay'
 import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
+import { asVoice } from '../shared/voice'
 
 /**
  * Every handler the renderer can reach, registered in one place.
@@ -189,8 +190,10 @@ export function registerIpc({
   // `preload`, for the next one -- so prefetching the next word's audio is
   // the prefetch that already existed, now warming a synthesis instead of a
   // download.
-  ipcMain.handle(IpcChannel.audioGet, async (_event, wordId: unknown) =>
-    typeof wordId === 'string' ? await readOrSpeak(db, piper, sync.audioDir, wordId) : null,
+  ipcMain.handle(IpcChannel.audioGet, async (_event, wordId: unknown, voice: unknown) =>
+    typeof wordId === 'string'
+      ? await readOrSpeak(db, piper, sync.audioDir, wordId, asVoice(voice))
+      : null,
   )
 
   // The pre-flight's sound check. It cannot go through audio:get, which
@@ -204,6 +207,16 @@ export function registerIpc({
   // change under a child. Here the words would survive and only the
   // recordings would go, but the first word after it would be a synthesis
   // rather than a file, and the moment not to find that out is in a hall.
+  ipcMain.handle(IpcChannel.voiceGet, () => asVoice(readText(db, AppStateKey.voice)))
+
+  ipcMain.handle(IpcChannel.voiceSet, (_event, value: unknown) => {
+    // Narrowed rather than trusted: this ends up deciding what a room full
+    // of children hears, and the renderer is not the authority on it.
+    const voice = asVoice(value)
+    writeText(db, AppStateKey.voice, voice, new Date().toISOString())
+    return voice
+  })
+
   ipcMain.handle(IpcChannel.audioReset, async () => {
     if (exam.current() !== null) return 0
     return await piper.clearCache()

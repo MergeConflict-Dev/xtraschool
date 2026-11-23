@@ -578,3 +578,30 @@ class TestVerification:
         async def _handler(session, payload, settings) -> None: ...
 
         assert (await client.post(f"{TASKS}/{name}", json={})).status_code == 200
+
+
+class TestEveryHandlerIsReachable:
+    """A handler nothing imports is a 404 the queue treats as permanent.
+
+    Found on 2026-11-23: adding a word in the portal enqueued
+    `generate_word_audio`, the name was not registered because nothing
+    imported the module that declares it, and the word was saved with no
+    recording and no error anywhere. The decorator had run in the tests,
+    which import the module directly, so the suite was green throughout.
+    """
+
+    def test_the_app_registers_every_name_the_code_enqueues(self) -> None:
+        import extraschool_api.main  # noqa: F401  (registers the handlers)
+        from extraschool_api.services.tasks import registered
+
+        # Every name any caller passes to enqueue(). Add to this list when
+        # a new job is introduced, which is the point: the list is the
+        # contract between a caller and a handler that live apart.
+        enqueued = {
+            "send_email",
+            "read_batch",
+            "generate_word_audio",
+            "backfill_word_audio",
+        }
+        missing = enqueued - set(registered())
+        assert not missing, f"enqueued but never registered: {sorted(missing)}"

@@ -15,6 +15,8 @@ export const AppStateKey = {
   wordsPerLevel: 'words_per_level',
   /** The app version that made the recordings now in the audio folder. */
   audioBuiltBy: 'audio_built_by',
+  /** Which voice the examiner last chose on the stage. */
+  voice: 'voice',
 } as const
 
 export type AppStateKey = (typeof AppStateKey)[keyof typeof AppStateKey]

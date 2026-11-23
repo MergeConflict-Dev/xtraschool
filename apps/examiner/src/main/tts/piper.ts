@@ -23,7 +23,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { polish } from './wav'
@@ -99,6 +99,8 @@ export class Piper {
   #process: ChildProcessWithoutNullStreams | null = null
   /** Resolves when the current line has produced its file. */
   #queue: Promise<void> = Promise.resolve()
+  /** Words being spoken right now, by the file they are being written to. */
+  readonly #speaking = new Map<string, Promise<string | null>>()
   #unavailable = false
 
   constructor(paths: PiperPaths) {
@@ -133,9 +135,32 @@ export class Piper {
 
     const name = `${keyFor(trimmed)}.wav`
     const target = join(this.#paths.audioDir, name)
+
+    // A word already being spoken is awaited, not started again and not
+    // answered from the disk.
+    //
+    // `existsSync` alone was a trap: piper creates the file, and the
+    // padding and levelling then rewrite it -- and a rewrite truncates to
+    // zero before it writes. A second request arriving in that window saw
+    // the file exist, returned the path, and the caller read **nothing**.
+    // The word was silent with "no supported source" while the finished
+    // file on disk was perfectly good, which is what made it so hard to
+    // place.
+    //
+    // React's StrictMode made two requests for the first word of a session
+    // routine in development, which is why it looked like a fault in the
+    // Indian voice: that is the path where nothing was cached, so every
+    // word was being spoken for the first time.
+    const already = this.#speaking.get(target)
+    if (already) return already
+
     if (existsSync(target)) return target
 
     const run = this.#queue.then(() => this.#speak(trimmed, name, target))
+    this.#speaking.set(target, run)
+    void run.finally(() => {
+      if (this.#speaking.get(target) === run) this.#speaking.delete(target)
+    })
     // Kept unrejected so one failure does not poison every later call.
     this.#queue = run.then(
       () => undefined,
@@ -183,10 +208,32 @@ export class Piper {
       // cached artefact that should be correct -- processing on every play
       // would repeat the work for every replay, and a word is asked again
       // precisely when the room did not hear it the first time.
+      //
+      // Once, however many times it is asked for. `done` is guarded by
+      // `settled`, but this is not the same guard: piper can print the path
+      // across two stdout chunks, and the exit can arrive beside it, so
+      // this was being entered twice for one word. Both calls then did
+      // read-modify-write on the same file and one read what the other had
+      // already truncated -- so the word came back as a torn wav the
+      // player refused with "no supported source", while the file left on
+      // disk afterwards was perfectly valid and gave nothing away.
+      //
+      // Found on 2026-11-23, and only ever on a word's first synthesis,
+      // which is why it looked like a fault in the Indian voice: that is
+      // the path where nothing was cached yet.
+      let polishing: Promise<string | null> | null = null
       const finish = async (): Promise<string | null> => {
         if (!existsSync(target)) return null
         try {
-          await writeFile(target, polish(await readFile(target)))
+          // Beside and renamed, never over the top. `writeFile` truncates
+          // to zero before it writes, and anything reading the file in
+          // that window gets an empty one -- which is what reached the
+          // stage as a word that would not play, while the finished file
+          // on disk was perfectly good. A rename cannot be caught half
+          // way: a reader sees the old file or the new one.
+          const polished = `${target}.part`
+          await writeFile(polished, polish(await readFile(target)))
+          await rename(polished, target)
         } catch {
           // The raw file is still a usable word. Silence here is the trade
           // this module makes everywhere: never fail a word over an
@@ -195,13 +242,16 @@ export class Piper {
         return target
       }
 
+      /** `finish`, but the work happens once however often this is called. */
+      const finishOnce = (): Promise<string | null> => (polishing ??= finish())
+
       const onLine = (chunk: Buffer) => {
         // piper prints the output path per line it finishes.
         if (!chunk.toString().includes(name)) return
-        void finish().then(done, () => done(null))
+        void finishOnce().then(done, () => done(null))
       }
       const onError = () => done(null)
-      const onExit = () => void finish().then(done, () => done(null))
+      const onExit = () => void finishOnce().then(done, () => done(null))
 
       child.stdout.on('data', onLine)
       child.on('error', onError)

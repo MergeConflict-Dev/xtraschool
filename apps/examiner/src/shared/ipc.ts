@@ -13,6 +13,7 @@ import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
 import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
 import type { DisplaySummary, OverlayCard, OverlayState } from './overlay'
 import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState, UploadState } from './sync'
+import type { Voice } from './voice'
 import type { WordPage, WordQuery } from './words'
 
 /** What the app knows about itself. Rendered in the About panel, and sent
@@ -91,6 +92,9 @@ export const IpcChannel = {
   audioSay: 'audio:say',
   /** Throw away every recording this machine has made. */
   audioReset: 'audio:reset',
+  /** Which voice words are spoken in, read and written. */
+  voiceGet: 'voice:get',
+  voiceSet: 'voice:set',
 
   // --- sync (EX-004, EX-005)
   syncState: 'sync:state',
@@ -166,7 +170,18 @@ export interface ExaminerApi {
    * voice -- the portal has no recording yet, or the cached file failed
    * its hash and has been dropped so the next sync fetches it again.
    */
-  getWordAudio: (wordId: string) => Promise<{ bytes: Uint8Array; hash: string } | null>
+  /**
+   * A word's audio in the voice asked for, and which voice actually spoke.
+   *
+   * `voice` can differ from what was asked: an Indian recording that has
+   * not reached this machine falls back to Piper for that word alone, and
+   * `fellBack` says so, so the stage can show it instead of leaving the
+   * examiner to wonder why one word sounded different.
+   */
+  getWordAudio: (
+    wordId: string,
+    voice?: Voice,
+  ) => Promise<{ bytes: Uint8Array; hash: string; voice: Voice; fellBack?: boolean } | null>
   /**
    * Speak arbitrary text. Only the pre-flight uses this, and only with
    * PREFLIGHT_PHRASE: a word from the list read aloud while the examiner
@@ -184,6 +199,16 @@ export interface ExaminerApi {
    * one moment not to discover that is in front of a child.
    */
   resetAudio: () => Promise<number>
+
+  /**
+   * The voice words are spoken in, and which one actually spoke the last.
+   *
+   * The examiner switches on the stage, so this is not a setup choice that
+   * can be read once -- it changes between words. It persists, so a
+   * laptop keeps its choice between students and across restarts.
+   */
+  getVoice: () => Promise<Voice>
+  setVoice: (voice: Voice) => Promise<Voice>
 
   // --- sync (EX-004). The engine lives in main, beside the database it
   // writes to; the renderer starts it and watches.

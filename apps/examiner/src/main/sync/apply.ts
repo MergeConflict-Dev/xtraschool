@@ -143,7 +143,11 @@ export function wordsNeedingAudio(db: Database): SyncWord[] {
       `SELECT w.id, w.word, w.meaning, w.level, w.scope, w.version,
               w.audio_url AS audio_url, w.audio_sha256 AS audio_hash, w.updated_at
          FROM words w
-         LEFT JOIN audio a ON a.word_id = w.id
+         -- Only the Indian recording counts as "have it". Piper's British
+         -- one is made on this machine and is never downloaded, so joining
+         -- without the voice would report every spoken word as already
+         -- fetched and nothing would ever come down.
+         LEFT JOIN audio a ON a.word_id = w.id AND a.voice = 'indian'
         WHERE w.deleted_at IS NULL
           AND w.audio_url IS NOT NULL
           AND (a.word_id IS NULL OR a.sha256 <> w.audio_sha256)

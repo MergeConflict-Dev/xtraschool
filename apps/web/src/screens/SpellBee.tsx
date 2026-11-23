@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { errorMessage } from '../api/client'
 import { AddWord } from '../spellbee/AddWord'
+import { AudioProgress } from '../spellbee/AudioProgress'
 import { EditWord } from '../spellbee/EditWord'
 import { ImportWords } from '../spellbee/ImportWords'
 import { PAGE_SIZE, useWordFilters } from '../spellbee/filters'
@@ -151,6 +152,12 @@ export function SpellBee() {
           </div>
         </div>
       </header>
+
+      {/* Above the add form and the table, because it is about the
+          whole list rather than any row in it, and because the moment it
+          matters is just after an upload -- which happens from the button
+          directly above. */}
+      <AudioProgress />
 
       <AddWord />
 

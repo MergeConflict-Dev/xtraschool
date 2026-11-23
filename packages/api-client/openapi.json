@@ -42,6 +42,40 @@
         "title": "AssignedOut",
         "type": "object"
       },
+      "AudioProgressOut": {
+        "description": "Whether every word that is ever spoken aloud has its recording yet.\n\nUnfiltered, unlike the counts above the table, and that is the point:\nthe question it answers is \"is the list ready to run a contest on\",\nand an answer narrowed to the filter would say yes while another\nclass was still being generated.",
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          },
+          "never_played": {
+            "title": "Never Played",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "speakable": {
+            "title": "Speakable",
+            "type": "integer"
+          },
+          "spoken": {
+            "title": "Spoken",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spoken",
+          "speakable",
+          "pending",
+          "never_played",
+          "done"
+        ],
+        "title": "AudioProgressOut",
+        "type": "object"
+      },
       "BatchDetailOut": {
         "properties": {
           "batch": {
@@ -573,6 +607,21 @@
           "data"
         ],
         "title": "Envelope[AssignedOut]",
+        "type": "object"
+      },
+      "Envelope_AudioProgressOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AudioProgressOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AudioProgressOut]",
         "type": "object"
       },
       "Envelope_BatchDetailOut_": {
@@ -8811,6 +8860,28 @@
           }
         },
         "summary": "Add a word",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
+    "/api/words/audio": {
+      "get": {
+        "description": "Two numbers, polled by the portal while generation is in flight.\n\nDeliberately cheap. This is the one endpoint here that something asks\nagain every few seconds, so it is a single aggregate over an indexed\npredicate and it does not reuse `/stats`, whose second query lists the\ndistinct classes for the filter bar -- work nobody polling for\nprogress has any use for.\n\nDeclared before /{word_id} for the reason /stats spells out: FastAPI\nmatches in declaration order, and after it this would be shadowed by\nthe UUID path and fail as a 422 about an invalid UUID.",
+        "operationId": "audio_progress",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AudioProgressOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "How much of the list has been spoken",
         "tags": [
           "spellbee"
         ]

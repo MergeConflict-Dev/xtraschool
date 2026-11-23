@@ -44,6 +44,7 @@ extend-exclude = ["prototype", "infra/migrations/versions"]
 allowed-confusables = [
     "ˈ",  # primary stress
     "ˌ",  # secondary stress
+    "ː",  # length mark, as in /ɑː/
     "ɪ",  # KIT vowel
     "ə",  # schwa
     "ɛ",  # DRESS vowel
@@ -78,6 +79,14 @@ ignore = [
 "**/tests/**" = ["S", "T20"]
 # Repo tooling is a CLI: stdout and stderr are how it talks to you.
 "infra/scripts/**" = ["T20"]
+# S310 wants a URL's scheme audited before it is opened. The only URL this
+# file opens is ENDPOINT, a module constant and an https address -- nothing
+# here takes a URL from a caller, so there is no scheme to check. It is
+# ignored for the file rather than suppressed on the line because the two
+# ruff versions in this repo, the pinned pre-commit one and the newer local
+# one, disagree about which line carries the rule, and a `noqa` that
+# satisfies one is an unused directive to the other.
+"apps/api/src/extraschool_api/services/word_audio.py" = ["S310"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["extraschool_api", "extraschool_core"]

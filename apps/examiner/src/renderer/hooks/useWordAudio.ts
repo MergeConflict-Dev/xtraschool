@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DEFAULT_VOICE, type Voice } from '../../shared/voice'
 
 /**
  * Playing a word (EX-011).
@@ -45,9 +46,49 @@ export function readRate(): number {
   }
 }
 
+/**
+ * What a loaded clip is filed under in this hook's cache.
+ *
+ * The voice is in the key, not just the word. Without it, switching voice
+ * and replaying the word already on screen served the blob fetched in the
+ * old voice: the toggle appeared to do nothing until the next word, which
+ * is exactly the case it exists for -- a child who did not catch it.
+ */
+function cacheKey(wordId: string, voice: Voice): string {
+  return `${wordId}:${voice}`
+}
+
 interface Loaded {
-  url: string
+  /**
+   * The audio itself, not a blob URL for it.
+   *
+   * A URL was cached here until 2026-11-23, and it could be revoked out
+   * from under an in-flight fetch: the hook's cleanup revokes every cached
+   * URL, and anything still loading then resolves into a URL that no
+   * longer exists. The element answers "no supported source" and the word
+   * is silent, while the file on disk is perfectly good -- which is what
+   * made it so hard to see.
+   *
+   * React's StrictMode made it routine in development, mounting, cleaning
+   * up and mounting again, so any fetch slower than that window lost its
+   * URL. That is why only a word's *first* synthesis failed: a word
+   * already cached comes back from a file read before the cleanup runs.
+   * It is not only a development problem -- ending a session while a word
+   * is loading does the same thing.
+   *
+   * Bytes cannot be revoked. The URL is made at the moment of play and
+   * belongs to the element, which is the only thing that uses it.
+   */
+  bytes: Uint8Array<ArrayBuffer>
   hash: string
+  /** Which voice main actually produced, which is not always the one asked. */
+  voice?: Voice | undefined
+  fellBack?: boolean | undefined
+}
+
+export interface SpokenBy {
+  voice: Voice
+  fellBack: boolean
 }
 
 export interface WordAudio {
@@ -70,6 +111,14 @@ export interface WordAudio {
    * never worked as a result.
    */
   say: (text: string, handlers?: { onStart?: () => void }) => void
+  /**
+   * Which voice actually spoke the last word, once one has been played.
+   *
+   * Null before anything has been spoken. `fellBack` is true when the
+   * examiner asked for the Indian voice and this machine had no recording,
+   * so Piper said that one word instead.
+   */
+  spokenBy: SpokenBy | null
   /** Fetch a word's recording before it is needed. Safe to call repeatedly. */
   preload: (wordId: string) => void
   cancel: () => void
@@ -126,7 +175,13 @@ async function warmOutput(): Promise<void> {
   }
 }
 
-export function useWordAudio(): WordAudio {
+export function useWordAudio(voice: Voice = DEFAULT_VOICE): WordAudio {
+  // What actually spoke the last word. Not always what was asked for: an
+  // Indian recording that has not reached this machine falls back to Piper
+  // for that word alone, and the stage says so.
+  const [spokenBy, setSpokenBy] = useState<SpokenBy | null>(null)
+  /** The one blob URL the audio element is holding, so it can be replaced. */
+  const playing = useRef<string | null>(null)
   // Only the recording's state is held. The synthesiser already
   // reports its own, and `speaking` is derived from whichever is
   // playing -- mirroring one into the other through an effect is a
@@ -173,7 +228,11 @@ export function useWordAudio(): WordAudio {
       audio.pause()
       // Blob URLs are held by the document until revoked; a session that ran
       // two hundred words would otherwise keep two hundred of them.
-      for (const entry of loaded.values()) URL.revokeObjectURL(entry.url)
+      // Only what the element is holding. The cache keeps bytes, which
+      // nothing can revoke, so a fetch still in flight cannot be left
+      // pointing at a URL that has been taken away.
+      if (playing.current) URL.revokeObjectURL(playing.current)
+      playing.current = null
       loaded.clear()
       element.current = null
     }
@@ -190,7 +249,12 @@ export function useWordAudio(): WordAudio {
   const fetchInto = useCallback(
     async (
       key: string,
-      ask: () => Promise<{ bytes: Uint8Array; hash: string } | null>,
+      ask: () => Promise<{
+        bytes: Uint8Array
+        hash: string
+        voice?: Voice
+        fellBack?: boolean
+      } | null>,
     ): Promise<Loaded | null> => {
       const existing = cache.current.get(key)
       if (existing) return existing
@@ -204,15 +268,32 @@ export function useWordAudio(): WordAudio {
           return null
         }
 
+        // An empty clip is never a real one, and caching it is worse than
+        // having none: the entry sticks, every later play of that word
+        // serves the same silence, and only switching voice -- a different
+        // key -- appears to fix it. That is exactly how the truncated
+        // write presented on 2026-11-23, long after the file itself was
+        // whole again.
+        if (found.bytes.byteLength === 0) {
+          console.warn(`[audio] ${key}: main returned an empty clip; not caching it`)
+          return null
+        }
+
         // Copied into a fresh Uint8Array: what arrives over the bridge is a
         // view onto a buffer the structured clone owns, and Blob is happier
         // with something it can hold.
-        const bytes = new Uint8Array(found.bytes)
-        const blob = new Blob([bytes], { type: mediaType(bytes) })
-        const loaded: Loaded = { url: URL.createObjectURL(blob), hash: found.hash }
+        // `new Uint8Array(length)` rather than a view: this one owns its
+        // buffer, which is what Blob wants and what lets it outlive the
+        // structured clone it arrived in.
+        const bytes = new Uint8Array(found.bytes.byteLength)
+        bytes.set(found.bytes)
+        const loaded: Loaded = {
+          bytes,
+          hash: found.hash,
+          voice: found.voice,
+          fellBack: found.fellBack,
+        }
 
-        const stale = cache.current.get(key)
-        if (stale) URL.revokeObjectURL(stale.url)
         cache.current.set(key, loaded)
         return loaded
       } catch (err) {
@@ -227,9 +308,9 @@ export function useWordAudio(): WordAudio {
 
   const preload = useCallback(
     (wordId: string) => {
-      void fetchInto(wordId, () => window.examiner.getWordAudio(wordId))
+      void fetchInto(cacheKey(wordId, voice), () => window.examiner.getWordAudio(wordId, voice))
     },
-    [fetchInto],
+    [fetchInto, voice],
   )
 
   const cancel = useCallback(() => {
@@ -265,7 +346,12 @@ export function useWordAudio(): WordAudio {
       }
 
       setUsingRecording(true)
-      audio.src = loaded.url
+      // Made now and owned by the element. The one it was holding goes
+      // only once it has been replaced, so nothing in flight is affected.
+      const url = URL.createObjectURL(new Blob([loaded.bytes], { type: mediaType(loaded.bytes) }))
+      if (playing.current) URL.revokeObjectURL(playing.current)
+      playing.current = url
+      audio.src = url
       // Time-stretched, not pitch-shifted: preservesPitch keeps it the same
       // voice, only slower. Doing it here rather than re-synthesising at a
       // different length_scale means the speed can change mid-session and
@@ -297,11 +383,16 @@ export function useWordAudio(): WordAudio {
   const play = useCallback<WordAudio['play']>(
     (wordId, handlers) => {
       cancel()
-      void fetchInto(wordId, () => window.examiner.getWordAudio(wordId)).then((loaded) =>
-        startLoaded(wordId, loaded, handlers),
-      )
+      void fetchInto(cacheKey(wordId, voice), () =>
+        window.examiner.getWordAudio(wordId, voice),
+      ).then((loaded) => {
+        if (loaded?.voice) {
+          setSpokenBy({ voice: loaded.voice, fellBack: loaded.fellBack === true })
+        }
+        startLoaded(wordId, loaded, handlers)
+      })
     },
-    [cancel, fetchInto, startLoaded],
+    [cancel, fetchInto, startLoaded, voice],
   )
 
   const say = useCallback<WordAudio['say']>(
@@ -313,6 +404,9 @@ export function useWordAudio(): WordAudio {
         startLoaded(key, loaded, handlers),
       )
     },
+    // No voice here: the pre-flight phrase is spoken by Piper whichever
+    // voice is chosen, because it is not a word on the list and so the
+    // portal has nothing to generate a recording against.
     [cancel, fetchInto, startLoaded],
   )
 
@@ -339,5 +433,6 @@ export function useWordAudio(): WordAudio {
     say,
     preload,
     cancel,
+    spokenBy,
   }
 }

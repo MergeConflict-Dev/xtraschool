@@ -645,6 +645,77 @@
   font-size: 13px;
 }
 
+/* --------------------------------------------------- word audio progress */
+
+/* Honey only in the bar itself. The dark theme does not restate the honey
+   tokens -- they are a brand colour and stay as they are -- so the text
+   around it uses --text and --muted, which do flip. */
+.es-audioProgress {
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+
+.es-audioProgress__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.es-audioProgress__count {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.es-audioProgress__track {
+  height: 6px;
+  margin: 10px 0 8px;
+  background: var(--surface-muted);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+
+.es-audioProgress__fill {
+  height: 100%;
+  background: var(--honey);
+  border-radius: inherit;
+  /* The width arrives in five-second steps, so it is eased rather than
+     jumped -- a bar that teleports reads as a redraw, not as progress. */
+  transition: width 600ms ease-out;
+}
+
+.es-audioProgress--ready .es-audioProgress__fill {
+  background: var(--green);
+}
+
+.es-audioProgress__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* Quieter than the line above it: an aside that answers a question
+   rather than something to read every time. */
+.es-audioProgress__aside {
+  margin-top: 6px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-audioProgress__fill {
+    transition: none;
+  }
+}
+
 /* -------------------------------------------------------------- modules */
 
 .es-modules {

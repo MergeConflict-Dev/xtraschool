@@ -23,7 +23,7 @@ marked; see routers/words.py.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -45,6 +45,7 @@ from extraschool_api.api.pagination import (
 from extraschool_api.models.word import Scope, Word
 from extraschool_api.repositories import words as repo
 from extraschool_api.services import word_sheets as sheets
+from extraschool_api.services.tasks import TaskQueue
 
 log = structlog.get_logger()
 
@@ -189,6 +190,7 @@ async def get_word(session: AsyncSession, word_id: uuid.UUID) -> Word:
 async def create_word(
     session: AsyncSession,
     *,
+    queue: TaskQueue | None = None,
     word: str,
     meaning: str | None,
     level: int,
@@ -213,10 +215,26 @@ async def create_word(
         class_number=class_number,
     )
     await session.commit()
+    # After the commit, never before: a job for a word the database never
+    # kept would be a recording nothing points at.
+    await queue_audio(queue, [row.id])
+    # Loaded again because the job may already have run. The inline queue
+    # used in development runs a handler the moment it is enqueued, in
+    # this very session, and that handler commits -- which expires `row`
+    # and leaves the response builder reaching for attributes that need
+    # another trip to the database. The word was saved and the caller got
+    # a 500, which is the worst way to be told it worked.
+    await session.refresh(row)
     return row
 
 
-async def update_word(session: AsyncSession, word_id: uuid.UUID, changes: dict[str, Any]) -> Word:
+async def update_word(
+    session: AsyncSession,
+    word_id: uuid.UUID,
+    changes: dict[str, Any],
+    *,
+    queue: TaskQueue | None = None,
+) -> Word:
     """Apply a PATCH.
 
     An edit that changes nothing returns without writing. That is not an
@@ -267,8 +285,24 @@ async def update_word(session: AsyncSession, word_id: uuid.UUID, changes: dict[s
     if not actual:
         return row
 
+    # A corrected spelling makes the stored recording wrong, and a wrong
+    # recording is worse than none: the examiner's Indian voice would say
+    # yesterday's word while today's is on the screen. Clearing the key
+    # stops sync offering it and puts the word back in the backfill's
+    # queue, where it is spoken again. The object in storage is left to
+    # age out -- it is named after the old text and nothing points at it.
+    if "word" in actual:
+        actual["audio_key"] = None
+        actual["audio_hash"] = None
+
     updated = await repo.apply_changes(session, row, actual)
     await session.commit()
+    # Only a rename. Correcting a meaning does not change how the word is
+    # said, and regenerating every word on every typo fix would be paying
+    # Google to produce the same audio again.
+    if "word" in actual:
+        await queue_audio(queue, [updated.id])
+        await session.refresh(updated)
     return updated
 
 
@@ -398,7 +432,7 @@ def _changes_for(row: sheets.ParsedRow, existing: Word) -> dict[str, Any]:
 
 
 async def import_words(
-    session: AsyncSession, data: bytes, *, dry_run: bool = False
+    session: AsyncSession, data: bytes, *, dry_run: bool = False, queue: TaskQueue | None = None
 ) -> ImportReport:
     """Apply a spreadsheet to the word list.
 
@@ -427,6 +461,9 @@ async def import_words(
     existing = await repo.get_many_by_spelling(session, spellings)
 
     outcomes: list[RowOutcome] = []
+    # The words whose sound changed, so the Indian voice can be made for
+    # them once the import has actually committed.
+    spoke: list[uuid.UUID] = []
     counts = {"added": 0, "updated": 0, "unchanged": 0, "rejected": 0}
     # Within-file duplicates are the common real failure: two people added
     # the same word to different parts of the sheet. The first wins and the
@@ -464,7 +501,7 @@ async def import_words(
         match = existing.get(key)
         if match is None:
             if not dry_run:
-                await repo.create(
+                made = await repo.create(
                     session,
                     word=row.word,
                     meaning=row.meaning,
@@ -473,6 +510,7 @@ async def import_words(
                     class_number=row.class_number,
                     scope=Scope(row.scope),
                 )
+                spoke.append(made.id)
             outcomes.append(RowOutcome(row=row.number, word=row.word, action="added"))
             counts["added"] += 1
             continue
@@ -485,6 +523,12 @@ async def import_words(
 
         if not dry_run:
             await repo.apply_changes(session, match, changes)
+            # Nothing is queued for an update here, and that is not an
+            # oversight. A row is matched on (word, class, scope), so a
+            # spreadsheet cannot rename a word: a different spelling is a
+            # different key and arrives as an addition, with the old word
+            # left alone. The only change of `word` this branch can see is
+            # one of letter case, which no voice says differently.
         outcomes.append(RowOutcome(row=row.number, word=row.word, action="updated"))
         counts["updated"] += 1
 
@@ -495,7 +539,7 @@ async def import_words(
         await session.rollback()
     else:
         await session.commit()
-        queue_audio([o.word for o in outcomes if o.action in ("added", "updated")])
+        await queue_audio(queue, spoke)
 
     return ImportReport(
         dry_run=dry_run,
@@ -507,20 +551,50 @@ async def import_words(
     )
 
 
-def queue_audio(words: list[str]) -> None:
-    """Queue Cloud TTS generation for words that were added or changed.
+#: Above this many words, one backfill job is queued instead of one job
+#: each. Chosen so an ordinary day's editing stays precise while a
+#: spreadsheet import cannot stall on the queue.
+BULK = 20
 
-    A no-op today, and a named one rather than a `# TODO`. The queue itself
-    exists now (SH-016); what is missing is the handler. PT-039 registers
-    `generate_word_audio`, and enqueueing onto a name nothing has registered
-    would be a task the handler endpoint answers 404 to -- visible only in a
-    queue log. The call site is here, where it belongs, so landing PT-039 is
-    a change to this function rather than a hunt for every place a word
-    changes.
 
-    Changed, not only added: editing a word's spelling changes how it is
-    pronounced, and the cached MP3 would otherwise keep saying the old one.
+async def queue_audio(queue: TaskQueue | None, word_ids: Sequence[uuid.UUID]) -> None:
+    """Have the Indian voice spoken for words that were added or changed.
+
+    Was a named no-op until 2026-11-23, waiting on a handler to exist.
+    `generate_word_audio` is registered now, so this does what its name
+    always said.
+
+    **Changed, not only added.** Editing a word's spelling changes how it
+    is pronounced, and the stored recording would otherwise go on saying
+    the old one. `update_word` clears the key as well, so the word is
+    silent in the Indian voice rather than wrong while this runs -- the
+    examiner hears it in British and the stage says so.
+
+    **A failure here does not fail the write.** The word is saved either
+    way; what is lost is the recording, and a word without one is spoken in
+    the other voice rather than not at all. Losing an edit because a queue
+    was briefly unreachable would be the worse trade.
     """
-    if not words:
+    if not word_ids or queue is None:
         return
-    log.info("word_audio_queue_skipped", words=len(words), reason="PT-039 not built")
+
+    try:
+        if len(word_ids) > BULK:
+            # One job, not thousands. Each enqueue is its own Cloud Tasks
+            # call, so a spreadsheet of three thousand words would make
+            # three thousand of them *inside the upload request* -- which
+            # is a timeout, not a slow import. The backfill finds exactly
+            # these words, because a word with no recording is what it
+            # looks for, and works through them a page at a time.
+            await queue.enqueue("backfill_word_audio", {}, key="word-audio-backfill")
+            log.info("word_audio_bulk", words=len(word_ids))
+            return
+
+        for word_id in word_ids:
+            # Keyed on the word, so two edits in quick succession collapse
+            # into one job rather than speaking it twice.
+            await queue.enqueue(
+                "generate_word_audio", {"word_id": str(word_id)}, key=f"word-audio-{word_id}"
+            )
+    except Exception:
+        log.warning("word_audio_queue_failed", words=len(word_ids))

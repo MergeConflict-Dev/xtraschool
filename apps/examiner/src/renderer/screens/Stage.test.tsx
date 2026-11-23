@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import '../test-setup'
 
@@ -124,8 +124,17 @@ const examiner = {
   // Every word has audio: these tests are about the countdown and the keys,
   // not about what happens when Piper fails.
   getWordAudio: vi.fn((wordId: string) =>
-    Promise.resolve({ bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]), hash: wordId }),
+    Promise.resolve({
+      bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+      hash: wordId,
+      voice: 'british' as const,
+    }),
   ),
+
+  // The stage reads the voice on mount and writes it when the examiner
+  // switches. Without these the component throws before a word is drawn.
+  getVoice: vi.fn(() => Promise.resolve('british' as const)),
+  setVoice: vi.fn((voice: 'british' | 'indian') => Promise.resolve(voice)),
   playWord: vi.fn(),
   nextWord: vi.fn(),
   switchLevel: vi.fn(),
@@ -459,5 +468,69 @@ describe('Stage', () => {
       expect(examiner.switchLevel).toHaveBeenCalledOnce()
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ level: 2 }))
     })
+  })
+})
+
+describe('choosing a voice', () => {
+  /**
+   * Two voices since 2026-11-23. The toggle is on the stage rather than at
+   * setup because an examiner judges a voice by hearing it in the room,
+   * and the room is here. What that costs is the possibility of switching
+   * mid-session, so these pin the parts that keep it honest.
+   */
+
+  const spoken = (over: Record<string, unknown> = {}) => ({
+    bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46]),
+    hash: 'h',
+    voice: 'british' as const,
+    ...over,
+  })
+
+  afterEach(() => {
+    // Restored, not merely cleared: a mockResolvedValue set in one test
+    // outlives it, and the next test then sees a fallback that never
+    // happened.
+    vi.mocked(examiner.getWordAudio).mockImplementation((wordId: string) =>
+      Promise.resolve(spoken({ hash: wordId })),
+    )
+  })
+
+  it('starts on whatever was chosen last', async () => {
+    vi.mocked(examiner.getVoice).mockResolvedValueOnce('indian')
+    mount()
+
+    const indian = await screen.findByRole('radio', { name: 'Indian voice' })
+    await waitFor(() => expect(indian).toHaveAttribute('aria-checked', 'true'))
+  })
+
+  it('remembers the switch, so the next student starts there', async () => {
+    const user = userEvent.setup()
+    mount()
+
+    await user.click(await screen.findByRole('radio', { name: 'Indian voice' }))
+    expect(vi.mocked(examiner.setVoice)).toHaveBeenCalledWith('indian')
+  })
+
+  it('says so when a word had to be read in the other voice', async () => {
+    // Silence here would leave the examiner with a word that sounded
+    // different for no visible reason -- the kind of thing that gets
+    // queried after the contest and cannot be answered.
+    vi.mocked(examiner.getVoice).mockResolvedValueOnce('indian')
+    vi.mocked(examiner.getWordAudio).mockResolvedValue(spoken({ fellBack: true }))
+
+    const user = userEvent.setup()
+    mount()
+    await user.click(screen.getByRole('button', { name: /play the word/i }))
+
+    expect(await screen.findByText(/no indian recording for that word/i)).toBeInTheDocument()
+  })
+
+  it('says nothing when the voice asked for is the voice that spoke', async () => {
+    const user = userEvent.setup()
+    mount()
+    await user.click(screen.getByRole('button', { name: /play the word/i }))
+
+    await waitFor(() => expect(vi.mocked(examiner.getWordAudio)).toHaveBeenCalled())
+    expect(screen.queryByText(/no indian recording/i)).not.toBeInTheDocument()
   })
 })

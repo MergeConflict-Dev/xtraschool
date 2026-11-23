@@ -93,6 +93,13 @@ class Settings(BaseSettings):
     # --- google cloud -----------------------------------------------------
     google_cloud_project: str = ""
     gcs_bucket: str = ""
+
+    # --- the second voice -------------------------------------------------
+    #: The examiner app offers two voices and the student hears one of them.
+    #: British is Piper on the laptop; this is the other. Piper has no Indian
+    #: English voice at all, which is why this exists.
+    tts_voice: str = "en-IN-Neural2-A"
+    tts_language: str = "en-IN"
     #: The identity a signed URL is signed as (SH-017). Not a key: the
     #: account signs blobs as itself through the IAM Credentials API, which
     #: is what makes "no service-account keys" possible (ADR 0004, and the

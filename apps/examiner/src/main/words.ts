@@ -75,7 +75,8 @@ export function listWords(db: Database, query: WordQuery): WordPage {
     .prepare(
       `SELECT id, word, meaning, phonetic, level, class_number, scope, version,
               audio_sha256 IS NOT NULL AS has_audio_on_portal,
-              (SELECT count(*) FROM audio a WHERE a.word_id = words.id) AS cached
+              (SELECT count(*) FROM audio a
+                WHERE a.word_id = words.id AND a.voice = 'indian') AS cached
          FROM words ${where}
         ORDER BY word COLLATE NOCASE ASC, id ASC
         LIMIT ? OFFSET ?`,

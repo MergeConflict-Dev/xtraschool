@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 
-import { app, BrowserWindow, net } from 'electron'
+import { app, BrowserWindow, dialog, net } from 'electron'
 
 import type { AuthState } from '../shared/auth'
 import { IpcChannel } from '../shared/ipc'
@@ -18,7 +18,8 @@ import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './pl
 import { hardenSession, installNavigationGuards } from './security'
 import { primeSecretStorage } from './secrets'
 import { startUpdater } from './updater'
-import { createStageWindow } from './windows'
+import { createStageWindow, stageWindow } from './windows'
+import { closeStageWith, CONFIRM_CLOSE } from './closing'
 
 /**
  * Main process entry point.
@@ -198,7 +199,24 @@ if (!app.requestSingleInstanceLock()) {
       app.once('will-quit', () => piper.stop())
 
       registerIpc({ db, databasePath, auth, exam, logging, sync, piper })
-      createStageWindow()
+      // A native dialog rather than the in-app ConfirmModal: `close` cannot
+      // wait for a renderer round trip, and the renderer is the thing being
+      // closed. Modal to the stage, so it cannot be lost behind Teams.
+      closeStageWith(createStageWindow(), exam, async () => {
+        const stage = stageWindow()
+        if (!stage) return true
+        const { response } = await dialog.showMessageBox(stage, {
+          type: 'warning',
+          buttons: [CONFIRM_CLOSE.cancel, CONFIRM_CLOSE.confirm],
+          defaultId: 0,
+          cancelId: 0,
+          title: CONFIRM_CLOSE.title,
+          message: CONFIRM_CLOSE.title,
+          detail: CONFIRM_CLOSE.message,
+          noLink: true,
+        })
+        return response === 1
+      })
       startUpdater()
 
       if (process.platform === 'win32' && !supportsContentProtection()) {

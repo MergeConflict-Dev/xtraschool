@@ -40,6 +40,19 @@ function statsReturns(counts: Partial<WordCountsOut> = {}) {
   })
 }
 
+function audioProgressReturns(spoken = 0, speakable = 0) {
+  return vi.spyOn(api.spellbee, 'audioProgress').mockResolvedValue({
+    data: {
+      spoken,
+      speakable,
+      pending: speakable - spoken,
+      never_played: 0,
+      done: spoken >= speakable,
+    },
+    meta: { request_id: null },
+  })
+}
+
 function renderSpellBee(route = '/spell-bee') {
   signedInAs()
   return renderApp(
@@ -54,6 +67,10 @@ function renderSpellBee(route = '/spell-bee') {
 }
 
 beforeEach(() => {
+  // Every render of this screen asks for it, and left unmocked each test
+  // reaches for the network. Nothing to speak by default, so the banner
+  // stays out of the way of tests that are about something else.
+  audioProgressReturns()
   // jsdom has no speech synthesis. The screen has to render without it --
   // and say so -- rather than throwing, which is also what an older browser
   // or a locked-down machine looks like.
@@ -434,5 +451,19 @@ describe('what gets spoken', () => {
 
   it('does not trail off when the word has no meaning', () => {
     expect(spokenText('cat', null, true)).toBe('cat')
+  })
+})
+
+describe('the audio progress line', () => {
+  it('appears on the screen while words are still being spoken', async () => {
+    listReturns([aWord()])
+    statsReturns({ total: 1, level_1: 1 })
+    audioProgressReturns(50, 450)
+    renderSpellBee()
+
+    // The wiring, not the component -- that has its own file. What this
+    // catches is the banner being built and never mounted.
+    expect(await screen.findByText(/generating indian audio/i)).toBeInTheDocument()
+    expect(screen.getByText('50 of 450 words')).toBeInTheDocument()
   })
 })

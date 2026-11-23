@@ -279,7 +279,8 @@ describe('which words still need audio', () => {
       NOW,
     )
     db.prepare(
-      `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at) VALUES (?,?,?,?,?)`,
+      `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+       VALUES (?,'indian',?,?,?,?)`,
     ).run('w-1', 'x.mp3', 10, hash, NOW)
     expect(wordsNeedingAudio(db)).toEqual([])
   })
@@ -293,7 +294,8 @@ describe('which words still need audio', () => {
       NOW,
     )
     db.prepare(
-      `INSERT INTO audio (word_id, path, bytes, sha256, fetched_at) VALUES (?,?,?,?,?)`,
+      `INSERT INTO audio (word_id, voice, path, bytes, sha256, fetched_at)
+       VALUES (?,'indian',?,?,?,?)`,
     ).run('w-1', 'x.mp3', 10, 'a'.repeat(64), NOW)
     expect(wordsNeedingAudio(db).map((w) => w.id)).toEqual(['w-1'])
   })

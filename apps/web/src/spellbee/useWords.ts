@@ -71,6 +71,43 @@ export function useWordStats(filters: WordFilters) {
   })
 }
 
+/**
+ * How often the progress line asks again while words are still being
+ * spoken. Generation runs at roughly two words a second, so a spreadsheet
+ * of six hundred takes minutes: slow enough that five seconds feels live,
+ * and long enough that a portal left open all afternoon is not a load.
+ */
+const AUDIO_POLL_MS = 5000
+
+/**
+ * How much of the word list has an Indian voice yet.
+ *
+ * Under WORDS_KEY, so adding or importing words moves the denominator the
+ * moment the write lands rather than up to five seconds later -- uploading
+ * six hundred words and watching the line still say "all ready" would be
+ * worse than showing nothing.
+ *
+ * Unfiltered, unlike the cards. The question is whether the list is ready
+ * to run a contest on, and an answer narrowed to the current filter would
+ * say yes while another class was still generating.
+ *
+ * Polling is the one thing here that is not demand-driven, so it stops
+ * itself: `refetchInterval` returns false once the last word is spoken,
+ * and nothing asks again until a write invalidates the key.
+ */
+export const WORD_AUDIO_KEY = [...WORDS_KEY, 'audio'] as const
+
+export function useAudioProgress() {
+  return useQuery({
+    queryKey: WORD_AUDIO_KEY,
+    queryFn: () => api.spellbee.audioProgress(),
+    refetchInterval: (query) => (query.state.data?.data.done ? false : AUDIO_POLL_MS),
+    // Keep the last numbers on screen through a refetch, so the bar does
+    // not blink out and back every five seconds.
+    placeholderData: (previous) => previous,
+  })
+}
+
 function useInvalidateWords() {
   const queryClient = useQueryClient()
   return () => queryClient.invalidateQueries({ queryKey: WORDS_KEY })
