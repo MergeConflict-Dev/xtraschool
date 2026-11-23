@@ -33,3 +33,21 @@ cors_origins = [
   "https://xtraschool-513706-production.web.app",
   "https://xtraschool-513706-production.firebaseapp.com",
 ]
+
+# Word recordings are served from the public bucket, not signed.
+#
+# Turned on only after the 12,485 recordings were copied into
+# xtraschool-513706-production-words and counted against the media bucket
+# they came from. The order matters: the bucket is created empty, and
+# switching the API over before it is filled gives every word a URL that
+# 404s -- a sync that reports success and leaves a silent word list.
+#
+# What this buys: each presigned URL cost a round trip to IAM (no private
+# key, ADR 0004), so a full list spent about nineteen minutes signing and
+# had to be paged fifty words at a time to stay inside the laptop's
+# timeout. Unsigned, a page of five hundred costs what a page of none
+# costs, and a full sync is 25 requests rather than 250.
+#
+# Setting this back to false is a complete rollback: the API returns to
+# signing against the media bucket, where every original still is.
+serve_word_audio_publicly = true
