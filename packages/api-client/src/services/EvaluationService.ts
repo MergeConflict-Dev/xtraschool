@@ -11,6 +11,7 @@ import type { Envelope_BatchDetailOut_ } from '../models/Envelope_BatchDetailOut
 import type { Envelope_BatchOut_ } from '../models/Envelope_BatchOut_';
 import type { Envelope_EntryCountsOut_ } from '../models/Envelope_EntryCountsOut_';
 import type { Envelope_EntryOut_ } from '../models/Envelope_EntryOut_';
+import type { Envelope_EvaluateOut_ } from '../models/Envelope_EvaluateOut_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
 import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
 import type { Envelope_LabelSummaryOut_ } from '../models/Envelope_LabelSummaryOut_';
@@ -26,6 +27,8 @@ import type { Envelope_PaperOut_ } from '../models/Envelope_PaperOut_';
 import type { Envelope_PaperSavedOut_ } from '../models/Envelope_PaperSavedOut_';
 import type { Envelope_ReconcileOut_ } from '../models/Envelope_ReconcileOut_';
 import type { Envelope_RubricsOut_ } from '../models/Envelope_RubricsOut_';
+import type { Envelope_RunOut_ } from '../models/Envelope_RunOut_';
+import type { Envelope_ScoredOut_ } from '../models/Envelope_ScoredOut_';
 import type { Envelope_SheetDetailOut_ } from '../models/Envelope_SheetDetailOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
@@ -33,10 +36,12 @@ import type { EvaluationStatus } from '../models/EvaluationStatus';
 import type { FolderIn } from '../models/FolderIn';
 import type { FolderPatch } from '../models/FolderPatch';
 import type { Module } from '../models/Module';
+import type { Page_EntryScoreOut_ } from '../models/Page_EntryScoreOut_';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
 import type { Page_StudentRowOut_ } from '../models/Page_StudentRowOut_';
 import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { PaperIn } from '../models/PaperIn';
+import type { StartRunIn } from '../models/StartRunIn';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
 export class EvaluationService {
@@ -430,6 +435,30 @@ export class EvaluationService {
     });
   }
   /**
+   * Mark one submission now
+   * @returns Envelope_ScoredOut_ Successful Response
+   * @throws ApiError
+   */
+  public evaluateEntry({
+    evaluationId,
+    entryId,
+  }: {
+    evaluationId: string,
+    entryId: string,
+  }): CancelablePromise<Envelope_ScoredOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}/evaluate',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * Keep this submission, remove the student's others
    * @returns Envelope_Acknowledged_ Successful Response
    * @throws ApiError
@@ -447,6 +476,92 @@ export class EvaluationService {
       path: {
         'evaluation_id': evaluationId,
         'entry_id': entryId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * What is marked, what is not, and the quote
+   * @returns Envelope_EvaluateOut_ Successful Response
+   * @throws ApiError
+   */
+  public evaluateOverview({
+    evaluationId,
+    folder,
+  }: {
+    evaluationId: string,
+    folder?: (string | null),
+  }): CancelablePromise<Envelope_EvaluateOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/evaluate',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'folder': folder,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Start a marking run
+   * @returns Envelope_RunOut_ Successful Response
+   * @throws ApiError
+   */
+  public startRun({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: StartRunIn,
+  }): CancelablePromise<Envelope_RunOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/evaluate',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Find submissions and their marks
+   * @returns Page_EntryScoreOut_ Successful Response
+   * @throws ApiError
+   */
+  public listEntryScores({
+    evaluationId,
+    q,
+    state,
+    folder,
+    page = 1,
+  }: {
+    evaluationId: string,
+    q?: (string | null),
+    state?: ('pending' | 'scored' | 'stale' | 'no_paper' | 'duplicate' | null),
+    folder?: (string | null),
+    page?: number,
+  }): CancelablePromise<Page_EntryScoreOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/evaluate/entries',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'q': q,
+        'state': state,
+        'folder': folder,
+        'page': page,
       },
       errors: {
         422: `Validation Error`,
@@ -972,6 +1087,54 @@ export class EvaluationService {
       path: {
         'evaluation_id': evaluationId,
         'rubric_id': rubricId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * A run's progress
+   * @returns Envelope_RunOut_ Successful Response
+   * @throws ApiError
+   */
+  public getRun({
+    evaluationId,
+    runId,
+  }: {
+    evaluationId: string,
+    runId: string,
+  }): CancelablePromise<Envelope_RunOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/runs/{run_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'run_id': runId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Stop a run
+   * @returns Envelope_RunOut_ Successful Response
+   * @throws ApiError
+   */
+  public stopRun({
+    evaluationId,
+    runId,
+  }: {
+    evaluationId: string,
+    runId: string,
+  }): CancelablePromise<Envelope_RunOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/runs/{run_id}/stop',
+      path: {
+        'evaluation_id': evaluationId,
+        'run_id': runId,
       },
       errors: {
         422: `Validation Error`,

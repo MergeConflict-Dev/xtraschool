@@ -1,0 +1,18 @@
+/* generated using openapi-typescript-codegen -- do not edit */
+/* istanbul ignore file */
+/* tslint:disable */
+/* eslint-disable */
+export type EntryScoreOut = {
+  class_label: string;
+  entry_id: string;
+  flags: Array<string>;
+  marked_version: (number | null);
+  out_of: (number | null);
+  paper: (string | null);
+  reg_no: string;
+  school: string;
+  sheets: number;
+  state: 'pending' | 'scored' | 'stale' | 'no_paper' | 'duplicate';
+  student: string;
+  total: (string | null);
+};

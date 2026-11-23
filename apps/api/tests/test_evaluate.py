@@ -1,0 +1,459 @@
+"""Marking runs: the Evaluate step (PT-022).
+
+Students come in through the real master import, papers through the real
+endpoint; submissions are written straight to the database in the shape the
+reader leaves them in. Runs go through the inline queue, which works the
+whole chain of `score_run` tasks before the POST returns.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+from decimal import Decimal
+from io import BytesIO
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from httpx import AsyncClient
+from openpyxl import Workbook
+from sqlalchemy import Engine, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session as SyncSession
+
+from extraschool_api.api.deps import task_queue
+from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
+from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
+from extraschool_api.models.rubric import AiResult
+from extraschool_api.models.student import Student
+from extraschool_api.models.user import User
+from extraschool_api.security.permissions import Role
+from extraschool_api.services import intake, runs
+from extraschool_api.services.scorer import FakeScorer
+from extraschool_api.services.storage import SignedUrl
+from extraschool_api.settings import Settings
+
+SignIn = Callable[..., Awaitable[User]]
+MakeEvaluation = Callable[..., Evaluation]
+
+STUDENTS = [
+    ("DHANISH A", "I - A1", "ADW1001"),
+    ("NILA S", "I - A1", "ADW1002"),
+    ("RIYA K", "VII - B", "ADW1003"),
+    ("ARUN P", "II - A", "ADW1004"),
+]
+
+PAPER = {
+    "name": "Classes I-III",
+    "classes": [1, 2, 3],
+    "criteria": [
+        {"name": "Proper tracing and joining", "max": 2},
+        {"name": "Colouring without leaving gaps", "max": 2},
+    ],
+}
+
+
+class MemoryStore:
+    """Every image reads as its own key; one named `broken` cannot be read."""
+
+    def upload_url(self, key: str, *, content_type: str) -> SignedUrl:
+        raise NotImplementedError
+
+    def download_url(self, key: str, *, download_as: str | None = None) -> SignedUrl:
+        raise NotImplementedError
+
+    def size(self, key: str) -> int | None:
+        return None
+
+    def read(self, key: str) -> bytes:
+        if "broken" in key:
+            raise FileNotFoundError(key)
+        return key.encode()
+
+    def write(self, key: str, data: bytes, *, content_type: str) -> None:
+        raise NotImplementedError
+
+
+class HeldQueue:
+    """Records what was enqueued and runs none of it, so a run stays going."""
+
+    def __init__(self) -> None:
+        self.enqueued: list[tuple[str, dict[str, Any], str]] = []
+
+    async def enqueue(
+        self,
+        name: str,
+        payload: dict[str, Any] | None = None,
+        *,
+        key: str | None = None,
+        delay: timedelta | None = None,
+    ) -> str:
+        self.enqueued.append((name, payload or {}, key or ""))
+        return key or ""
+
+
+class PricedScorer(FakeScorer):
+    price_per_page = Decimal("1.00")
+
+
+@pytest.fixture(autouse=True)
+def store(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> MemoryStore:
+    memory = MemoryStore()
+    app.state.object_store = memory
+    monkeypatch.setattr(intake, "object_store_for", lambda _settings: memory)
+    return memory
+
+
+@pytest.fixture
+def drawing(make_evaluation: MakeEvaluation) -> Evaluation:
+    return make_evaluation("Drawing 2026", module=Module.DRAWING)
+
+
+def _master(rows: list[tuple[str, str, str]]) -> bytes:
+    book = Workbook()
+    sheet = book.active
+    sheet.append(["NAME", "CLASS", "SCHOOL", "REG NO", "STATE"])
+    for name, klass, reg_no in rows:
+        sheet.append([name, klass, "ACHYUTA PUBLIC SCHOOL", reg_no, "TAMIL NADU"])
+    buffer = BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+async def _setup(client: AsyncClient, contest: Evaluation) -> dict[str, Any]:
+    response = await client.post(
+        f"/api/evaluations/{contest.id}/master",
+        params={"dry_run": "false"},
+        files={"file": ("master.xlsx", _master(STUDENTS), "application/octet-stream")},
+    )
+    assert response.status_code == 200, response.text
+    response = await client.post(f"/api/evaluations/{contest.id}/rubrics", json=PAPER)
+    assert response.status_code == 201, response.text
+    return response.json()["data"]
+
+
+def _entry(engine: Engine, contest: Evaluation, reg_no: str, *, image: str) -> uuid.UUID:
+    with SyncSession(engine) as db:
+        student = db.scalar(
+            select(Student).where(Student.evaluation_id == contest.id, Student.reg_no == reg_no)
+        )
+        assert student is not None
+        batch = UploadBatch(
+            evaluation_id=contest.id, filename="b.pdf", size_bytes=1, status=BatchStatus.DONE.value
+        )
+        db.add(batch)
+        db.flush()
+        entry = Entry(
+            evaluation_id=contest.id,
+            student_id=student.id,
+            folder_id=student.folder_id,
+            batch_id=batch.id,
+        )
+        db.add(entry)
+        db.flush()
+        db.add(
+            Sheet(
+                evaluation_id=contest.id,
+                batch_id=batch.id,
+                page_number=1,
+                image_key=image,
+                thumb_key=f"{image}.thumb",
+                reading=Reading.MATCHED.value,
+                reg_no=reg_no,
+                student_id=student.id,
+                entry_id=entry.id,
+                joined_by="code",
+            )
+        )
+        db.commit()
+        return entry.id
+
+
+async def _overview(client: AsyncClient, contest: Evaluation) -> dict[str, Any]:
+    response = await client.get(f"/api/evaluations/{contest.id}/evaluate")
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def _run(client: AsyncClient, contest: Evaluation, kind: str = "pending") -> dict[str, Any]:
+    response = await client.post(f"/api/evaluations/{contest.id}/evaluate", json={"kind": kind})
+    assert response.status_code == 201, response.text
+    return response.json()["data"]
+
+
+async def _results(db: AsyncSession) -> int:
+    return int(await db.scalar(select(func.count()).select_from(AiResult)) or 0)
+
+
+@pytest.fixture
+async def three(
+    client: AsyncClient, signed_in_as: SignIn, drawing: Evaluation, sync_engine: Engine
+) -> dict[str, uuid.UUID]:
+    """Two Class I sheets to mark and one Class VII that sits no paper."""
+    await signed_in_as(Role.ORGANISER)
+    await _setup(client, drawing)
+    return {
+        "dhanish": _entry(sync_engine, drawing, "ADW1001", image="img/dhanish"),
+        "nila": _entry(sync_engine, drawing, "ADW1002", image="img/nila"),
+        "riya": _entry(sync_engine, drawing, "ADW1003", image="img/riya"),
+    }
+
+
+# ---------------------------------------------------------------- overview
+
+
+class TestTheOverview:
+    async def test_counts_what_is_waiting_and_quotes_it_first(
+        self, client: AsyncClient, drawing: Evaluation, three: dict[str, uuid.UUID]
+    ) -> None:
+        found = await _overview(client, drawing)
+        assert found["counts"] == {
+            "entries": 3,
+            "pending": 2,
+            "scored": 0,
+            "stale": 0,
+            "no_paper": 1,
+            "duplicate": 0,
+        }
+        assert found["pending"] == {"entries": 2, "sheets": 2, "cost_usd": "0"}
+        assert found["unmarked_classes"] == ["Class VII"]
+        assert found["stand_in"] is True
+        assert found["runs"] == []
+
+    async def test_a_viewer_can_read_it_but_not_start_a_run(
+        self, client: AsyncClient, signed_in_as: SignIn, drawing: Evaluation, three: Any
+    ) -> None:
+        await signed_in_as(Role.VIEWER)
+        assert (await client.get(f"/api/evaluations/{drawing.id}/evaluate")).status_code == 200
+        response = await client.post(f"/api/evaluations/{drawing.id}/evaluate", json={})
+        assert response.status_code == 403
+
+    async def test_an_evaluator_may_start_one(
+        self, client: AsyncClient, signed_in_as: SignIn, drawing: Evaluation, three: Any
+    ) -> None:
+        await signed_in_as(Role.EVALUATOR)
+        assert (await _run(client, drawing))["scored"] == 2
+
+
+# -------------------------------------------------------------------- runs
+
+
+class TestRuns:
+    async def test_marks_every_pending_submission(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+        db_session: AsyncSession,
+    ) -> None:
+        run = await _run(client, drawing)
+        assert (run["status"], run["total"], run["scored"], run["failed"]) == ("done", 2, 2, 0)
+        assert run["started_by"]
+        assert await _results(db_session) == 2
+
+        found = await _overview(client, drawing)
+        assert (found["counts"]["pending"], found["counts"]["scored"]) == (0, 2)
+        assert found["runs"][0]["id"] == run["id"]
+
+    async def test_works_through_in_chunks(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(settings, "scoring_chunk", 1)
+        run = await _run(client, drawing)
+        assert (run["status"], run["scored"]) == ("done", 2)
+
+    async def test_refuses_when_nothing_is_waiting(
+        self, client: AsyncClient, drawing: Evaluation, three: Any
+    ) -> None:
+        await _run(client, drawing)
+        response = await client.post(f"/api/evaluations/{drawing.id}/evaluate", json={})
+        assert response.status_code == 409
+        assert "nothing waiting" in response.json()["detail"]
+
+    async def test_leaves_a_student_with_two_submissions_alone(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        sync_engine: Engine,
+    ) -> None:
+        _entry(sync_engine, drawing, "ADW1002", image="img/nila-again")
+        assert (await _overview(client, drawing))["counts"]["duplicate"] == 2
+        assert (await _run(client, drawing))["scored"] == 1
+
+    async def test_records_what_could_not_be_marked_and_tries_it_next_time(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        sync_engine: Engine,
+    ) -> None:
+        _entry(sync_engine, drawing, "ADW1004", image="img/broken")
+        run = await _run(client, drawing)
+        assert (run["status"], run["scored"], run["failed"]) == ("done", 2, 1)
+        assert run["failures"][0]["student"] == "ARUN P"
+        assert "did not answer" in run["failures"][0]["error"]
+        # Still waiting, so the next run picks it up.
+        assert (await _overview(client, drawing))["counts"]["pending"] == 1
+
+    async def test_re_evaluates_sheets_marked_on_an_earlier_version(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        db_session: AsyncSession,
+    ) -> None:
+        await _run(client, drawing)
+        paper = (await client.get(f"/api/evaluations/{drawing.id}/rubrics")).json()["data"][
+            "papers"
+        ][0]
+        changed = {**PAPER, "criteria": [*PAPER["criteria"], {"name": "Neatness", "max": 1}]}  # type: ignore[list-item]
+        response = await client.put(
+            f"/api/evaluations/{drawing.id}/rubrics/{paper['id']}", json=changed
+        )
+        assert response.json()["data"]["new_version"] is True
+
+        found = await _overview(client, drawing)
+        assert (found["counts"]["stale"], found["stale"]["entries"]) == (2, 2)
+        run = await _run(client, drawing, kind="stale")
+        assert (run["kind"], run["scored"]) == ("stale", 2)
+        # The old marks are kept beside the new.
+        assert await _results(db_session) == 4
+        assert (await _overview(client, drawing))["counts"]["stale"] == 0
+
+    async def test_a_finalised_contest_is_not_marked(
+        self, client: AsyncClient, signed_in_as: SignIn, make_evaluation: MakeEvaluation
+    ) -> None:
+        await signed_in_as(Role.ORGANISER)
+        closed = make_evaluation("Old", module=Module.DRAWING, status=EvaluationStatus.FINALISED)
+        response = await client.post(f"/api/evaluations/{closed.id}/evaluate", json={})
+        assert response.status_code == 409
+
+
+class TestASetupFailure:
+    async def test_stops_the_run_and_says_why(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        store: MemoryStore,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        def broken(_settings: Settings) -> MemoryStore:
+            raise RuntimeError("no bucket")
+
+        monkeypatch.setattr(intake, "object_store_for", broken)
+        run = await _run(client, drawing)
+        assert (run["status"], run["scored"]) == ("stopped", 0)
+        assert "could not be set up" in run["stop_reason"]
+        # Not stuck: the next run can start.
+        monkeypatch.setattr(intake, "object_store_for", lambda _settings: store)
+        assert (await _run(client, drawing))["status"] == "done"
+
+
+class TestStopping:
+    @pytest.fixture
+    def held(self, app: FastAPI) -> HeldQueue:
+        queue = HeldQueue()
+        app.dependency_overrides[task_queue] = lambda: queue
+        return queue
+
+    async def test_one_run_at_a_time(
+        self, client: AsyncClient, drawing: Evaluation, three: Any, held: HeldQueue
+    ) -> None:
+        run = await _run(client, drawing)
+        assert (run["status"], run["scored"]) == ("running", 0)
+        assert held.enqueued[0][0] == "score_run"
+        response = await client.post(f"/api/evaluations/{drawing.id}/evaluate", json={})
+        assert response.status_code == 409
+
+    async def test_a_stopped_run_marks_nothing_more(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        held: HeldQueue,
+        db_session: AsyncSession,
+        settings: Settings,
+    ) -> None:
+        run = await _run(client, drawing)
+        response = await client.post(f"/api/evaluations/{drawing.id}/runs/{run['id']}/stop")
+        assert response.status_code == 200
+        assert response.json()["data"]["status"] == "stopped"
+        assert response.json()["data"]["stop_reason"].startswith("Stopped by")
+
+        # The task Cloud Tasks would deliver next finds the run stopped.
+        _, payload, _ = held.enqueued[0]
+        await runs.score_run(db_session, payload, settings)
+        assert await _results(db_session) == 0
+        # And a new run can start.
+        assert (await _run(client, drawing))["status"] == "running"
+
+    async def test_stops_itself_at_the_spend_cap(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        settings: Settings,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(runs, "build_scorer", lambda _settings: PricedScorer())
+        monkeypatch.setattr(settings, "scoring_run_cap_usd", Decimal("1.50"))
+        run = await _run(client, drawing)
+        assert (run["status"], run["scored"]) == ("stopped", 1)
+        assert Decimal(run["cost_usd"]) == Decimal("1")
+        assert "spend cap" in run["stop_reason"]
+
+
+# ------------------------------------------------------- check a student
+
+
+class TestOneSubmission:
+    async def test_marks_one_now_and_only_once(
+        self, client: AsyncClient, drawing: Evaluation, three: dict[str, uuid.UUID]
+    ) -> None:
+        url = f"/api/evaluations/{drawing.id}/entries/{three['dhanish']}/evaluate"
+        first = (await client.post(url)).json()["data"]
+        assert first["new"] is True
+        again = (await client.post(url)).json()["data"]
+        assert (again["new"], again["total"]) == (False, first["total"])
+
+    async def test_says_why_one_cannot_be_marked(
+        self, client: AsyncClient, drawing: Evaluation, three: dict[str, uuid.UUID]
+    ) -> None:
+        response = await client.post(
+            f"/api/evaluations/{drawing.id}/entries/{three['riya']}/evaluate"
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"].startswith("No paper is set for")
+
+    async def test_finds_a_student_and_their_marks(
+        self, client: AsyncClient, drawing: Evaluation, three: dict[str, uuid.UUID]
+    ) -> None:
+        await client.post(f"/api/evaluations/{drawing.id}/entries/{three['dhanish']}/evaluate")
+        response = await client.get(
+            f"/api/evaluations/{drawing.id}/evaluate/entries", params={"q": "dhan"}
+        )
+        body = response.json()
+        assert body["meta"]["total"] == 1
+        row = body["data"][0]
+        assert (row["student"], row["state"], row["paper"], row["out_of"]) == (
+            "DHANISH A",
+            "scored",
+            "Classes I-III",
+            4,
+        )
+        assert Decimal(row["total"]) <= 4
+        assert row["marked_version"] == 1
+
+        pending = await client.get(
+            f"/api/evaluations/{drawing.id}/evaluate/entries", params={"state": "pending"}
+        )
+        assert [r["student"] for r in pending.json()["data"]] == ["NILA S"]

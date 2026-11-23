@@ -1,0 +1,725 @@
+"""Marking runs: the Evaluate step (PT-022).
+
+Every submission in a contest is in exactly one of these states, worked out
+from the data rather than stored, so it can never disagree with the marks:
+
+* ``no_paper``   -- the student's class sits no paper, so there is nothing
+  to mark it against. Setup puts that right.
+* ``duplicate``  -- the student has more than one submission. Which one
+  counts is a person's decision (Reconcile), and marking both would put the
+  student in the results twice.
+* ``scored``     -- marked on the current version of its paper.
+* ``stale``      -- marked, but only on an earlier version: the paper changed
+  after it was marked. *Re-evaluate* marks it again; the old marks stay.
+* ``pending``    -- not marked at all.
+
+A run is started on the pending (or stale) submissions of the contest or of
+one folder's subtree. It fixes its list when it starts, so its progress is
+measured against a number that does not move, and it is worked through by a
+chain of ``score_run`` tasks, a chunk each -- the same shape as reading a
+PDF. A submission that cannot be marked is recorded as failed with the
+reason, and stays pending, so the next run tries it again.
+
+Before anything starts, the overview quotes what marking the pending sheets
+will cost: organisers are quoted a batch in advance. The spend cap is the
+safety net behind the quote, not the quote.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any, Literal
+
+import structlog
+from sqlalchemy import (
+    Select,
+    Uuid,
+    and_,
+    case,
+    exists,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from extraschool_api.api.errors import conflict, not_found
+from extraschool_api.models.evaluation import Evaluation, EvaluationStatus
+from extraschool_api.models.folder import Folder
+from extraschool_api.models.intake import Entry
+from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
+from extraschool_api.models.scoring_run import (
+    ItemStatus,
+    RunKind,
+    RunStatus,
+    ScoringRun,
+    ScoringRunItem,
+)
+from extraschool_api.models.student import Student
+from extraschool_api.models.user import User
+from extraschool_api.services import intake, scoring
+from extraschool_api.services.rubrics import class_key, class_label
+from extraschool_api.services.scorer import ScorerProvider, ScorerReplyInvalid, build_scorer
+from extraschool_api.services.storage import ObjectStore
+from extraschool_api.services.tasks import TaskQueue, build_queue, task
+from extraschool_api.settings import Settings
+
+log = structlog.get_logger(__name__)
+
+State = Literal["pending", "scored", "stale", "no_paper", "duplicate"]
+STATES: tuple[State, ...] = ("pending", "scored", "stale", "no_paper", "duplicate")
+
+#: Failures shown with a run. The rest are still counted.
+FAILURES_SHOWN = 20
+#: Runs shown on the screen, newest first.
+RUNS_SHOWN = 5
+PAGE_SIZE = 24
+
+
+# ------------------------------------------------------------------ states
+
+
+@dataclass(frozen=True)
+class Paper:
+    rubric_id: uuid.UUID
+    name: str
+    version_id: uuid.UUID
+    version: int
+    out_of: int
+
+
+async def _papers_by_grade(db: AsyncSession, evaluation_id: uuid.UUID) -> dict[str, Paper]:
+    """Each class spelling in the master, and the paper (current version) it sits."""
+    latest = (
+        select(RubricVersion.rubric_id, func.max(RubricVersion.version).label("v"))
+        .where(RubricVersion.evaluation_id == evaluation_id)
+        .group_by(RubricVersion.rubric_id)
+        .subquery()
+    )
+    rows = await db.execute(
+        select(Rubric, RubricVersion)
+        .join(RubricVersion, RubricVersion.rubric_id == Rubric.id)
+        .join(
+            latest,
+            and_(latest.c.rubric_id == Rubric.id, latest.c.v == RubricVersion.version),
+        )
+        .where(Rubric.evaluation_id == evaluation_id)
+    )
+    by_class: dict[int, Paper] = {}
+    for rubric, version in rows.all():
+        paper = Paper(
+            rubric_id=rubric.id,
+            name=rubric.name,
+            version_id=version.id,
+            version=version.version,
+            out_of=sum(int(c["max"]) for c in version.criteria),
+        )
+        for key in rubric.classes:
+            by_class[key] = paper
+
+    grades = await db.scalars(
+        select(Student.grade).where(Student.evaluation_id == evaluation_id).distinct()
+    )
+    found: dict[str, Paper] = {}
+    for grade in grades:
+        key = class_key(grade)
+        if key is not None and key in by_class:
+            found[grade] = by_class[key]
+    return found
+
+
+def _states(
+    evaluation_id: uuid.UUID, papers: dict[str, Paper], folder: Folder | None
+) -> Select[Any]:
+    """One row per submission: its id, pages, student and state."""
+    current: Any
+    if papers:
+        current = case(
+            *[
+                (Student.grade == grade, literal(paper.version_id, Uuid))
+                for grade, paper in papers.items()
+            ],
+            else_=null(),
+        )
+    else:
+        current = null()
+
+    other = aliased(Entry)
+    duplicate = (
+        select(func.count())
+        .select_from(other)
+        .where(other.student_id == Entry.student_id)
+        .scalar_subquery()
+        > 1
+    )
+    on_current = exists().where(
+        AiResult.entry_id == Entry.id, AiResult.rubric_version_id == current
+    )
+    marked = exists().where(AiResult.entry_id == Entry.id)
+    state = case(
+        (current.is_(None), "no_paper"),
+        (duplicate, "duplicate"),
+        (on_current, "scored"),
+        (marked, "stale"),
+        else_="pending",
+    ).label("state")
+
+    statement = (
+        select(
+            Entry.id.label("entry_id"),
+            Entry.sheet_count.label("sheets"),
+            Student.id.label("student_id"),
+            Student.grade.label("grade"),
+            state,
+        )
+        .join(Student, Student.id == Entry.student_id)
+        .where(Entry.evaluation_id == evaluation_id)
+    )
+    if folder is not None:
+        statement = statement.join(Folder, Folder.id == Entry.folder_id).where(
+            Folder.path.startswith(folder.path)
+        )
+    return statement
+
+
+# ---------------------------------------------------------------- overview
+
+
+@dataclass(frozen=True)
+class Estimate:
+    entries: int
+    sheets: int
+    cost_usd: Decimal
+
+
+@dataclass(frozen=True)
+class Failure:
+    entry_id: uuid.UUID
+    student: str
+    reg_no: str
+    error: str
+
+
+@dataclass
+class RunState:
+    run: ScoringRun
+    started_by: str | None
+    folder: str | None
+    failures: list[Failure] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Overview:
+    counts: dict[State, int]
+    pending: Estimate
+    stale: Estimate
+    #: Classes with submissions that sit no paper, e.g. ["LKG", "Class IV"].
+    unmarked_classes: list[str]
+    provider: str
+    model: str
+    stand_in: bool
+    cap_usd: Decimal
+    runs: list[RunState]
+
+
+async def overview(
+    db: AsyncSession,
+    scorer: ScorerProvider,
+    settings: Settings,
+    evaluation_id: uuid.UUID,
+    folder_id: uuid.UUID | None = None,
+) -> Overview:
+    await _contest(db, evaluation_id)
+    folder = await _folder(db, evaluation_id, folder_id)
+    papers = await _papers_by_grade(db, evaluation_id)
+    states = _states(evaluation_id, papers, folder).subquery()
+
+    counts: dict[State, int] = dict.fromkeys(STATES, 0)
+    sheets: dict[str, int] = {}
+    rows = await db.execute(
+        select(states.c.state, func.count(), func.coalesce(func.sum(states.c.sheets), 0)).group_by(
+            states.c.state
+        )
+    )
+    for name, n, pages in rows.all():
+        counts[name] = int(n)
+        sheets[name] = int(pages)
+
+    unmarked = await db.scalars(
+        select(states.c.grade).where(states.c.state == "no_paper").distinct()
+    )
+    labels = sorted(
+        {_label(grade) for grade in unmarked},
+        key=lambda label: (_label_order(label), label),
+    )
+
+    def estimate(name: State) -> Estimate:
+        pages = sheets.get(name, 0)
+        return Estimate(entries=counts[name], sheets=pages, cost_usd=scorer.price_per_page * pages)
+
+    return Overview(
+        counts=counts,
+        pending=estimate("pending"),
+        stale=estimate("stale"),
+        unmarked_classes=labels,
+        provider=scorer.name,
+        model=scorer.model,
+        stand_in=scorer.name == "fake",
+        cap_usd=settings.scoring_run_cap_usd,
+        runs=await recent(db, evaluation_id),
+    )
+
+
+def _label(grade: str) -> str:
+    key = class_key(grade)
+    return class_label(key) if key is not None else grade
+
+
+def _label_order(label: str) -> int:
+    for key in range(-3, 13):
+        if class_label(key) == label:
+            return key
+    return 99
+
+
+async def recent(db: AsyncSession, evaluation_id: uuid.UUID) -> list[RunState]:
+    runs = (
+        await db.scalars(
+            select(ScoringRun)
+            .where(ScoringRun.evaluation_id == evaluation_id)
+            .order_by(ScoringRun.created_at.desc())
+            .limit(RUNS_SHOWN)
+        )
+    ).all()
+    return [await _run_state(db, run) for run in runs]
+
+
+async def get(db: AsyncSession, evaluation_id: uuid.UUID, run_id: uuid.UUID) -> RunState:
+    return await _run_state(db, await _run(db, evaluation_id, run_id))
+
+
+async def _run_state(db: AsyncSession, run: ScoringRun) -> RunState:
+    started_by = (
+        await db.scalar(select(User.name).where(User.id == run.started_by))
+        if run.started_by
+        else None
+    )
+    folder = (
+        await db.scalar(select(Folder.name).where(Folder.id == run.folder_id))
+        if run.folder_id
+        else None
+    )
+    failures = []
+    if run.failed:
+        rows = await db.execute(
+            select(ScoringRunItem.entry_id, Student.name, Student.reg_no, ScoringRunItem.error)
+            .join(Entry, Entry.id == ScoringRunItem.entry_id)
+            .join(Student, Student.id == Entry.student_id)
+            .where(
+                ScoringRunItem.run_id == run.id,
+                ScoringRunItem.status == ItemStatus.FAILED.value,
+            )
+            .order_by(Student.name)
+            .limit(FAILURES_SHOWN)
+        )
+        failures = [
+            Failure(entry_id=e, student=n, reg_no=r, error=err or "") for e, n, r, err in rows.all()
+        ]
+    return RunState(run=run, started_by=started_by, folder=folder, failures=failures)
+
+
+# ------------------------------------------------------------------- runs
+
+
+async def start(
+    db: AsyncSession,
+    queue: TaskQueue,
+    scorer: ScorerProvider,
+    evaluation_id: uuid.UUID,
+    *,
+    kind: RunKind,
+    folder_id: uuid.UUID | None,
+    started_by: uuid.UUID | None,
+) -> RunState:
+    await _open_locked(db, evaluation_id)
+    folder = await _folder(db, evaluation_id, folder_id)
+
+    going = await db.scalar(
+        select(ScoringRun.id).where(
+            ScoringRun.evaluation_id == evaluation_id,
+            ScoringRun.status == RunStatus.RUNNING.value,
+        )
+    )
+    if going is not None:
+        raise conflict("A run is already marking this contest. Wait for it, or stop it.")
+
+    papers = await _papers_by_grade(db, evaluation_id)
+    states = _states(evaluation_id, papers, folder).subquery()
+    entry_ids = (
+        await db.scalars(select(states.c.entry_id).where(states.c.state == kind.value))
+    ).all()
+    if not entry_ids:
+        what = "waiting to be marked" if kind is RunKind.PENDING else "to re-mark"
+        raise conflict(f"There is nothing {what} here.")
+
+    run = ScoringRun(
+        evaluation_id=evaluation_id,
+        folder_id=folder.id if folder else None,
+        kind=kind.value,
+        status=RunStatus.RUNNING.value,
+        total=len(entry_ids),
+        scored=0,
+        failed=0,
+        cost_usd=Decimal("0"),
+        provider=scorer.name,
+        model=scorer.model,
+        started_by=started_by,
+    )
+    db.add(run)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        # Two presses at once: the partial unique index lets one through.
+        await db.rollback()
+        raise conflict("A run is already marking this contest. Wait for it, or stop it.") from exc
+    db.add_all(
+        ScoringRunItem(run_id=run.id, entry_id=entry_id, status=ItemStatus.PENDING.value)
+        for entry_id in entry_ids
+    )
+    await db.commit()
+    log.info("scoring_run_started", run_id=str(run.id), kind=kind.value, total=run.total)
+
+    await queue.enqueue("score_run", {"run_id": str(run.id), "step": 1}, key=_key(run.id, 1))
+    await db.refresh(run)
+    return await _run_state(db, run)
+
+
+async def stop(
+    db: AsyncSession, evaluation_id: uuid.UUID, run_id: uuid.UUID, *, by: str
+) -> RunState:
+    run = await _run(db, evaluation_id, run_id)
+    stopped = await db.execute(
+        update(ScoringRun)
+        .where(ScoringRun.id == run.id, ScoringRun.status == RunStatus.RUNNING.value)
+        .values(
+            status=RunStatus.STOPPED.value,
+            stop_reason=f"Stopped by {by}.",
+            finished_at=datetime.now(UTC),
+        )
+    )
+    await db.commit()
+    if stopped.rowcount:  # type: ignore[attr-defined]
+        log.info("scoring_run_stopped", run_id=str(run.id))
+    await db.refresh(run)
+    return await _run_state(db, run)
+
+
+def _key(run_id: uuid.UUID, step: int) -> str:
+    return f"score_run:{run_id}:{step}"
+
+
+@task("score_run")
+async def score_run(session: AsyncSession, payload: dict[str, Any], settings: Settings) -> None:
+    run_id = uuid.UUID(str(payload["run_id"]))
+    step = int(payload.get("step", 1))
+    run = await session.get(ScoringRun, run_id)
+    if run is None or run.status != RunStatus.RUNNING.value:
+        return
+
+    try:
+        # Through the module, so there is one place that decides where
+        # pages are read from -- the reader's.
+        store = intake.object_store_for(settings)
+        scorer = build_scorer(settings)
+    except Exception as exc:
+        # Configuration, not a bad sheet: retrying will not fix it, and a
+        # run left `running` would block every run after it.
+        log.exception("scoring_run_setup_failed", run_id=str(run.id))
+        run.status = RunStatus.STOPPED.value
+        run.stop_reason = f"The scorer could not be set up ({type(exc).__name__}). Tell an admin."
+        run.finished_at = datetime.now(UTC)
+        await session.commit()
+        return
+    items = (
+        await session.scalars(
+            select(ScoringRunItem)
+            .where(
+                ScoringRunItem.run_id == run.id,
+                ScoringRunItem.status == ItemStatus.PENDING.value,
+            )
+            .order_by(ScoringRunItem.id)
+            .limit(settings.scoring_chunk)
+        )
+    ).all()
+
+    for item in items:
+        # A person may have pressed Stop since the last sheet.
+        await session.refresh(run, ["status"])
+        if run.status != RunStatus.RUNNING.value:
+            return
+        sheets = int(
+            await session.scalar(select(Entry.sheet_count).where(Entry.id == item.entry_id)) or 1
+        )
+        price = scorer.price_per_page * sheets
+        if price and run.cost_usd + price > settings.scoring_run_cap_usd:
+            run.status = RunStatus.STOPPED.value
+            run.stop_reason = (
+                f"Stopped at the spend cap of ${settings.scoring_run_cap_usd}. "
+                "Start another run to carry on."
+            )
+            run.finished_at = datetime.now(UTC)
+            await session.commit()
+            log.warning("scoring_run_capped", run_id=str(run.id), cost=str(run.cost_usd))
+            return
+        await _mark(session, store, scorer, run, item, price)
+        await session.commit()
+
+    left = await session.scalar(
+        select(func.count())
+        .select_from(ScoringRunItem)
+        .where(
+            ScoringRunItem.run_id == run.id,
+            ScoringRunItem.status == ItemStatus.PENDING.value,
+        )
+    )
+    if left:
+        queue = build_queue(settings, session)
+        await queue.enqueue(
+            "score_run", {"run_id": str(run.id), "step": step + 1}, key=_key(run.id, step + 1)
+        )
+        return
+
+    await session.execute(
+        update(ScoringRun)
+        .where(ScoringRun.id == run.id, ScoringRun.status == RunStatus.RUNNING.value)
+        .values(status=RunStatus.DONE.value, finished_at=datetime.now(UTC))
+    )
+    await session.commit()
+    log.info("scoring_run_done", run_id=str(run.id), scored=run.scored, failed=run.failed)
+
+
+async def _mark(
+    session: AsyncSession,
+    store: ObjectStore,
+    scorer: ScorerProvider,
+    run: ScoringRun,
+    item: ScoringRunItem,
+    price: Decimal,
+) -> None:
+    try:
+        async with session.begin_nested():
+            scored = await scoring.score_entry(session, store, scorer, item.entry_id)
+    except (scoring.CannotScore, ScorerReplyInvalid) as exc:
+        _failed(run, item, str(exc))
+        return
+    except Exception as exc:
+        # The scorer not answering, a page missing from storage: worth a
+        # stack trace in the log, and a plain sentence on the screen.
+        log.exception("entry_score_failed", entry_id=str(item.entry_id))
+        _failed(run, item, f"The scorer did not answer ({type(exc).__name__}). Try again.")
+        return
+    item.status = ItemStatus.SCORED.value
+    item.error = None
+    run.scored += 1
+    if scored.new:
+        run.cost_usd += price
+
+
+def _failed(run: ScoringRun, item: ScoringRunItem, reason: str) -> None:
+    item.status = ItemStatus.FAILED.value
+    item.error = reason[:500]
+    run.failed += 1
+
+
+# --------------------------------------------------------- one submission
+
+
+async def evaluate_one(
+    db: AsyncSession,
+    store: ObjectStore,
+    scorer: ScorerProvider,
+    evaluation_id: uuid.UUID,
+    entry_id: uuid.UUID,
+) -> scoring.Scored:
+    """Marks one submission now, from "Check a student"."""
+    await _open_locked(db, evaluation_id)
+    entry = await db.scalar(
+        select(Entry).where(Entry.id == entry_id, Entry.evaluation_id == evaluation_id)
+    )
+    if entry is None:
+        raise not_found("That submission")
+    others = await db.scalar(
+        select(func.count()).select_from(Entry).where(Entry.student_id == entry.student_id)
+    )
+    if (others or 0) > 1:
+        raise conflict(
+            "This student has more than one submission. Keep one in Entries, then mark it."
+        )
+    try:
+        scored = await scoring.score_entry(db, store, scorer, entry.id)
+    except scoring.CannotScore as exc:
+        raise conflict(str(exc)) from exc
+    except ScorerReplyInvalid as exc:
+        raise conflict(f"The scorer's answer could not be used: {exc}") from exc
+    await db.commit()
+    return scored
+
+
+# ------------------------------------------------------- check a student
+
+
+@dataclass(frozen=True)
+class EntryRow:
+    entry_id: uuid.UUID
+    student: str
+    reg_no: str
+    class_label: str
+    school: str
+    sheets: int
+    state: State
+    paper: str | None
+    out_of: int | None
+    total: Decimal | None
+    flags: list[str]
+    marked_version: int | None
+
+
+async def entries(
+    db: AsyncSession,
+    evaluation_id: uuid.UUID,
+    *,
+    q: str | None = None,
+    state: State | None = None,
+    folder_id: uuid.UUID | None = None,
+    page: int = 1,
+    page_size: int = PAGE_SIZE,
+) -> tuple[list[EntryRow], int]:
+    await _contest(db, evaluation_id)
+    folder = await _folder(db, evaluation_id, folder_id)
+    papers = await _papers_by_grade(db, evaluation_id)
+    states = _states(evaluation_id, papers, folder).subquery()
+
+    statement = select(states, Student).join(Student, Student.id == states.c.student_id)
+    if state is not None:
+        statement = statement.where(states.c.state == state)
+    if q and q.strip():
+        needle = f"%{q.strip()}%"
+        statement = statement.where(or_(Student.name.ilike(needle), Student.reg_no.ilike(needle)))
+    total = int(await db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
+    rows = (
+        await db.execute(
+            statement.order_by(Student.name, Student.reg_no, states.c.entry_id)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+
+    ids = [row.entry_id for row in rows]
+    results: dict[uuid.UUID, list[tuple[AiResult, int]]] = {}
+    if ids:
+        found = await db.execute(
+            select(AiResult, RubricVersion.version)
+            .join(RubricVersion, RubricVersion.id == AiResult.rubric_version_id)
+            .where(AiResult.entry_id.in_(ids))
+            .order_by(AiResult.created_at.desc())
+        )
+        for result, version in found.all():
+            results.setdefault(result.entry_id, []).append((result, version))
+
+    out = []
+    for row in rows:
+        student: Student = row.Student
+        paper = papers.get(student.grade)
+        mine = results.get(row.entry_id, [])
+        # The marks on the current version, or else the newest there are.
+        chosen = next(
+            (pair for pair in mine if paper and pair[0].rubric_version_id == paper.version_id),
+            mine[0] if mine else None,
+        )
+        out.append(
+            EntryRow(
+                entry_id=row.entry_id,
+                student=student.name,
+                reg_no=student.reg_no,
+                class_label=student.class_label,
+                school=student.school,
+                sheets=int(row.sheets),
+                state=row.state,
+                paper=paper.name if paper else None,
+                out_of=paper.out_of if paper else None,
+                total=chosen[0].total if chosen else None,
+                flags=list(chosen[0].flags) if chosen else [],
+                marked_version=chosen[1] if chosen else None,
+            )
+        )
+    return out, total
+
+
+# ---------------------------------------------------------------- helpers
+
+
+async def _contest(db: AsyncSession, evaluation_id: uuid.UUID) -> Evaluation:
+    evaluation = await db.get(Evaluation, evaluation_id)
+    if evaluation is None:
+        raise not_found("That contest")
+    return evaluation
+
+
+async def _open_locked(db: AsyncSession, evaluation_id: uuid.UUID) -> Evaluation:
+    evaluation = await db.scalar(
+        select(Evaluation).where(Evaluation.id == evaluation_id).with_for_update()
+    )
+    if evaluation is None:
+        raise not_found("That contest")
+    if evaluation.status != EvaluationStatus.OPEN.value:
+        raise conflict(f"{evaluation.name} is {evaluation.status}. Reopen it to mark sheets.")
+    return evaluation
+
+
+async def _folder(
+    db: AsyncSession, evaluation_id: uuid.UUID, folder_id: uuid.UUID | None
+) -> Folder | None:
+    if folder_id is None:
+        return None
+    folder = await db.scalar(
+        select(Folder).where(Folder.id == folder_id, Folder.evaluation_id == evaluation_id)
+    )
+    if folder is None:
+        raise not_found("That folder")
+    return folder
+
+
+async def _run(db: AsyncSession, evaluation_id: uuid.UUID, run_id: uuid.UUID) -> ScoringRun:
+    run = await db.scalar(
+        select(ScoringRun).where(ScoringRun.id == run_id, ScoringRun.evaluation_id == evaluation_id)
+    )
+    if run is None:
+        raise not_found("That run")
+    return run
+
+
+__all__ = [
+    "STATES",
+    "EntryRow",
+    "Estimate",
+    "Failure",
+    "Overview",
+    "RunState",
+    "State",
+    "entries",
+    "evaluate_one",
+    "get",
+    "overview",
+    "recent",
+    "score_run",
+    "start",
+    "stop",
+]

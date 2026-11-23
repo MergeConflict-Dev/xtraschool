@@ -27,6 +27,7 @@ from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, Up
 from extraschool_api.models.print_run import PrintRun
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
+from extraschool_api.models.scoring_run import ScoringRun, ScoringRunItem
 from extraschool_api.models.student import Student
 from extraschool_api.models.task_run import TaskRun, TaskStatus
 from extraschool_api.models.user import User
@@ -60,6 +61,8 @@ __all__ = [
     "Rubric",
     "RubricVersion",
     "Scope",
+    "ScoringRun",
+    "ScoringRunItem",
     "Session",
     "Sheet",
     "Student",

@@ -11,6 +11,7 @@ stop the container starting, not surface as a 500 during a live session.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import quote
@@ -89,6 +90,14 @@ class Settings(BaseSettings):
     #: Which scorer marks the sheets (PT-019). "fake" gives repeatable
     #: made-up marks and costs nothing; the real model arrives with PT-020.
     scorer: Literal["fake"] = "fake"
+    #: Submissions one `score_run` task marks before handing on to the next.
+    #: Small enough that a stop takes effect within a chunk's worth of
+    #: sheets, and that one task stays well inside Cloud Tasks' deadline.
+    scoring_chunk: int = Field(default=10, ge=1, le=100)
+    #: A run stops itself once it has spent this much, in US dollars. A
+    #: safety net, not a quote: the quote is the estimate shown before the
+    #: run starts.
+    scoring_run_cap_usd: Decimal = Field(default=Decimal("50"), ge=0)
 
     # --- google cloud -----------------------------------------------------
     google_cloud_project: str = ""

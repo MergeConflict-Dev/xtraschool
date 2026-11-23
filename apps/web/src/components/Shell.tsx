@@ -98,6 +98,7 @@ const TITLES: Record<string, string> = {
   entries: 'Entries',
   students: 'Students',
   reconcile: 'Reconcile',
+  evaluate: 'Evaluate',
   setup: 'Setup',
 }
 

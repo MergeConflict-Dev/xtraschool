@@ -25,6 +25,7 @@ import hashlib
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -105,6 +106,9 @@ class ScorerProvider(Protocol):
     #: Recorded on every mark: which scorer, and exactly which model.
     name: str
     model: str
+    #: What marking one page costs, in US dollars, for the estimate shown
+    #: before a run starts and the spend counted while it goes.
+    price_per_page: Decimal
 
     def score(
         self,
@@ -128,6 +132,7 @@ class FakeScorer:
 
     name = "fake"
     model = "fake-v1"
+    price_per_page = Decimal("0")
 
     def score(
         self,
