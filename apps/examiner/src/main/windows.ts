@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
 
 /**
  * Window management.
@@ -44,7 +44,11 @@ export function createStageWindow(): BrowserWindow {
     // open, which on a shared screen reads as a flash in front of the room.
     backgroundColor: '#0b0d13',
     show: false,
-    title: 'ExtraSchool Spell Bee Examiner',
+    // app.getName(), not the name spelled out: it is set from this build's
+    // identity in main/index.ts, so a staging window says so in its title bar
+    // and in the taskbar, which is the whole point of installing the two side
+    // by side.
+    title: app.getName(),
     webPreferences: {
       preload: PRELOAD,
       // The three that matter, stated rather than inherited. They are the

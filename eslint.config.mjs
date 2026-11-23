@@ -33,7 +33,14 @@ export default tseslint.config(
           // No '**': typescript-eslint rejects it, because a wide glob
           // drags half the repo into the default project and linting
           // slows to a crawl.
-          allowDefaultProject: ['*.config.ts', 'packages/*/*.config.ts', 'apps/*/*.config.ts'],
+          allowDefaultProject: [
+            '*.config.ts',
+            'packages/*/*.config.ts',
+            'apps/*/*.config.ts',
+            // electron-builder picks its config up by this exact name, so it
+            // cannot be called `*.config.ts` like the others.
+            'apps/*/electron-builder.ts',
+          ],
         },
         tsconfigRootDir: import.meta.dirname,
       },
@@ -86,6 +93,7 @@ export default tseslint.config(
   {
     files: [
       '**/*.config.{js,mjs,cjs,ts,mts}',
+      'apps/*/electron-builder.ts',
       '*.{js,mjs,cjs}',
       'apps/*/scripts/*.{mjs,cjs}',
       'infra/scripts/*.{mjs,cjs}',

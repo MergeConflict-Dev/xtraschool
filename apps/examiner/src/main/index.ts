@@ -14,6 +14,7 @@ import { SyncService } from './sync'
 import { adoptPortal } from './sync/apply'
 import { AppStateKey, readText, writeText } from './db/app-state'
 import { portalBaseUrl } from './config'
+import { APP_ID, identityFor } from '../shared/release'
 import { supportsContentProtection, WINDOWS_MIN_BUILD, windowsBuild } from './platform'
 import { hardenSession, installNavigationGuards } from './security'
 import { primeSecretStorage } from './secrets'
@@ -33,21 +34,34 @@ import { closeStageWith, CONFIRM_CLOSE } from './closing'
 // rather than relying on each BrowserWindow to ask for one.
 app.enableSandbox()
 
+// Which app this build is. A staging build is a different app from the
+// production one -- same source tree, different backend, installed side by
+// side on the same laptop -- and `identityFor` is where that is decided, from
+// the version, for the installer and for the app inside it alike. While these
+// were two constants the staging installer replaced the production install
+// and the app it left behind opened production's database.
+//
+// Development is neither of the two: named apart so that a developer who is
+// also an examiner cannot have a test run write into their real session data.
+const identity = app.isPackaged
+  ? identityFor(app.getVersion())
+  : { appId: APP_ID, productName: 'ExtraSchool Examiner (dev)' }
+
 // Windows uses this to group taskbar entries and to attribute notifications.
 // Without it, notifications from a packaged build show as 'electron.app...'.
-app.setAppUserModelId('in.mergeconflict.extraschool.examiner')
+// It has to match the installer's appId or the shortcut and the running
+// window are two different things to the taskbar.
+app.setAppUserModelId(identity.appId)
 
 // Decides where app.getPath('userData') points, and therefore where the
 // database lives. Set explicitly because the default is app.getName(), which
 // in development is the package name and produced
 // AppData\Roaming\@extraschool\examiner -- a path derived by accident from a
-// scoped npm name, and a different one again once electron-builder supplies
-// productName. The dev suffix is deliberate: a developer who is also an
-// examiner must not have test runs write into their real session data.
+// scoped npm name.
 //
 // Must be called before anything reads userData, hence here and not in
 // whenReady.
-app.setName(app.isPackaged ? 'ExtraSchool Spell Bee Examiner' : 'ExtraSchool Examiner (dev)')
+app.setName(identity.productName)
 
 // Immediately after setName, which decides where this writes, and before
 // anything that could warn: a logger installed on line 90 cannot record what

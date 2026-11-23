@@ -62,13 +62,24 @@ jobs:
 
           # `staging` is its own channel, not a flavour of beta, and the
           # separation is the point: a staging build must never appear on
-          # the feed a client's beta install is following. It also decides
-          # the portal below, so the tag says where the installer points
-          # and nobody has to remember a variable.
-          if [[ "$VERSION" == *-staging* ]]; then CHANNEL=staging
-          elif [[ "$VERSION" == *-alpha* ]]; then CHANNEL=alpha
-          elif [[ "$VERSION" == *-* ]]; then CHANNEL=beta
-          else CHANNEL=latest
+          # the feed a client's beta install is following.
+          #
+          # electron-builder is no longer told the channel from here -- it
+          # reads the stamped version and asks `channelFor` in
+          # apps/examiner/src/shared/release.ts, which also decides whether
+          # the build installs as its own app. This is still needed for the
+          # portal address and the prerelease flag below, so it has to give
+          # the same answer that function does, and it is written to match
+          # it line for line: the prerelease is everything after the first
+          # hyphen, and it is read with `starts with`, not `contains`. A
+          # version like 0.1.0-beta.staging.1 is a beta to that function,
+          # and a `contains` test here would point it at the staging portal
+          # while the app inside it called itself production.
+          PRERELEASE="${VERSION#*-}"
+          if [ "$PRERELEASE" = "$VERSION" ]; then CHANNEL=latest
+          elif [[ "$PRERELEASE" == alpha* ]]; then CHANNEL=alpha
+          elif [[ "$PRERELEASE" == staging* ]]; then CHANNEL=staging
+          else CHANNEL=beta
           fi
 
           # Where this build will look for the portal. A packaged app is
@@ -222,27 +233,27 @@ jobs:
         # every installed copy. The repo's deployment rule is the same one:
         # production goes out on a tag, behind an approval.
         #
-        # This step runs on the Windows default shell, which is PowerShell,
-        # and it has bitten this command twice. Both rules below are load
-        # bearing:
+        # Nothing is configured here. The channel used to be passed as
+        # `--config.publish.channel=...` from the CHANNEL computed above;
+        # apps/examiner/electron-builder.ts now derives it, along with the
+        # appId and the product name, from the version this job stamped into
+        # package.json -- which is also the version the installed app reads
+        # back. One string decides, and the installer and the app inside it
+        # cannot disagree.
         #
-        # No argument may contain a space. An unquoted `-c.foo=two words`
-        # arrives as two arguments and electron-builder rejects the second
-        # as an unknown positional. That is why the release name is not set
-        # here but in the bash step below, next to the notes and the
-        # prerelease flag -- one step that owns how the release reads.
-        #
-        # And `--config.x=y`, never the `-c.x=y` short form. PowerShell
-        # splits that one at the first dot, so electron-builder receives
-        # `-c` followed by `.x=y`, reads the first as --config's filename
-        # and dies on ENOENT opening a file called `.publish.channel=beta`.
-        # The long form passes through untouched; both were checked against
-        # a real PowerShell before this was written.
+        # If a `--config.x=y` ever has to come back, this step runs on the
+        # Windows default shell, which is PowerShell, and it has bitten this
+        # command twice. No argument may contain a space: an unquoted
+        # `-c.foo=two words` arrives as two arguments and electron-builder
+        # rejects the second as an unknown positional. And it must be the
+        # long `--config.x=y`, never `-c.x=y`: PowerShell splits that one at
+        # the first dot, so electron-builder receives `-c` followed by
+        # `.x=y`, reads the first as --config's filename and dies on ENOENT
+        # opening a file called `.publish.channel=beta`.
         run: >-
           pnpm --filter @extraschool/examiner exec electron-builder
           --win
           --publish always
-          --config.publish.channel=${{ steps.meta.outputs.channel }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

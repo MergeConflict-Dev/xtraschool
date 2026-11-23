@@ -57,7 +57,7 @@ mid-contest, possibly with no network. Piper does not care.
 - The Piper binary for Windows (`rhasspy/piper` 2023.11.14-2, 37 MB) and
   `en_GB-alan-medium.onnx` plus its `.json` (63 MB). Windows-only app, so one
   build. Pinned for the reason below.
-- `extraResources` in `electron-builder.yml` — a native exe cannot live inside
+- `extraResources` in `electron-builder.ts` — a native exe cannot live inside
   the asar; it has to be unpacked and spawned.
 - **One long-lived Piper process**, fed on stdin. Loading the model costs more
   than speaking a word, so spawning per word turns 150 ms into a second.

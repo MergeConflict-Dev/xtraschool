@@ -113,15 +113,16 @@ hours and there is nothing to gain from finding an update halfway through one.
 
 **There is no code-signing certificate**, by decision. SmartScreen warns on
 first run and examiners click through. The consequence is in
-`electron-builder.yml`: `verifyUpdateCodeSignature: false`, because
+`electron-builder.ts`: `verifyUpdateCodeSignature: false`, because
 electron-updater otherwise checks a signature that does not exist and every
 update fails.
 
 ## Storage (EX-002)
 
 ```
-%APPDATA%\ExtraSchool Spell Bee Examiner\     packaged
-%APPDATA%\ExtraSchool Examiner (dev)\         pnpm dev
+%APPDATA%\ExtraSchool Spell Bee Examiner\             packaged
+%APPDATA%\ExtraSchool Spell Bee Examiner (Staging)\   packaged, -staging tag
+%APPDATA%\ExtraSchool Examiner (dev)\                 pnpm dev
   examiner.db          SQLite: words, audio, sessions, session_words, sync_state
   credentials.bin      the session token, encrypted by the OS
 ```
@@ -131,6 +132,18 @@ name, which produced `AppData\Roaming\@extraschool\examiner` — a location
 derived by accident from a scoped npm name. The dev suffix is on purpose: a
 developer who is also an examiner must not have test runs write into real
 session data.
+
+**A staging build is a separate app.** `identityFor` in `src/shared/release.ts`
+gives a `-staging` version its own `appId` and product name, so it installs
+into its own directory, gets its own entry in Add/Remove Programs, and writes
+to the folder above rather than production's. Before that it shared both: the
+staging installer replaced the production app, the app that came up read
+production's database, and `adoptPortal` emptied the word list because the
+portal had changed under it. Both can now be installed at once; the window
+title and the pre-flight screen say which is which.
+
+A beta or an alpha deliberately does *not* separate — it is the production app
+on its way to `latest` and has to update in place.
 
 **`better-sqlite3` needs no rebuild for Electron.** Version 13 ships N-API
 prebuilds, and N-API is ABI-stable across Node and Electron versions, so the
@@ -452,7 +465,7 @@ pnpm --filter @extraschool/examiner package   # release/, --publish never
 ```
 
 This works on a machine with only Node — no Visual Studio, no C++ workload.
-`electron-builder.yml` sets `npmRebuild: false`, because `better-sqlite3` is
+`electron-builder.ts` sets `npmRebuild: false`, because `better-sqlite3` is
 the only native dependency and it ships N-API prebuilds, which are ABI-stable
 across Node and Electron. With the default, electron-builder shells out to
 node-gyp and fails with *"Could not find any Visual Studio installation to

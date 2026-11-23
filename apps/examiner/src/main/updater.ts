@@ -11,7 +11,7 @@ import { channelFor } from '../shared/release'
 const { autoUpdater } = electronUpdater
 
 /**
- * Updates come from GitHub Releases; see electron-builder.yml for the feed.
+ * Updates come from GitHub Releases; see electron-builder.ts for the feed.
  *
  * Installs happen on quit, never while the app is running. An examiner is in
  * front of a room of children, and an update that relaunches the app
@@ -21,7 +21,7 @@ const { autoUpdater } = electronUpdater
  * There is no code-signing certificate, so Windows SmartScreen will warn on
  * first run and examiners click through it. That also means electron-updater
  * cannot verify the downloaded installer's signature against the publisher
- * name — see `verifyUpdateCodeSignature` in electron-builder.yml. EX-013 owns
+ * name — see `verifyUpdateCodeSignature` in electron-builder.ts. EX-013 owns
  * proving the update path end to end against a real release.
  */
 export function startUpdater(): void {

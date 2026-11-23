@@ -153,7 +153,7 @@ exactly like a broken sign-in.
 suite against a live API, which is the fastest way to confirm your stack is
 wired together correctly.
 
-**Building an installer needs no Visual Studio.** `electron-builder.yml` sets
+**Building an installer needs no Visual Studio.** `electron-builder.ts` sets
 `npmRebuild: false`, because the only native dependency ships N-API builds
 that work in Electron untouched.
 
