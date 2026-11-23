@@ -15,8 +15,11 @@ CSRF-and-cookie scheme is for browsers and does not apply.
 
 from __future__ import annotations
 
+import asyncio
+import threading
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -139,6 +142,67 @@ def _rid(request: Request) -> str | None:
     return getattr(request.state, "request_id", None)
 
 
+#: How many signatures to ask for at once.
+#:
+#: Signing is a round trip to iamcredentials.googleapis.com, because this
+#: project holds no private key by ADR 0004. The cost of that is written
+#: down in storage.py -- "do not call this in a loop over rows" -- and this
+#: endpoint was doing exactly that, once per word with a recording. A page
+#: of five hundred took about fifty seconds, so the first sync after the
+#: Indian voice was switched on failed on every laptop.
+#:
+#: Sixteen brings a full page to a few seconds. Higher buys little, because
+#: the page is capped at five hundred, and risks one laptop's first sync
+#: being rate limited by IAM.
+SIGN_CONCURRENCY = 16
+
+#: A store per worker thread. Signing builds an authorised HTTP session and
+#: google-auth does not promise one may be shared across threads; building a
+#: client per thread is cheap beside the round trip it is about to make.
+_signing = threading.local()
+
+
+def _store() -> ObjectStore:
+    store = getattr(_signing, "store", None)
+    if store is None:
+        store = build_object_store(get_settings())
+        _signing.store = store
+    return store
+
+
+def sign_page(keys: Sequence[str]) -> dict[str, str]:
+    """Download URLs for one page of recordings, signed in parallel.
+
+    Returns only what it managed to sign. Anything missing -- one bad key,
+    or no bucket at all, which is every environment until the second voice
+    is switched on -- leaves that word without a URL rather than failing
+    the page. A laptop that cannot sync cannot run a contest, and a word
+    with no Indian recording is still asked in the British voice.
+
+    Blocking throughout, and meant to be called with `asyncio.to_thread`.
+    """
+    if not keys:
+        return {}
+    try:
+        _store()
+    except Exception:
+        log.warning("sync_audio_store_unavailable")
+        return {}
+
+    signed: dict[str, str] = {}
+    with ThreadPoolExecutor(
+        max_workers=min(SIGN_CONCURRENCY, len(keys)), thread_name_prefix="sign"
+    ) as pool:
+        pending = {pool.submit(lambda k=key: _store().download_url(k).url): key for key in keys}
+        for done in as_completed(pending):
+            key = pending[done]
+            try:
+                signed[key] = done.result()
+            except Exception:
+                log.warning("sync_audio_url_failed", key=key)
+    return signed
+
+
 @router.get("/sync", response_model=Envelope[SyncDeltaOut])
 async def sync_delta(
     request: Request,
@@ -149,32 +213,19 @@ async def sync_delta(
 ) -> Envelope[SyncDeltaOut]:
     """Everything that changed after `since`, oldest first."""
     result = await service.delta(db, since=since, limit=limit)
-    # Built on first use, and only if some word in this page actually has a
-    # recording. Eagerly, an environment with no bucket configured -- which
-    # is every environment until the second voice is switched on -- made
-    # every sync fail, and a laptop that cannot sync cannot run a contest.
-    store: ObjectStore | None = None
-    unavailable = False
-
-    def sign(key: str) -> str | None:
-        nonlocal store, unavailable
-        if unavailable:
-            return None
-        try:
-            if store is None:
-                store = build_object_store(get_settings())
-            return store.download_url(key).url
-        except Exception:
-            # One bad key, or no storage at all, must not fail a sync page.
-            # The word arrives without a URL and the laptop speaks it in the
-            # British voice, which is the whole point of keeping both.
-            log.warning("sync_audio_url_failed", key=key)
-            unavailable = True
-            return None
+    # Off the event loop, and several at a time. Signed inline and one by
+    # one, as this was, a page of five hundred recordings held the loop for
+    # about fifty seconds: past the laptop's twenty-second timeout, which it
+    # reports to the examiner as "no connection", and long enough that every
+    # other request to the same container queued behind it.
+    signed = await asyncio.to_thread(sign_page, [w.audio_key for w in result.words if w.audio_key])
 
     return envelope(
         SyncDeltaOut(
-            words=[SyncWordOut.of(w, sign) for w in result.words],
+            # A key missing from `signed` is a word that arrives without a
+            # URL, and the laptop speaks it in the British voice. That is
+            # the whole reason for keeping both voices.
+            words=[SyncWordOut.of(w, signed.get) for w in result.words],
             deleted=result.deleted,
             server_version=result.server_version,
             has_more=result.has_more,

@@ -13,6 +13,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from httpx import AsyncClient
@@ -359,3 +360,92 @@ class TestUploadingASession:
             stored = db.query(ExamSessionWord).one()
 
         assert stored.word == "recieve"
+
+
+# ------------------------------------------------- signing a page of audio
+
+
+class TestSigningAPageOfRecordings:
+    """Why `sign_page` exists at all.
+
+    Signing is a round trip to IAM -- there is no private key, by ADR 0004
+    -- and this endpoint used to make one per word, in a list
+    comprehension, on the event loop. The day the Indian voice was switched
+    on, a page of 480 recordings took about fifty seconds. The laptop gives
+    up at twenty and tells the examiner "no connection", so the first sync
+    after release failed everywhere and said nothing true about why.
+    """
+
+    def test_it_signs_them_at_the_same_time(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The whole point: concurrent, not one after another.
+
+        Each fake signature sleeps, so signing serially would take
+        `keys x delay`. The assertion is that it takes far less, which is
+        only possible if several are in flight at once.
+        """
+        import time
+
+        from extraschool_api.routers import examiner_sync as router
+
+        delay = 0.05
+        keys = [f"audio/{n}.mp3" for n in range(32)]
+
+        class SlowStore:
+            def download_url(self, key: str, *, download_as: str | None = None):
+                time.sleep(delay)
+                return SimpleNamespace(url=f"https://signed.test/{key}", expires_in=900)
+
+        monkeypatch.setattr(router, "_store", lambda: SlowStore())
+
+        started = time.monotonic()
+        signed = router.sign_page(keys)
+        took = time.monotonic() - started
+
+        assert len(signed) == len(keys)
+        assert signed[keys[0]] == f"https://signed.test/{keys[0]}"
+        serial = len(keys) * delay
+        # Generous: 16 at a time over 32 keys is two rounds, so about
+        # 0.1s against 1.6s. Anything near serial means they queued.
+        assert took < serial / 4, f"signed serially: {took:.2f}s against {serial:.2f}s serial"
+
+    def test_one_bad_key_does_not_lose_the_others(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A sync that fails is a contest that cannot run.
+
+        The word without a URL is still asked -- in the British voice --
+        which is the reason both voices are kept.
+        """
+        from extraschool_api.routers import examiner_sync as router
+
+        class PickyStore:
+            def download_url(self, key: str, *, download_as: str | None = None):
+                if key == "audio/bad.mp3":
+                    raise RuntimeError("no such object")
+                return SimpleNamespace(url=f"https://signed.test/{key}", expires_in=900)
+
+        monkeypatch.setattr(router, "_store", lambda: PickyStore())
+
+        signed = router.sign_page(["audio/good.mp3", "audio/bad.mp3", "audio/also-good.mp3"])
+
+        assert set(signed) == {"audio/good.mp3", "audio/also-good.mp3"}
+
+    def test_no_bucket_is_not_an_error(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Every environment, until the second voice is switched on."""
+        from extraschool_api.routers import examiner_sync as router
+
+        def no_store():
+            raise RuntimeError("GCS_BUCKET is not set")
+
+        monkeypatch.setattr(router, "_store", no_store)
+
+        assert router.sign_page(["audio/a.mp3"]) == {}
+
+    def test_nothing_to_sign_asks_for_nothing(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """A page of words with no recordings must not build a client."""
+        from extraschool_api.routers import examiner_sync as router
+
+        def explode():
+            raise AssertionError("built a store for an empty page")
+
+        monkeypatch.setattr(router, "_store", explode)
+
+        assert router.sign_page([]) == {}
