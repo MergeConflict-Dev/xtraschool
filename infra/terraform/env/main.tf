@@ -260,7 +260,23 @@ resource "google_storage_bucket" "words" {
 # words/{word_id}/{sha256 of the spoken text}.mp3: the hash is computable by
 # anyone who knows the word, the id is not guessable, and the bucket will
 # not tell you either one.
+#
+# Gated, because granting it is not this project's decision to make. The
+# organization runs Domain Restricted Sharing
+# (constraints/iam.allowedPolicyMemberDomains, inherited from the org and
+# restricted to one customer id), and allUsers is not a member of it, so
+# this binding comes back as:
+#
+#     Error 412: One or more users named in the policy do not belong to a
+#     permitted customer., conditionNotMet
+#
+# Ungated, that failure lands on every push, because staging applies from
+# CI. Behind the flag the bucket is still created and the API still signs,
+# and the binding is only attempted once somebody has arranged the
+# exception and turned it on deliberately.
 resource "google_storage_bucket_iam_member" "words_public" {
+  count = var.serve_word_audio_publicly ? 1 : 0
+
   bucket = google_storage_bucket.words.name
   role   = "roles/storage.legacyObjectReader"
   member = "allUsers"
