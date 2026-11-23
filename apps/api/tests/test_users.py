@@ -191,6 +191,33 @@ class TestListing:
         rows = (await client.get("/api/users?role=evaluator")).json()["data"]
         assert len([u for u in rows if u["email"] == "busy@school.example"]) == 1
 
+    async def test_examiner_accounts_are_not_in_the_list(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_user: Callable[..., User],
+        grant: Callable[..., RoleGrant],
+    ) -> None:
+        """Made by the desktop app's sign-up; not the portal's people. One
+        who is also an organiser is, and stays listed."""
+        await _as_admin(signed_in_as)
+        grant(make_user(email="examiner@school.example", name="Only Examiner"), Role.EXAMINER)
+        both = make_user(email="both@school.example", name="Both")
+        grant(both, Role.EXAMINER)
+        grant(both, Role.ORGANISER)
+        make_user(email="new@school.example", name="No Role Yet")
+
+        body = (await client.get("/api/users")).json()
+        emails = [u["email"] for u in body["data"]]
+        assert "examiner@school.example" not in emails
+        assert {"both@school.example", "new@school.example"} <= set(emails)
+
+        paged = (await client.get("/api/users?page=1&page_size=1")).json()
+        assert paged["meta"]["total"] == len(emails)
+
+        asked = (await client.get("/api/users?role=examiner")).json()["data"]
+        assert {u["email"] for u in asked} == {"examiner@school.example", "both@school.example"}
+
     async def test_filters_by_active(
         self, client: AsyncClient, signed_in_as: SignIn, make_user: Callable[..., User]
     ) -> None:
