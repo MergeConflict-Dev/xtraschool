@@ -19,9 +19,13 @@ import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_Eval
 import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
 import type { Envelope_list_FolderOut__ } from '../models/Envelope_list_FolderOut__';
 import type { Envelope_list_PrintRunOut__ } from '../models/Envelope_list_PrintRunOut__';
+import type { Envelope_list_VersionOut__ } from '../models/Envelope_list_VersionOut__';
 import type { Envelope_MasterReportOut_ } from '../models/Envelope_MasterReportOut_';
 import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
+import type { Envelope_PaperOut_ } from '../models/Envelope_PaperOut_';
+import type { Envelope_PaperSavedOut_ } from '../models/Envelope_PaperSavedOut_';
 import type { Envelope_ReconcileOut_ } from '../models/Envelope_ReconcileOut_';
+import type { Envelope_RubricsOut_ } from '../models/Envelope_RubricsOut_';
 import type { Envelope_SheetDetailOut_ } from '../models/Envelope_SheetDetailOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
@@ -32,6 +36,7 @@ import type { Module } from '../models/Module';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
 import type { Page_StudentRowOut_ } from '../models/Page_StudentRowOut_';
 import type { Page_TileOut_ } from '../models/Page_TileOut_';
+import type { PaperIn } from '../models/PaperIn';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
 export class EvaluationService {
@@ -824,6 +829,149 @@ export class EvaluationService {
       url: '/api/evaluations/{evaluation_id}/reopen',
       path: {
         'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The contest's papers and rubrics
+   * @returns Envelope_RubricsOut_ Successful Response
+   * @throws ApiError
+   */
+  public listRubrics({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_RubricsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/rubrics',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Add a question paper
+   * @returns Envelope_PaperOut_ Successful Response
+   * @throws ApiError
+   */
+  public createRubric({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: PaperIn,
+  }): CancelablePromise<Envelope_PaperOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/rubrics',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Load the standard papers
+   * @returns Envelope_RubricsOut_ Successful Response
+   * @throws ApiError
+   */
+  public loadStandardRubrics({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_RubricsOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/rubrics/standard',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Remove a question paper
+   * @returns Envelope_Acknowledged_ Successful Response
+   * @throws ApiError
+   */
+  public deleteRubric({
+    evaluationId,
+    rubricId,
+  }: {
+    evaluationId: string,
+    rubricId: string,
+  }): CancelablePromise<Envelope_Acknowledged_> {
+    return this.httpRequest.request({
+      method: 'DELETE',
+      url: '/api/evaluations/{evaluation_id}/rubrics/{rubric_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'rubric_id': rubricId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Save a question paper
+   * @returns Envelope_PaperSavedOut_ Successful Response
+   * @throws ApiError
+   */
+  public updateRubric({
+    evaluationId,
+    rubricId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    rubricId: string,
+    requestBody: PaperIn,
+  }): CancelablePromise<Envelope_PaperSavedOut_> {
+    return this.httpRequest.request({
+      method: 'PUT',
+      url: '/api/evaluations/{evaluation_id}/rubrics/{rubric_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'rubric_id': rubricId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * A paper's rubric versions, newest first
+   * @returns Envelope_list_VersionOut__ Successful Response
+   * @throws ApiError
+   */
+  public listRubricVersions({
+    evaluationId,
+    rubricId,
+  }: {
+    evaluationId: string,
+    rubricId: string,
+  }): CancelablePromise<Envelope_list_VersionOut__> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/rubrics/{rubric_id}/versions',
+      path: {
+        'evaluation_id': evaluationId,
+        'rubric_id': rubricId,
       },
       errors: {
         422: `Validation Error`,

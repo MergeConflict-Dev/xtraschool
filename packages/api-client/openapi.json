@@ -216,6 +216,42 @@
         "title": "Body_upload_master",
         "type": "object"
       },
+      "ClassOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "paper_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Id"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "students",
+          "paper_id"
+        ],
+        "title": "ClassOut",
+        "type": "object"
+      },
       "CoordinatorTallyOut": {
         "properties": {
           "coordinator": {
@@ -266,6 +302,61 @@
           "missing"
         ],
         "title": "CoordinatorTallyOut",
+        "type": "object"
+      },
+      "CriterionIn": {
+        "properties": {
+          "guide": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Guide",
+            "type": "string"
+          },
+          "max": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Max",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "max"
+        ],
+        "title": "CriterionIn",
+        "type": "object"
+      },
+      "CriterionOut": {
+        "properties": {
+          "guide": {
+            "title": "Guide",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "max",
+          "guide"
+        ],
+        "title": "CriterionOut",
         "type": "object"
       },
       "DeviceDetail": {
@@ -694,6 +785,36 @@
         "title": "Envelope[NewBatchOut]",
         "type": "object"
       },
+      "Envelope_PaperOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PaperOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[PaperOut]",
+        "type": "object"
+      },
+      "Envelope_PaperSavedOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PaperSavedOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[PaperSavedOut]",
+        "type": "object"
+      },
       "Envelope_Readiness_": {
         "properties": {
           "data": {
@@ -752,6 +873,21 @@
           "data"
         ],
         "title": "Envelope[RequestCodeOut]",
+        "type": "object"
+      },
+      "Envelope_RubricsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RubricsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[RubricsOut]",
         "type": "object"
       },
       "Envelope_SessionOut_": {
@@ -1016,6 +1152,25 @@
           "data"
         ],
         "title": "Envelope[list[PrintRunOut]]",
+        "type": "object"
+      },
+      "Envelope_list_VersionOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/VersionOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[list[VersionOut]]",
         "type": "object"
       },
       "EvaluationIn": {
@@ -2303,6 +2458,129 @@
         "title": "Page[WordOut]",
         "type": "object"
       },
+      "PaperIn": {
+        "properties": {
+          "classes": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "title": "Classes",
+            "type": "array"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/CriterionIn"
+            },
+            "maxItems": 17,
+            "title": "Criteria",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 100,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "classes",
+          "criteria"
+        ],
+        "title": "PaperIn",
+        "type": "object"
+      },
+      "PaperOut": {
+        "properties": {
+          "class_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Class Labels",
+            "type": "array"
+          },
+          "classes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/CriterionOut"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "integer"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "integer"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "classes",
+          "class_labels",
+          "version",
+          "criteria",
+          "total",
+          "students",
+          "scored",
+          "stale",
+          "saved_at"
+        ],
+        "title": "PaperOut",
+        "type": "object"
+      },
+      "PaperSavedOut": {
+        "properties": {
+          "new_version": {
+            "title": "New Version",
+            "type": "boolean"
+          },
+          "paper": {
+            "$ref": "#/components/schemas/PaperOut"
+          }
+        },
+        "required": [
+          "paper",
+          "new_version"
+        ],
+        "title": "PaperSavedOut",
+        "type": "object"
+      },
       "PasswordChangeIn": {
         "properties": {
           "current_password": {
@@ -2619,6 +2897,35 @@
           "action"
         ],
         "title": "RowOutcomeOut",
+        "type": "object"
+      },
+      "RubricsOut": {
+        "properties": {
+          "can_load_standard": {
+            "title": "Can Load Standard",
+            "type": "boolean"
+          },
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassOut"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "papers": {
+            "items": {
+              "$ref": "#/components/schemas/PaperOut"
+            },
+            "title": "Papers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "papers",
+          "classes",
+          "can_load_standard"
+        ],
+        "title": "RubricsOut",
         "type": "object"
       },
       "SchoolTallyOut": {
@@ -3683,6 +3990,43 @@
           "device"
         ],
         "title": "VerifyCodeIn",
+        "type": "object"
+      },
+      "VersionOut": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/CriterionOut"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "saved_at": {
+            "format": "date-time",
+            "title": "Saved At",
+            "type": "string"
+          },
+          "scored": {
+            "title": "Scored",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "criteria",
+          "total",
+          "scored",
+          "saved_at"
+        ],
+        "title": "VersionOut",
         "type": "object"
       },
       "WordCountsOut": {
@@ -6163,6 +6507,310 @@
           }
         },
         "summary": "Reopen a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/rubrics": {
+      "get": {
+        "operationId": "list_rubrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RubricsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The contest's papers and rubrics",
+        "tags": [
+          "evaluation"
+        ]
+      },
+      "post": {
+        "operationId": "create_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PaperOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add a question paper",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/rubrics/standard": {
+      "post": {
+        "operationId": "load_standard_rubrics",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RubricsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Load the standard papers",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/rubrics/{rubric_id}": {
+      "delete": {
+        "operationId": "delete_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rubric_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rubric Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove a question paper",
+        "tags": [
+          "evaluation"
+        ]
+      },
+      "put": {
+        "operationId": "update_rubric",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rubric_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rubric Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaperIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_PaperSavedOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save a question paper",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/rubrics/{rubric_id}/versions": {
+      "get": {
+        "operationId": "list_rubric_versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rubric_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rubric Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_VersionOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "A paper's rubric versions, newest first",
         "tags": [
           "evaluation"
         ]

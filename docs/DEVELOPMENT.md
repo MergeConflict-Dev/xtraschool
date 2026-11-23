@@ -171,7 +171,7 @@ Users: `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/disable|enable`
 
 Evaluations: `GET /evaluations` (search, year, module, status, state; cursor), `POST`, `GET /evaluations/{id}`, `PATCH`, `POST /{id}/archive`, `POST /{id}/finalise`, `POST /{id}/reopen`, `POST /{id}/master` (Excel/CSV upload, `?sheet=` and `?dry_run=` → per-row report → students matched on the client's REG NO + State › School › Class › Section folders), `GET /{id}/folders` (tree with counts), `GET /{id}/students` (paged, filters, `q`).
 
-Rubrics and references: `GET/PUT /evaluations/{id}/rubric` (draft/save; save bumps version when entries exist and returns `stale_count`), `GET /rubric/versions`, `GET/PUT /{id}/passages`, `GET/POST/DELETE /{id}/references?class=`.
+Question papers and rubrics (PT-017): a contest has several papers, each covering a set of classes (LKG -2, UKG -1, Class I 1 … XII 12; a class sits one paper) with its own criteria and total, so a student's sheet is marked on the paper of their class. `GET /evaluations/{id}/rubrics` (papers, and which class sits which), `POST /rubrics` (add), `POST /rubrics/standard` (load the Doodles Derby set on a new drawing contest), `PUT /rubrics/{rubric_id}` (save; edits the current version in place until it has marked a sheet, then makes the next version and the old one's sheets count as `stale`), `DELETE /rubrics/{rubric_id}` (only when nothing was marked on it), `GET /rubrics/{rubric_id}/versions`. Handwriting passages and drawing reference images come later: `GET/PUT /{id}/passages`, `GET/POST/DELETE /{id}/references?class=`.
 
 Barcodes: `POST /{id}/barcodes/print` → job → PDF in GCS, `GET /{id}/barcodes/runs`.
 
@@ -274,7 +274,7 @@ Core tables (all with `created_at`, `updated_at`; soft delete where noted):
 
 - `users`, `role_grants`, `sessions`, `devices`, `otp_codes`
 - `evaluations`, `folders` (self-referencing; `path` ltree or materialised text), `students` (unique `(evaluation_id, lower(reg_no))`; REG NO is the client's own number and what the QR carries), `print_runs`
-- `rubric_versions` (immutable once used), `passage_templates`, `passages`, `reference_images`
+- `rubrics` (one question paper: name, classes), `rubric_versions` (its criteria; immutable once used), later `passages`, `reference_images`
 - `entries`, `ai_results` (one per pass per rubric version), `final_scores` (append-only), `human_check_rules`, `human_check_queue`
 - `runs`, `exports`, `audit_log` (append-only; no UPDATE/DELETE grants)
 - `words` (soft delete, `version` bigint from a sequence for sync), `word_audio`, `exam_sessions`, `exam_session_words`

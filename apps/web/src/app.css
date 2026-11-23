@@ -3394,3 +3394,380 @@ a.es-reconcile__figure:hover {
     width: 64px;
   }
 }
+
+/* --- setup: question papers (PT-018) ---------------------------------- *
+ * The papers down the left, one open on the right. A paper is short -- five
+ * or six criteria -- so the editor is a plain table, not a wizard. */
+
+.es-setup {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.es-setup__papers ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.es-setup__paper {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-control) ease,
+    background var(--dur-control) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-setup__paper:hover {
+    background: var(--hover);
+  }
+}
+
+.es-setup__paper[aria-current='true'] {
+  border-color: var(--acc);
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+
+.es-setup__paperName {
+  font-weight: 600;
+}
+
+.es-setup__paperMeta {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-setup__add {
+  width: 100%;
+  justify-content: center;
+}
+
+.es-setup__empty {
+  max-width: 720px;
+  padding: 24px 26px;
+}
+
+.es-setup__empty h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.es-setup__emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.es-paper {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.es-paper__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.es-paper__head h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.es-paper__head p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.es-paper__total {
+  flex: none;
+  font-size: 26px;
+  font-weight: 800;
+  font-feature-settings: 'tnum' 1;
+}
+
+.es-paper__total .es-muted {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.es-paper .es-notice {
+  margin: 0;
+}
+
+.es-paper__classes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.es-paper__classes legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.es-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.es-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-input, var(--border));
+  border-radius: var(--r-pill);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background var(--dur-control) ease,
+    border-color var(--dur-control) ease;
+}
+
+.es-chip[aria-pressed='true'] {
+  border-color: var(--acc);
+  background: var(--acc);
+  color: var(--page);
+}
+
+.es-chip:disabled {
+  border-style: dashed;
+  color: var(--faint);
+  cursor: not-allowed;
+}
+
+.es-chip__count {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
+.es-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.es-criteria td {
+  vertical-align: top;
+}
+
+.es-criteria td:first-child,
+.es-criteria th:first-child {
+  width: 44px;
+}
+
+.es-criteria td:nth-child(3) {
+  width: 92px;
+}
+
+.es-criteria .es-field {
+  margin: 0;
+}
+
+.es-criteria__guide {
+  margin-top: 6px;
+}
+
+.es-criteria td:nth-child(2) {
+  width: 100%;
+}
+
+/* Optional, so it reads as a note under the criterion rather than a second
+ * field to fill in: no box until it is pointed at or typed in. */
+.es-criteria__guide .es-input {
+  min-height: 30px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-criteria__guide .es-input:hover:not(:disabled),
+.es-criteria__guide .es-input:focus {
+  border-color: var(--line-input, var(--border));
+  background: var(--panel);
+  color: var(--text);
+}
+
+.es-criteria .es-num {
+  text-align: right;
+  font-feature-settings: 'tnum' 1;
+}
+
+.es-criteria__total {
+  font-weight: 800;
+  font-size: 15px;
+}
+
+.es-criteria__add {
+  align-self: flex-start;
+}
+
+.es-paper__foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule, var(--border));
+}
+
+.es-spacer {
+  flex: 1;
+}
+
+.es-danger {
+  color: var(--red);
+}
+
+@media (max-width: 860px) {
+  .es-setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* One row of papers that scrolls, so the open paper is not pushed a
+   * screen below its own list. */
+  .es-setup__papers {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .es-setup__papers ul {
+    flex-direction: row;
+    margin: 0;
+  }
+
+  .es-setup__papers li {
+    flex: none;
+    width: 200px;
+  }
+
+  .es-setup__paper {
+    height: 100%;
+  }
+
+  .es-setup__add {
+    flex: none;
+    width: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .es-paper {
+    padding: 16px;
+  }
+
+  .es-paper__foot {
+    flex-wrap: wrap;
+  }
+
+  /* A row per criterion is too narrow on a phone for a name worth reading.
+   * Each one stacks instead: the name across the full width, its marks and
+   * remove underneath. (.es-runs drops its second column here; in this
+   * table that is the criterion itself, so it is put back.) */
+  .es-criteria,
+  .es-criteria tbody,
+  .es-criteria tfoot {
+    display: block;
+  }
+
+  .es-criteria thead {
+    display: none;
+  }
+
+  .es-criteria tbody tr {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'no text text'
+      '. marks remove';
+    gap: 6px 8px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rule, var(--border));
+  }
+
+  .es-runs.es-criteria td {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .es-criteria td:nth-child(1) {
+    grid-area: no;
+    padding-top: 9px;
+  }
+
+  .es-runs.es-criteria td:nth-child(2) {
+    display: block;
+    grid-area: text;
+  }
+
+  .es-runs.es-criteria td:nth-child(3) {
+    display: flex;
+    grid-area: marks;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .es-criteria tbody td:nth-child(3)::before {
+    content: 'Marks';
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .es-criteria td:nth-child(3) .es-field {
+    width: 64px;
+  }
+
+  .es-criteria td:nth-child(4) {
+    grid-area: remove;
+  }
+
+  .es-criteria tfoot tr {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 0 0 30px;
+  }
+
+  .es-runs.es-criteria tfoot :is(td, th) {
+    padding: 0;
+    border: 0;
+  }
+
+  .es-criteria tfoot td:empty {
+    display: none;
+  }
+}

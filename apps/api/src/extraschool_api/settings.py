@@ -85,6 +85,11 @@ class Settings(BaseSettings):
     #: is the right default for a misconfigured deploy.
     cloud_tasks_service_account: str = ""
 
+    # --- scoring ----------------------------------------------------------
+    #: Which scorer marks the sheets (PT-019). "fake" gives repeatable
+    #: made-up marks and costs nothing; the real model arrives with PT-020.
+    scorer: Literal["fake"] = "fake"
+
     # --- google cloud -----------------------------------------------------
     google_cloud_project: str = ""
     gcs_bucket: str = ""

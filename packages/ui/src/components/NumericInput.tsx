@@ -28,6 +28,8 @@ export interface NumericInputProps extends Base {
   hint?: ReactNode
   error?: ReactNode
   compact?: boolean
+  /** Kept for a screen reader, hidden on screen -- for a column of marks. */
+  labelHidden?: boolean
   fieldClassName?: string
 }
 
@@ -83,6 +85,7 @@ export function NumericInput({
   hint,
   error,
   compact = false,
+  labelHidden = false,
   className,
   fieldClassName,
   required,
@@ -119,6 +122,7 @@ export function NumericInput({
   return (
     <FieldShell
       label={label}
+      labelHidden={labelHidden}
       {...(hint !== undefined ? { hint } : {})}
       {...(error !== undefined ? { error } : {})}
       required={required === true}
