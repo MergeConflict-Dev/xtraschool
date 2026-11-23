@@ -31,6 +31,24 @@ CLOUD_RUN_ENV = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_inherited_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep a real DATABASE_URL out of every test in this file.
+
+    `_env_file=None` above stops a developer's .env supplying one, but it
+    does nothing about the process environment, and CI sets DATABASE_URL
+    as a job-level variable so the suite has a database to talk to. That
+    variable outranks the Cloud SQL parts these tests exist to exercise,
+    so four of them asserted against the test database instead and CI had
+    been red on main since the workflow started setting it.
+
+    Autouse rather than a fixture each test asks for: the whole file is
+    about assembling a URL from nothing, and a test added later would
+    inherit the same trap without anyone noticing.
+    """
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+
 def test_cloud_sql_parts_assemble_a_url() -> None:
     settings = Settings(**CLOUD_RUN_ENV)  # type: ignore[arg-type]
 
