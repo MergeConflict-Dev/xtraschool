@@ -115,7 +115,17 @@ def listing(
         stmt = stmt.where(Word.deleted_at.is_(None))
 
     clauses = compact(
-        search(q, Word.word, Word.meaning),
+        # The word alone, not the meaning. Searching both made the box
+        # unusable on the one screen it matters on: typing a word returned
+        # every other word whose definition happened to mention it, so
+        # "atlas" buried the actual entry under every meaning containing
+        # the string. Nobody looks up a word by its definition here; they
+        # are checking whether a word is in the list.
+        #
+        # This is the portal's list query only. The examiner app never
+        # reaches it -- its sync is a version delta in
+        # services/examiner_sync.py, and its local search is its own.
+        search(q, Word.word),
         in_any(Word.level, [level] if level is not None else None),
         # Exact, unlike scope: a class 4 contest draws class 4 words and
         # nothing else. A word with no class matches no filter and is never

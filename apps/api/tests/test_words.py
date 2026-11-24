@@ -640,10 +640,22 @@ class TestFilters:
         listed = (await client.get(f"{WORDS}?q=magnif")).json()["data"]
         assert [row["word"] for row in listed] == ["magnificent"]
 
-    async def test_searches_the_meaning_too(self, client: AsyncClient, signed_in: User) -> None:
+    async def test_does_not_search_the_meaning(self, client: AsyncClient, signed_in: User) -> None:
+        """The search box is for finding a word, not a definition.
+
+        It used to match the meaning as well, which made the box unusable
+        on the one screen it matters on: a common word appears in dozens of
+        other definitions, so the entry being looked for was buried under
+        them. Nobody looks a word up here by what it means.
+        """
         await add(client, "bicycle", meaning="A vehicle with two wheels.")
         await add(client, "atlas", meaning="A book of maps.")
-        listed = (await client.get(f"{WORDS}?q=wheels")).json()["data"]
+
+        assert (await client.get(f"{WORDS}?q=wheels")).json()["data"] == []
+
+        # And the word itself is still found, including as a substring of
+        # one -- the point is which column is searched, not how.
+        listed = (await client.get(f"{WORDS}?q=cycl")).json()["data"]
         assert [row["word"] for row in listed] == ["bicycle"]
 
     async def test_search_is_case_insensitive(self, client: AsyncClient, signed_in: User) -> None:

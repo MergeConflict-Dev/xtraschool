@@ -17,7 +17,12 @@ interface Props {
   classes: readonly number[]
 }
 
-/** DESIGN.md 3.11: search, level, class, scope, sort, voice, "Read meaning too". */
+/** DESIGN.md 3.11: search, level, class, scope, sort, voice, "Read meaning too".
+ *
+ * The search matches the word and not the meaning. It did both, which
+ * buried the entry being looked for under every definition that happened
+ * to mention it; this box is for checking whether a word is in the list.
+ * "Read meaning too" below is unrelated -- that is about playback. */
 export function WordFilterBar({
   filters,
   setFilter,
@@ -34,7 +39,7 @@ export function WordFilterBar({
         <SearchBox
           value={filters.q}
           onSearch={(value) => setFilter({ q: value })}
-          placeholder="Search word or meaning"
+          placeholder="Search words"
         />
 
         {/* The voice belongs to playback, not to the filters, so it is
