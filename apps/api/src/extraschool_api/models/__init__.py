@@ -25,6 +25,7 @@ from extraschool_api.models.examiner import (
 from extraschool_api.models.folder import Folder, FolderKind
 from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.print_run import PrintRun
+from extraschool_api.models.review import HumanCheckRule, MarkReview
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
 from extraschool_api.models.scoring_run import ScoringRun, ScoringRunItem
@@ -52,7 +53,9 @@ __all__ = [
     "ExaminerSession",
     "Folder",
     "FolderKind",
+    "HumanCheckRule",
     "LoginAttempt",
+    "MarkReview",
     "Module",
     "PasswordResetToken",
     "PrintRun",

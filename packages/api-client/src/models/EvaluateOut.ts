@@ -3,16 +3,18 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { CountsOut } from './CountsOut';
-import type { EstimateOut } from './EstimateOut';
+import type { QuoteOut } from './QuoteOut';
 import type { RunOut } from './RunOut';
 export type EvaluateOut = {
+  batch_size: number;
+  batch_sizes: Array<number>;
   cap_usd: string;
   counts: CountsOut;
   model: string;
-  pending: EstimateOut;
+  pending: QuoteOut;
   provider: string;
   runs: Array<RunOut>;
-  stale: EstimateOut;
+  stale: QuoteOut;
   stand_in: boolean;
   unmarked_classes: Array<string>;
 };

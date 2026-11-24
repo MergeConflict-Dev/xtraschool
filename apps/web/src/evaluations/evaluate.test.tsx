@@ -1,4 +1,10 @@
-import type { EntryScoreOut, EvaluateOut, EvaluationOut, RunOut } from '@extraschool/api-client'
+import type {
+  EntryScoreOut,
+  EvaluateOut,
+  EvaluationOut,
+  QuoteOut,
+  RunOut,
+} from '@extraschool/api-client'
 import { toast } from '@extraschool/ui'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -35,6 +41,8 @@ function aRun(overrides: Partial<RunOut> = {}): RunOut {
     total: 120,
     scored: 118,
     failed: 2,
+    sheets: 134,
+    quoted_usd: '0',
     cost_usd: '0',
     provider: 'fake',
     model: 'fake-v1',
@@ -54,11 +62,29 @@ function aRun(overrides: Partial<RunOut> = {}): RunOut {
   }
 }
 
+/** One batch when it all fits, else the first `size` and the rest after. */
+function aQuote(entries: number, sheets: number, cost = '0', next = entries): QuoteOut {
+  const nextSheets = next === entries ? sheets : next
+  return {
+    entries,
+    sheets,
+    cost_usd: cost,
+    next_batch: {
+      entries: next,
+      sheets: nextSheets,
+      cost_usd: ((Number(cost) * nextSheets) / Math.max(sheets, 1)).toFixed(2),
+    },
+    batches: entries === 0 ? 0 : Math.ceil(entries / next),
+  }
+}
+
 function anOverview(overrides: Partial<EvaluateOut> = {}): EvaluateOut {
   return {
-    counts: { entries: 200, pending: 120, scored: 60, stale: 0, no_paper: 12, duplicate: 8 },
-    pending: { entries: 120, sheets: 134, cost_usd: '0' },
-    stale: { entries: 0, sheets: 0, cost_usd: '0' },
+    counts: { entries: 200, pending: 80, scored: 100, stale: 0, no_paper: 12, duplicate: 8 },
+    batch_size: 100,
+    batch_sizes: [100, 250, 500, 1000],
+    pending: aQuote(80, 94),
+    stale: aQuote(0, 0),
     unmarked_classes: ['Class VII'],
     provider: 'fake',
     model: 'fake-v1',
@@ -105,8 +131,12 @@ function render(overview: EvaluateOut, { roles = ['organiser'], rows = [ROW] } =
 describe('evaluate (PT-023)', () => {
   it('quotes the pending sheets before anything starts', async () => {
     render(anOverview())
-    expect(await screen.findByText('120 submissions are waiting')).toBeVisible()
-    expect(screen.getByText(/134 sheets to the scorer, about/)).toHaveTextContent('$0.00')
+    expect(await screen.findByText('80 submissions are waiting')).toBeVisible()
+    const quote = screen.getByText(
+      (_, el) =>
+        el?.tagName === 'P' && /^80 submissions, 94 sheets, about/.test(el.textContent ?? ''),
+    )
+    expect(quote).toHaveTextContent('$0.00')
     expect(screen.getByText(/Stand-in marks/)).toBeVisible()
     expect(screen.getByRole('group', { name: 'Marking so far' })).toHaveTextContent(
       "Can't be marked yet20",
@@ -121,14 +151,58 @@ describe('evaluate (PT-023)', () => {
     render(anOverview())
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: 'Evaluate 120 pending' }))
-    const dialog = await screen.findByRole('alertdialog', { name: 'Mark 120 submissions?' })
-    expect(dialog).toHaveTextContent('134 sheets go to fake-v1')
+    await user.click(await screen.findByRole('button', { name: 'Evaluate 80 pending' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Mark 80 submissions?' })
+    expect(dialog).toHaveTextContent('94 sheets go to fake-v1')
     expect(start).not.toHaveBeenCalled()
 
     await user.click(within(dialog).getByRole('button', { name: 'Start marking' }))
     await waitFor(() =>
-      expect(start).toHaveBeenCalledWith({ evaluationId: 'e-1', requestBody: { kind: 'pending' } }),
+      expect(start).toHaveBeenCalledWith({
+        evaluationId: 'e-1',
+        requestBody: { kind: 'pending', batch_size: 100 },
+      }),
+    )
+  })
+
+  it('marks a big contest a batch at a time, each quoted', async () => {
+    const start = vi
+      .spyOn(api.evaluation, 'startRun')
+      .mockResolvedValue({ data: aRun({ status: 'running', scored: 0, failed: 0 }), meta: META })
+    render(
+      anOverview({
+        counts: { entries: 20000, pending: 20000, scored: 0, stale: 0, no_paper: 0, duplicate: 0 },
+        pending: aQuote(20000, 20000, '80.00', 100),
+      }),
+    )
+    const user = userEvent.setup()
+    expect(await screen.findByText(/The next batch is/)).toHaveTextContent(
+      'The next batch is 100 submissions, 100 sheets, about $0.40',
+    )
+    expect(screen.getByText(/200 batches of up to 100/)).toHaveTextContent('about $80.00 in all')
+
+    // The same spy render() made: spying twice hands back the first.
+    const overview = vi.spyOn(api.evaluation, 'evaluateOverview')
+    await user.selectOptions(screen.getByLabelText('Batch size'), '250')
+    await waitFor(() =>
+      expect(overview).toHaveBeenCalledWith({
+        evaluationId: 'e-1',
+        batch: 250,
+      }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Evaluate next 100' }))
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Mark the next 100 submissions?',
+    })
+    expect(dialog).toHaveTextContent('about $0.40')
+    expect(dialog).toHaveTextContent('That leaves 19,900 submissions for later batches.')
+    await user.click(within(dialog).getByRole('button', { name: 'Start marking' }))
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith({
+        evaluationId: 'e-1',
+        requestBody: { kind: 'pending', batch_size: 250 },
+      }),
     )
   })
 
@@ -143,7 +217,7 @@ describe('evaluate (PT-023)', () => {
       'aria-valuenow',
       '34',
     )
-    expect(screen.getByRole('button', { name: 'Evaluate 120 pending' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Evaluate 80 pending' })).toBeDisabled()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(stop).toHaveBeenCalledWith({ evaluationId: 'e-1', runId: 'r-1' }))
   })
@@ -163,8 +237,8 @@ describe('evaluate (PT-023)', () => {
     render(
       anOverview({
         counts: { entries: 60, pending: 0, scored: 48, stale: 12, no_paper: 0, duplicate: 0 },
-        pending: { entries: 0, sheets: 0, cost_usd: '0' },
-        stale: { entries: 12, sheets: 12, cost_usd: '0' },
+        pending: aQuote(0, 0),
+        stale: aQuote(12, 12),
       }),
     )
     const user = userEvent.setup()
@@ -177,7 +251,10 @@ describe('evaluate (PT-023)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: 'Re-mark 12 submissions?' })
     await user.click(within(dialog).getByRole('button', { name: 'Re-evaluate' }))
     await waitFor(() =>
-      expect(start).toHaveBeenCalledWith({ evaluationId: 'e-1', requestBody: { kind: 'stale' } }),
+      expect(start).toHaveBeenCalledWith({
+        evaluationId: 'e-1',
+        requestBody: { kind: 'stale', batch_size: 100 },
+      }),
     )
   })
 
@@ -199,7 +276,7 @@ describe('evaluate (PT-023)', () => {
   it('is read-only for a viewer', async () => {
     render(anOverview(), { roles: ['viewer'] })
     expect(await screen.findByRole('button', { name: 'View' })).toBeVisible()
-    expect(screen.queryByRole('button', { name: /Evaluate 120 pending/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Evaluate 80 pending/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Evaluate now' })).toBeNull()
   })
 })

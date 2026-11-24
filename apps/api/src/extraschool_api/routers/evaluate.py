@@ -7,7 +7,8 @@ POST /evaluations/{id}/runs/{run_id}/stop           stop it after the sheet in h
 GET  /evaluations/{id}/evaluate/entries             "Check a student": find a submission
 POST /evaluations/{id}/entries/{entry_id}/evaluate  mark one submission now
 
-`?folder=` scopes the counts and a run to one folder's subtree.
+`?folder=` scopes the counts and a run to one folder's subtree; `?batch=`
+(100, 250, 500 or 1,000) is the size the quote is for, and a run's size.
 """
 
 from __future__ import annotations
@@ -62,6 +63,18 @@ class EstimateOut(BaseModel):
     cost_usd: Decimal
 
 
+class QuoteOut(BaseModel):
+    """Everything waiting, and the next batch of it."""
+
+    entries: int
+    sheets: int
+    cost_usd: Decimal
+    #: What the next press of the button marks, and costs.
+    next_batch: EstimateOut
+    #: Presses it would take at this batch size.
+    batches: int
+
+
 class FailureOut(BaseModel):
     entry_id: uuid.UUID
     student: str
@@ -77,6 +90,10 @@ class RunOut(BaseModel):
     total: int
     scored: int
     failed: int
+    #: Pages in the batch, and what they were quoted at when it started.
+    sheets: int
+    quoted_usd: Decimal
+    #: What was actually spent.
     cost_usd: Decimal
     provider: str
     model: str
@@ -98,6 +115,8 @@ class RunOut(BaseModel):
             total=run.total,
             scored=run.scored,
             failed=run.failed,
+            sheets=run.sheets,
+            quoted_usd=run.quoted_usd,
             cost_usd=run.cost_usd,
             provider=run.provider,
             model=run.model,
@@ -114,10 +133,13 @@ class RunOut(BaseModel):
 
 class EvaluateOut(BaseModel):
     counts: CountsOut
-    #: The quote for *Evaluate n pending*, before anything starts.
-    pending: EstimateOut
+    #: The batch size these quotes are for, and the sizes there are.
+    batch_size: int
+    batch_sizes: list[int]
+    #: The quote for *Evaluate next n*, before anything starts.
+    pending: QuoteOut
     #: The quote for *Re-evaluate*.
-    stale: EstimateOut
+    stale: QuoteOut
     #: Classes with submissions that sit no paper.
     unmarked_classes: list[str]
     provider: str
@@ -132,6 +154,8 @@ class EvaluateOut(BaseModel):
 class StartRunIn(BaseModel):
     kind: RunKind = RunKind.PENDING
     folder_id: uuid.UUID | None = None
+    #: How many submissions this run takes: 100, 250, 500 or 1,000.
+    batch_size: int = service.DEFAULT_BATCH
 
 
 class EntryScoreOut(BaseModel):
@@ -162,6 +186,16 @@ def _estimate(found: service.Estimate) -> EstimateOut:
     return EstimateOut(entries=found.entries, sheets=found.sheets, cost_usd=found.cost_usd)
 
 
+def _quote(found: service.Quote) -> QuoteOut:
+    return QuoteOut(
+        entries=found.all.entries,
+        sheets=found.all.sheets,
+        cost_usd=found.all.cost_usd,
+        next_batch=_estimate(found.next),
+        batches=found.batches,
+    )
+
+
 @router.get(
     "/evaluate",
     summary="What is marked, what is not, and the quote",
@@ -175,14 +209,17 @@ async def evaluate_overview(
     _: ReadDep,
     the_scorer: ScorerDep,
     folder: FolderQuery = None,
+    batch: int = service.DEFAULT_BATCH,
 ) -> Envelope[EvaluateOut]:
-    found = await service.overview(session, the_scorer, settings, evaluation_id, folder)
+    found = await service.overview(session, the_scorer, settings, evaluation_id, folder, batch)
     counts = found.counts
     return envelope(
         EvaluateOut(
             counts=CountsOut(entries=sum(counts.values()), **counts),
-            pending=_estimate(found.pending),
-            stale=_estimate(found.stale),
+            batch_size=found.batch_size,
+            batch_sizes=list(service.BATCH_SIZES),
+            pending=_quote(found.pending),
+            stale=_quote(found.stale),
             unmarked_classes=found.unmarked_classes,
             provider=found.provider,
             model=found.model,
@@ -217,6 +254,7 @@ async def start_run(
         kind=body.kind,
         folder_id=body.folder_id,
         started_by=principal.user.id,
+        batch_size=body.batch_size,
     )
     return envelope(RunOut.of(run), _rid(request))
 

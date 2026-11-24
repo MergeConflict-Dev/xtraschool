@@ -86,6 +86,12 @@ class ScoringRun(Base, UUIDPrimaryKey, Timestamped):
     total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     scored: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    #: Pages in the batch, and what they were quoted at when it started --
+    #: the figure the organiser agreed to, kept beside what was spent.
+    sheets: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    quoted_usd: Mapped[Decimal] = mapped_column(
+        Numeric(10, 4), nullable=False, default=Decimal("0")
+    )
     #: What the scorer charged for this run's pages, in US dollars (the
     #: currency the model is billed in).
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False, default=Decimal("0"))

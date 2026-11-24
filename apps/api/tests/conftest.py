@@ -69,7 +69,7 @@ _TABLES = (
     "sessions, password_reset_tokens, login_attempts, words, task_runs, email_log, "
     "evaluations, evaluation_bookmarks, folders, students, print_runs, "
     "upload_batches, sheets, entries, rubrics, rubric_versions, ai_results, "
-    "scoring_runs, scoring_run_items, "
+    "scoring_runs, scoring_run_items, human_check_rules, mark_reviews, "
     "email_suppressions"
 )
 

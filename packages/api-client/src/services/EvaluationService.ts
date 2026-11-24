@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { AcceptIn } from '../models/AcceptIn';
 import type { AssignIn } from '../models/AssignIn';
 import type { BatchIn } from '../models/BatchIn';
 import type { Body_upload_master } from '../models/Body_upload_master';
@@ -9,11 +10,13 @@ import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_AssignedOut_ } from '../models/Envelope_AssignedOut_';
 import type { Envelope_BatchDetailOut_ } from '../models/Envelope_BatchDetailOut_';
 import type { Envelope_BatchOut_ } from '../models/Envelope_BatchOut_';
+import type { Envelope_BulkOut_ } from '../models/Envelope_BulkOut_';
 import type { Envelope_EntryCountsOut_ } from '../models/Envelope_EntryCountsOut_';
 import type { Envelope_EntryOut_ } from '../models/Envelope_EntryOut_';
 import type { Envelope_EvaluateOut_ } from '../models/Envelope_EvaluateOut_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
 import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
+import type { Envelope_HumanCheckOut_ } from '../models/Envelope_HumanCheckOut_';
 import type { Envelope_LabelSummaryOut_ } from '../models/Envelope_LabelSummaryOut_';
 import type { Envelope_list_BatchOut__ } from '../models/Envelope_list_BatchOut__';
 import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_EvaluationOut__';
@@ -26,21 +29,27 @@ import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
 import type { Envelope_PaperOut_ } from '../models/Envelope_PaperOut_';
 import type { Envelope_PaperSavedOut_ } from '../models/Envelope_PaperSavedOut_';
 import type { Envelope_ReconcileOut_ } from '../models/Envelope_ReconcileOut_';
+import type { Envelope_ReviewOut_ } from '../models/Envelope_ReviewOut_';
 import type { Envelope_RubricsOut_ } from '../models/Envelope_RubricsOut_';
+import type { Envelope_RuleOut_ } from '../models/Envelope_RuleOut_';
 import type { Envelope_RunOut_ } from '../models/Envelope_RunOut_';
 import type { Envelope_ScoredOut_ } from '../models/Envelope_ScoredOut_';
 import type { Envelope_SheetDetailOut_ } from '../models/Envelope_SheetDetailOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
 import type { EvaluationStatus } from '../models/EvaluationStatus';
+import type { FlagIn } from '../models/FlagIn';
 import type { FolderIn } from '../models/FolderIn';
 import type { FolderPatch } from '../models/FolderPatch';
+import type { MarksIn } from '../models/MarksIn';
 import type { Module } from '../models/Module';
+import type { Page_CardOut_ } from '../models/Page_CardOut_';
 import type { Page_EntryScoreOut_ } from '../models/Page_EntryScoreOut_';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
 import type { Page_StudentRowOut_ } from '../models/Page_StudentRowOut_';
 import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { PaperIn } from '../models/PaperIn';
+import type { RuleIn } from '../models/RuleIn';
 import type { StartRunIn } from '../models/StartRunIn';
 import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
@@ -325,6 +334,32 @@ export class EvaluationService {
     });
   }
   /**
+   * Confirm the AI's marks outside the check
+   * @returns Envelope_BulkOut_ Successful Response
+   * @throws ApiError
+   */
+  public bulkConfirm({
+    evaluationId,
+    folder,
+  }: {
+    evaluationId: string,
+    folder?: (string | null),
+  }): CancelablePromise<Envelope_BulkOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/bulk-confirm',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'folder': folder,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * Entries and loose pages
    * @returns Page_TileOut_ Successful Response
    * @throws ApiError
@@ -435,6 +470,34 @@ export class EvaluationService {
     });
   }
   /**
+   * Accept the AI's marks
+   * @returns Envelope_ReviewOut_ Successful Response
+   * @throws ApiError
+   */
+  public acceptMarks({
+    evaluationId,
+    entryId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    entryId: string,
+    requestBody: AcceptIn,
+  }): CancelablePromise<Envelope_ReviewOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}/accept',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * Mark one submission now
    * @returns Envelope_ScoredOut_ Successful Response
    * @throws ApiError
@@ -453,6 +516,34 @@ export class EvaluationService {
         'evaluation_id': evaluationId,
         'entry_id': entryId,
       },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Flag it for the organiser
+   * @returns Envelope_ReviewOut_ Successful Response
+   * @throws ApiError
+   */
+  public flagEntry({
+    evaluationId,
+    entryId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    entryId: string,
+    requestBody: FlagIn,
+  }): CancelablePromise<Envelope_ReviewOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}/flag',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
       errors: {
         422: `Validation Error`,
       },
@@ -483,6 +574,34 @@ export class EvaluationService {
     });
   }
   /**
+   * A person's marks, with why
+   * @returns Envelope_ReviewOut_ Successful Response
+   * @throws ApiError
+   */
+  public saveMarks({
+    evaluationId,
+    entryId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    entryId: string,
+    requestBody: MarksIn,
+  }): CancelablePromise<Envelope_ReviewOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}/marks',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * What is marked, what is not, and the quote
    * @returns Envelope_EvaluateOut_ Successful Response
    * @throws ApiError
@@ -490,9 +609,11 @@ export class EvaluationService {
   public evaluateOverview({
     evaluationId,
     folder,
+    batch = 100,
   }: {
     evaluationId: string,
     folder?: (string | null),
+    batch?: number,
   }): CancelablePromise<Envelope_EvaluateOut_> {
     return this.httpRequest.request({
       method: 'GET',
@@ -502,6 +623,7 @@ export class EvaluationService {
       },
       query: {
         'folder': folder,
+        'batch': batch,
       },
       errors: {
         422: `Validation Error`,
@@ -716,6 +838,148 @@ export class EvaluationService {
         'evaluation_id': evaluationId,
         'folder_id': folderId,
       },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The rule and the counts
+   * @returns Envelope_HumanCheckOut_ Successful Response
+   * @throws ApiError
+   */
+  public humanCheckSummary({
+    evaluationId,
+    folder,
+  }: {
+    evaluationId: string,
+    folder?: (string | null),
+  }): CancelablePromise<Envelope_HumanCheckOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/human-check',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'folder': folder,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Accept the AI's marks on what is left, unflagged
+   * @returns Envelope_BulkOut_ Successful Response
+   * @throws ApiError
+   */
+  public acceptAll({
+    evaluationId,
+    folder,
+  }: {
+    evaluationId: string,
+    folder?: (string | null),
+  }): CancelablePromise<Envelope_BulkOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/human-check/accept-all',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'folder': folder,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One submission's marks and history
+   * @returns Envelope_ReviewOut_ Successful Response
+   * @throws ApiError
+   */
+  public getReview({
+    evaluationId,
+    entryId,
+  }: {
+    evaluationId: string,
+    entryId: string,
+  }): CancelablePromise<Envelope_ReviewOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/human-check/entries/{entry_id}',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The cards to check
+   * @returns Page_CardOut_ Successful Response
+   * @throws ApiError
+   */
+  public humanCheckQueue({
+    evaluationId,
+    show = 'to_check',
+    why,
+    q,
+    sort = 'score',
+    folder,
+    page = 1,
+  }: {
+    evaluationId: string,
+    show?: 'to_check' | 'flagged' | 'checked' | 'all',
+    why?: ('top' | 'ai_flag' | 'sample' | null),
+    q?: (string | null),
+    sort?: 'score' | 'name' | 'school',
+    folder?: (string | null),
+    page?: number,
+  }): CancelablePromise<Page_CardOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/human-check/queue',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'show': show,
+        'why': why,
+        'q': q,
+        'sort': sort,
+        'folder': folder,
+        'page': page,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Who gets checked
+   * @returns Envelope_RuleOut_ Successful Response
+   * @throws ApiError
+   */
+  public setHumanCheckRule({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: RuleIn,
+  }): CancelablePromise<Envelope_RuleOut_> {
+    return this.httpRequest.request({
+      method: 'PUT',
+      url: '/api/evaluations/{evaluation_id}/human-check/rule',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
       errors: {
         422: `Validation Error`,
       },

@@ -20,9 +20,15 @@ chain of ``score_run`` tasks, a chunk each -- the same shape as reading a
 PDF. A submission that cannot be marked is recorded as failed with the
 reason, and stays pending, so the next run tries it again.
 
-Before anything starts, the overview quotes what marking the pending sheets
-will cost: organisers are quoted a batch in advance. The spend cap is the
-safety net behind the quote, not the quote.
+**A run is one batch.** A season can bring 20,000 submissions, and nobody
+should press one button that sends all of them to a paid model: a run marks
+the next 100 (or 250, 500, 1,000 -- `BATCH_SIZES`) in upload order, and the
+next press marks the next batch. Before each one, the overview quotes what
+that batch will cost and what everything still waiting would, and the run
+keeps the figure it was quoted beside what it actually spent. Inside a run
+the load is spread out the same way: `score_run` marks `SCORING_CHUNK` at a
+time and queues the next chunk. The spend cap is the safety net behind the
+quote, not the quote.
 """
 
 from __future__ import annotations
@@ -51,7 +57,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from extraschool_api.api.errors import conflict, not_found
+from extraschool_api.api.errors import ErrorCode, ProblemError, conflict, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus
 from extraschool_api.models.folder import Folder
 from extraschool_api.models.intake import Entry
@@ -82,6 +88,10 @@ FAILURES_SHOWN = 20
 #: Runs shown on the screen, newest first.
 RUNS_SHOWN = 5
 PAGE_SIZE = 24
+#: How many submissions one run may take. A fixed list rather than any
+#: number, so the quote on the screen is always for a size someone chose.
+BATCH_SIZES: tuple[int, ...] = (100, 250, 500, 1000)
+DEFAULT_BATCH = 100
 
 
 # ------------------------------------------------------------------ states
@@ -178,6 +188,10 @@ def _states(
             Entry.sheet_count.label("sheets"),
             Student.id.label("student_id"),
             Student.grade.label("grade"),
+            Entry.created_at.label("created_at"),
+            # The paper version a mark has to be on to count; the human
+            # check joins on it.
+            current.label("version_id"),
             state,
         )
         .join(Student, Student.id == Entry.student_id)
@@ -201,6 +215,16 @@ class Estimate:
 
 
 @dataclass(frozen=True)
+class Quote:
+    """Everything waiting, and the batch the next press would mark."""
+
+    all: Estimate
+    next: Estimate
+    #: Presses of the button it would take at this batch size.
+    batches: int
+
+
+@dataclass(frozen=True)
 class Failure:
     entry_id: uuid.UUID
     student: str
@@ -219,8 +243,9 @@ class RunState:
 @dataclass(frozen=True)
 class Overview:
     counts: dict[State, int]
-    pending: Estimate
-    stale: Estimate
+    batch_size: int
+    pending: Quote
+    stale: Quote
     #: Classes with submissions that sit no paper, e.g. ["LKG", "Class IV"].
     unmarked_classes: list[str]
     provider: str
@@ -236,7 +261,9 @@ async def overview(
     settings: Settings,
     evaluation_id: uuid.UUID,
     folder_id: uuid.UUID | None = None,
+    batch_size: int = DEFAULT_BATCH,
 ) -> Overview:
+    _check_batch(batch_size)
     await _contest(db, evaluation_id)
     folder = await _folder(db, evaluation_id, folder_id)
     papers = await _papers_by_grade(db, evaluation_id)
@@ -261,14 +288,34 @@ async def overview(
         key=lambda label: (_label_order(label), label),
     )
 
-    def estimate(name: State) -> Estimate:
+    async def quote(name: State) -> Quote:
         pages = sheets.get(name, 0)
-        return Estimate(entries=counts[name], sheets=pages, cost_usd=scorer.price_per_page * pages)
+        everything = Estimate(
+            entries=counts[name], sheets=pages, cost_usd=scorer.price_per_page * pages
+        )
+        if counts[name] <= batch_size:
+            return Quote(all=everything, next=everything, batches=1 if counts[name] else 0)
+        # The next batch is the one `start` would take, so its pages are
+        # counted rather than averaged: handwriting booklets differ in length.
+        first = _batch(select(states.c.sheets), states, name, batch_size).subquery()
+        n, pages_next = (
+            await db.execute(select(func.count(), func.coalesce(func.sum(first.c.sheets), 0)))
+        ).one()
+        return Quote(
+            all=everything,
+            next=Estimate(
+                entries=int(n),
+                sheets=int(pages_next),
+                cost_usd=scorer.price_per_page * int(pages_next),
+            ),
+            batches=-(-counts[name] // batch_size),
+        )
 
     return Overview(
         counts=counts,
-        pending=estimate("pending"),
-        stale=estimate("stale"),
+        batch_size=batch_size,
+        pending=await quote("pending"),
+        stale=await quote("stale"),
         unmarked_classes=labels,
         provider=scorer.name,
         model=scorer.model,
@@ -276,6 +323,21 @@ async def overview(
         cap_usd=settings.scoring_run_cap_usd,
         runs=await recent(db, evaluation_id),
     )
+
+
+def _batch(statement: Select[Any], states: Any, state: str, size: int) -> Select[Any]:
+    """The first `size` submissions in this state, oldest upload first."""
+    return (
+        statement.where(states.c.state == state)
+        .order_by(states.c.created_at, states.c.entry_id)
+        .limit(size)
+    )
+
+
+def _check_batch(size: int) -> None:
+    if size not in BATCH_SIZES:
+        sizes = ", ".join(str(n) for n in BATCH_SIZES)
+        raise ProblemError(422, ErrorCode.UNPROCESSABLE, f"A batch is {sizes} submissions.")
 
 
 def _label(grade: str) -> str:
@@ -348,7 +410,9 @@ async def start(
     kind: RunKind,
     folder_id: uuid.UUID | None,
     started_by: uuid.UUID | None,
+    batch_size: int = DEFAULT_BATCH,
 ) -> RunState:
+    _check_batch(batch_size)
     await _open_locked(db, evaluation_id)
     folder = await _folder(db, evaluation_id, folder_id)
 
@@ -363,9 +427,13 @@ async def start(
 
     papers = await _papers_by_grade(db, evaluation_id)
     states = _states(evaluation_id, papers, folder).subquery()
-    entry_ids = (
-        await db.scalars(select(states.c.entry_id).where(states.c.state == kind.value))
+    picked = (
+        await db.execute(
+            _batch(select(states.c.entry_id, states.c.sheets), states, kind.value, batch_size)
+        )
     ).all()
+    entry_ids = [row.entry_id for row in picked]
+    pages = sum(int(row.sheets) for row in picked)
     if not entry_ids:
         what = "waiting to be marked" if kind is RunKind.PENDING else "to re-mark"
         raise conflict(f"There is nothing {what} here.")
@@ -378,6 +446,8 @@ async def start(
         total=len(entry_ids),
         scored=0,
         failed=0,
+        sheets=pages,
+        quoted_usd=scorer.price_per_page * pages,
         cost_usd=Decimal("0"),
         provider=scorer.name,
         model=scorer.model,
@@ -707,11 +777,14 @@ async def _run(db: AsyncSession, evaluation_id: uuid.UUID, run_id: uuid.UUID) ->
 
 
 __all__ = [
+    "BATCH_SIZES",
+    "DEFAULT_BATCH",
     "STATES",
     "EntryRow",
     "Estimate",
     "Failure",
     "Overview",
+    "Quote",
     "RunState",
     "State",
     "entries",

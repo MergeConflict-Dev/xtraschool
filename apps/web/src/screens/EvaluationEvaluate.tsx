@@ -1,5 +1,14 @@
 import type { EntryScoreOut, EvaluateOut, EvaluationOut, RunOut } from '@extraschool/api-client'
-import { Button, Card, ConfirmModal, Pager, Pill, type PillTone, toast } from '@extraschool/ui'
+import {
+  Button,
+  Card,
+  ConfirmModal,
+  Pager,
+  Pill,
+  type PillTone,
+  Select,
+  toast,
+} from '@extraschool/ui'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -19,6 +28,7 @@ import { SearchBox } from '../filters/SearchBox'
 const N = new Intl.NumberFormat('en-IN')
 const WHEN = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 const PAGE_SIZE = 24
+const DEFAULT_BATCH = 100
 
 const usd = (amount: string) => `$${Number(amount).toFixed(2)}`
 const mark = (value: string) => String(Number(value))
@@ -44,7 +54,9 @@ const FLAGS: Record<string, string> = {
  * PT-023. Send the sheets to the scorer, and see what is left.
  *
  * The quote comes first: what pressing the button will mark and what it will
- * cost, before anything starts -- organisers are quoted a batch in advance.
+ * cost, before anything starts. Marking goes in batches (100 by default), so
+ * a season of 20,000 sheets is never one press: each batch is quoted, and
+ * started, on its own.
  * Then the run's progress while it goes, what could not be marked and why,
  * and "Check a student" to find one sheet and mark it now.
  */
@@ -66,7 +78,8 @@ function Body({ contest }: { contest: EvaluationOut }) {
   const { role } = useCurrentSession()
   const mayRun =
     (role === 'admin' || role === 'organiser' || role === 'evaluator') && contest.status === 'open'
-  const overview = useEvaluate(contest.id)
+  const [batchSize, setBatchSize] = useState(DEFAULT_BATCH)
+  const overview = useEvaluate(contest.id, batchSize)
   const actions = useEvaluateActions(contest.id)
   const [asking, setAsking] = useState<'pending' | 'stale' | null>(null)
   const data = overview.data?.data
@@ -97,22 +110,28 @@ function Body({ contest }: { contest: EvaluationOut }) {
   const run = data.runs[0]
   const running = run?.status === 'running'
   const quote = asking === 'stale' ? data.stale : data.pending
+  const batch = quote.next_batch
+  const pending = data.pending
+  const inBatches = pending.batches > 1
 
   const start = () => {
     const kind = asking ?? 'pending'
-    actions.start.mutate(kind, {
-      onSuccess: (response) => {
-        setAsking(null)
-        const done = response.data
-        if (done.status === 'done') {
-          toast.success(`Marked ${plural(done.scored, 'submission', 'submissions')}.`)
-        }
+    actions.start.mutate(
+      { kind, batchSize },
+      {
+        onSuccess: (response) => {
+          setAsking(null)
+          const done = response.data
+          if (done.status === 'done') {
+            toast.success(`Marked ${plural(done.scored, 'submission', 'submissions')}.`)
+          }
+        },
+        onError: (error) => {
+          setAsking(null)
+          toast.error(errorMessage(error, 'The run could not be started.'))
+        },
       },
-      onError: (error) => {
-        setAsking(null)
-        toast.error(errorMessage(error, 'The run could not be started.'))
-      },
-    })
+    )
   }
 
   return (
@@ -139,7 +158,8 @@ function Body({ contest }: { contest: EvaluationOut }) {
           </div>
           {mayRun && (
             <Button variant="soft" disabled={running} onClick={() => setAsking('stale')}>
-              Re-evaluate {N.format(data.counts.stale)}
+              Re-evaluate {N.format(data.stale.next_batch.entries)}
+              {data.stale.batches > 1 ? ` of ${N.format(data.counts.stale)}` : ''}
             </Button>
           )}
         </Card>
@@ -150,28 +170,58 @@ function Body({ contest }: { contest: EvaluationOut }) {
       <Card className="es-evaluate__quote">
         <div className="es-evaluate__quoteText">
           <h2 className="es-panelHeading">
-            {data.pending.entries === 0
+            {pending.entries === 0
               ? 'Nothing is waiting to be marked'
-              : `${plural(data.pending.entries, 'submission is', 'submissions are')} waiting`}
+              : `${plural(pending.entries, 'submission is', 'submissions are')} waiting`}
           </h2>
-          {data.pending.entries > 0 && (
-            <p className="es-muted">
-              {plural(data.pending.sheets, 'sheet', 'sheets')} to the scorer, about{' '}
-              <strong>{usd(data.pending.cost_usd)}</strong>
-              {data.stand_in ? ' — the stand-in costs nothing' : ''}. A run stops itself at{' '}
-              {usd(data.cap_usd)}.
-            </p>
+          {pending.entries > 0 && (
+            <>
+              <p className="es-muted">
+                {inBatches ? 'The next batch is ' : ''}
+                <strong>
+                  {plural(pending.next_batch.entries, 'submission', 'submissions')}
+                </strong>, {plural(pending.next_batch.sheets, 'sheet', 'sheets')}, about{' '}
+                <strong>{usd(pending.next_batch.cost_usd)}</strong>
+                {data.stand_in ? ' — the stand-in costs nothing' : ''}.
+              </p>
+              {inBatches && (
+                <p className="es-muted es-evaluate__all">
+                  All {N.format(pending.entries)}: {N.format(pending.batches)} batches of up to{' '}
+                  {N.format(data.batch_size)}, about <strong>{usd(pending.cost_usd)}</strong> in
+                  all. Each batch is quoted and started on its own.
+                </p>
+              )}
+              <p className="es-hint">A run stops itself at {usd(data.cap_usd)} spent.</p>
+            </>
           )}
         </div>
-        {mayRun && (
-          <Button
-            variant="primary"
-            disabled={running || data.pending.entries === 0}
-            onClick={() => setAsking('pending')}
-          >
-            Evaluate {N.format(data.pending.entries)} pending
-          </Button>
-        )}
+        <div className="es-evaluate__quoteActions">
+          {pending.entries > Math.min(...data.batch_sizes) && (
+            <Select
+              label="Batch size"
+              fieldClassName="es-evaluate__batch"
+              value={batchSize}
+              onChange={(event) => setBatchSize(Number(event.target.value))}
+            >
+              {data.batch_sizes.map((size) => (
+                <option key={size} value={size}>
+                  {N.format(size)}
+                </option>
+              ))}
+            </Select>
+          )}
+          {mayRun && (
+            <Button
+              variant="primary"
+              disabled={running || pending.entries === 0}
+              onClick={() => setAsking('pending')}
+            >
+              {inBatches
+                ? `Evaluate next ${N.format(pending.next_batch.entries)}`
+                : `Evaluate ${N.format(pending.entries)} pending`}
+            </Button>
+          )}
+        </div>
       </Card>
 
       <CheckAStudent evaluationId={contest.id} mayRun={mayRun} live={running} />
@@ -182,14 +232,16 @@ function Body({ contest }: { contest: EvaluationOut }) {
         open={asking !== null}
         title={
           asking === 'stale'
-            ? `Re-mark ${plural(quote.entries, 'submission', 'submissions')}?`
-            : `Mark ${plural(quote.entries, 'submission', 'submissions')}?`
+            ? `Re-mark ${plural(batch.entries, 'submission', 'submissions')}?`
+            : `Mark ${quote.batches > 1 ? 'the next ' : ''}${plural(batch.entries, 'submission', 'submissions')}?`
         }
         message={
           <>
-            {plural(quote.sheets, 'sheet goes', 'sheets go')} to {data.model}, for about{' '}
-            <strong>{usd(quote.cost_usd)}</strong>. You can stop the run at any point; what is
-            marked by then stays marked.
+            {plural(batch.sheets, 'sheet goes', 'sheets go')} to {data.model}, for about{' '}
+            <strong>{usd(batch.cost_usd)}</strong>.
+            {quote.batches > 1 &&
+              ` That leaves ${plural(quote.entries - batch.entries, 'submission', 'submissions')} for later batches.`}{' '}
+            You can stop the run at any point; what is marked by then stays marked.
           </>
         }
         confirmLabel={asking === 'stale' ? 'Re-evaluate' : 'Start marking'}
@@ -338,7 +390,12 @@ function RunPanel({
         </strong>{' '}
         marked
         {run.failed > 0 && <> · {plural(run.failed, 'could not be', 'could not be')}</>}
-        {Number(run.cost_usd) > 0 && <> · {usd(run.cost_usd)} spent</>}
+        {Number(run.quoted_usd) > 0 && (
+          <>
+            {' '}
+            · {usd(run.cost_usd)} spent of {usd(run.quoted_usd)} quoted
+          </>
+        )}
       </p>
       {run.stop_reason && <p className="es-hint">{run.stop_reason}</p>}
       {run.failures.length > 0 && (
@@ -557,6 +614,12 @@ function EarlierRuns({ runs }: { runs: readonly RunOut[] }) {
             <th scope="col" className="es-runs__n">
               Not marked
             </th>
+            <th scope="col" className="es-runs__n">
+              Quoted
+            </th>
+            <th scope="col" className="es-runs__n">
+              Spent
+            </th>
             <th scope="col">Ended</th>
           </tr>
         </thead>
@@ -570,6 +633,8 @@ function EarlierRuns({ runs }: { runs: readonly RunOut[] }) {
                 {N.format(run.scored)} / {N.format(run.total)}
               </td>
               <td className="es-runs__n">{N.format(run.failed)}</td>
+              <td className="es-runs__n">{usd(run.quoted_usd)}</td>
+              <td className="es-runs__n">{usd(run.cost_usd)}</td>
               <td>{run.status === 'done' ? 'Finished' : (run.stop_reason ?? 'Stopped')}</td>
             </tr>
           ))}

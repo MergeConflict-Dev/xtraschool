@@ -217,7 +217,14 @@ class TestTheOverview:
             "no_paper": 1,
             "duplicate": 0,
         }
-        assert found["pending"] == {"entries": 2, "sheets": 2, "cost_usd": "0"}
+        assert found["batch_size"] == 100
+        assert found["pending"] == {
+            "entries": 2,
+            "sheets": 2,
+            "cost_usd": "0",
+            "next_batch": {"entries": 2, "sheets": 2, "cost_usd": "0"},
+            "batches": 1,
+        }
         assert found["unmarked_classes"] == ["Class VII"]
         assert found["stand_in"] is True
         assert found["runs"] == []
@@ -410,6 +417,60 @@ class TestStopping:
         assert (run["status"], run["scored"]) == ("stopped", 1)
         assert Decimal(run["cost_usd"]) == Decimal("1")
         assert "spend cap" in run["stop_reason"]
+
+
+# ---------------------------------------------------------------- batches
+
+
+class TestBatches:
+    async def test_quotes_the_next_batch_and_marks_only_that(
+        self,
+        app: FastAPI,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+        db_session: AsyncSession,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from extraschool_api.routers import evaluate as evaluate_router
+
+        monkeypatch.setattr(runs, "BATCH_SIZES", (1, 100))
+        monkeypatch.setattr(runs, "build_scorer", lambda _settings: PricedScorer())
+        app.dependency_overrides[evaluate_router.scorer] = PricedScorer
+        url = f"/api/evaluations/{drawing.id}/evaluate"
+        try:
+            found = (await client.get(url, params={"batch": 1})).json()["data"]
+            assert found["batch_size"] == 1
+            pending = found["pending"]
+            assert (pending["entries"], pending["batches"]) == (2, 2)
+            assert Decimal(pending["cost_usd"]) == Decimal("2")
+            assert pending["next_batch"]["entries"] == 1
+            assert Decimal(pending["next_batch"]["cost_usd"]) == Decimal("1")
+
+            marked = []
+            for _ in range(2):
+                response = await client.post(url, json={"batch_size": 1})
+                assert response.status_code == 201, response.text
+                run = response.json()["data"]
+                assert (run["total"], run["sheets"], run["scored"]) == (1, 1, 1)
+                assert Decimal(run["quoted_usd"]) == Decimal(run["cost_usd"]) == Decimal("1")
+                marked.append(
+                    await db_session.scalar(
+                        select(AiResult.entry_id).order_by(AiResult.created_at.desc()).limit(1)
+                    )
+                )
+            # Oldest upload first, one batch per press.
+            assert marked == [three["dhanish"], three["nila"]]
+            assert (await client.post(url, json={"batch_size": 1})).status_code == 409
+        finally:
+            app.dependency_overrides.pop(evaluate_router.scorer, None)
+
+    async def test_a_batch_is_one_of_the_sizes_offered(
+        self, client: AsyncClient, drawing: Evaluation, three: Any
+    ) -> None:
+        url = f"/api/evaluations/{drawing.id}/evaluate"
+        assert (await client.get(url, params={"batch": 7})).status_code == 422
+        assert (await client.post(url, json={"batch_size": 7})).status_code == 422
 
 
 # ------------------------------------------------------- check a student

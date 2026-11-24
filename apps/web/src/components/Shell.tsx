@@ -99,6 +99,7 @@ const TITLES: Record<string, string> = {
   students: 'Students',
   reconcile: 'Reconcile',
   evaluate: 'Evaluate',
+  'human-check': 'Human check',
   setup: 'Setup',
 }
 

@@ -10,10 +10,11 @@ export type EntryState = 'pending' | 'scored' | 'stale' | 'no_paper' | 'duplicat
 
 const going = (data: EvaluateOut | undefined) => data?.runs[0]?.status === 'running'
 
-export function useEvaluate(evaluationId: string) {
+export function useEvaluate(evaluationId: string, batch: number) {
   return useQuery({
-    queryKey: [...EVALUATE_KEY, evaluationId, 'overview'],
-    queryFn: () => api.evaluation.evaluateOverview({ evaluationId }),
+    queryKey: [...EVALUATE_KEY, evaluationId, 'overview', batch],
+    queryFn: () => api.evaluation.evaluateOverview({ evaluationId, batch }),
+    placeholderData: keepPreviousData,
     // Every two seconds while a run is going, which is what moves the bar.
     refetchInterval: (query) => (going(query.state.data?.data) ? 2000 : false),
   })
@@ -37,8 +38,8 @@ export function useEvaluateActions(evaluationId: string) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: [...EVALUATE_KEY, evaluationId] })
   return {
     start: useMutation({
-      mutationFn: (kind: RunKind) =>
-        api.evaluation.startRun({ evaluationId, requestBody: { kind } }),
+      mutationFn: ({ kind, batchSize }: { kind: RunKind; batchSize: number }) =>
+        api.evaluation.startRun({ evaluationId, requestBody: { kind, batch_size: batchSize } }),
       onSettled: refresh,
     }),
     stop: useMutation({

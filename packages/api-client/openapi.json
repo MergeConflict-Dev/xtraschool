@@ -1,6 +1,20 @@
 {
   "components": {
     "schemas": {
+      "AcceptIn": {
+        "properties": {
+          "ai_result_id": {
+            "format": "uuid",
+            "title": "Ai Result Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ai_result_id"
+        ],
+        "title": "AcceptIn",
+        "type": "object"
+      },
       "Acknowledged": {
         "description": "A body for endpoints that have nothing to say.\n\n204 would be the usual answer, but it forbids a body and the envelope is\nthe API's one response shape. One empty-ish object everywhere beats two\nshapes a client has to branch on.\n\nHere rather than in a router because it was in two of them, identically,\nand FastAPI resolves a name clash by qualifying BOTH schemas with their\nmodule paths -- so the generated client exported\n`extraschool_api__routers__auth__Acknowledged` and no clean name existed\nfor either. Found by the guard in test_conventions.",
         "properties": {
@@ -248,6 +262,121 @@
           "file"
         ],
         "title": "Body_upload_master",
+        "type": "object"
+      },
+      "BulkOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "BulkOut",
+        "type": "object"
+      },
+      "CardOut": {
+        "properties": {
+          "ai_flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ai Flags",
+            "type": "array"
+          },
+          "ai_total": {
+            "title": "Ai Total",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "entry_id": {
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "final_total": {
+            "title": "Final Total",
+            "type": "string"
+          },
+          "out_of": {
+            "title": "Out Of",
+            "type": "integer"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "rank_in": {
+            "title": "Rank In",
+            "type": "string"
+          },
+          "reg_no": {
+            "title": "Reg No",
+            "type": "string"
+          },
+          "school": {
+            "title": "School",
+            "type": "string"
+          },
+          "sheets": {
+            "title": "Sheets",
+            "type": "integer"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "to_check",
+              "checked",
+              "flagged",
+              "confirmed",
+              "outside"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "student": {
+            "title": "Student",
+            "type": "string"
+          },
+          "why": {
+            "items": {
+              "enum": [
+                "top",
+                "ai_flag",
+                "sample"
+              ],
+              "type": "string"
+            },
+            "title": "Why",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entry_id",
+          "student",
+          "reg_no",
+          "class_label",
+          "school",
+          "state",
+          "sheets",
+          "ai_total",
+          "final_total",
+          "out_of",
+          "rank",
+          "rank_in",
+          "why",
+          "ai_flags",
+          "status"
+        ],
+        "title": "CardOut",
         "type": "object"
       },
       "ClassOut": {
@@ -799,6 +928,21 @@
         "title": "Envelope[BatchOut]",
         "type": "object"
       },
+      "Envelope_BulkOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/BulkOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[BulkOut]",
+        "type": "object"
+      },
       "Envelope_DeviceDetail_": {
         "properties": {
           "data": {
@@ -917,6 +1061,21 @@
           "data"
         ],
         "title": "Envelope[Health]",
+        "type": "object"
+      },
+      "Envelope_HumanCheckOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HumanCheckOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[HumanCheckOut]",
         "type": "object"
       },
       "Envelope_ImportReportOut_": {
@@ -1084,6 +1243,21 @@
         "title": "Envelope[RequestCodeOut]",
         "type": "object"
       },
+      "Envelope_ReviewOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ReviewOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ReviewOut]",
+        "type": "object"
+      },
       "Envelope_RubricsOut_": {
         "properties": {
           "data": {
@@ -1097,6 +1271,21 @@
           "data"
         ],
         "title": "Envelope[RubricsOut]",
+        "type": "object"
+      },
+      "Envelope_RuleOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RuleOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[RuleOut]",
         "type": "object"
       },
       "Envelope_RunOut_": {
@@ -1437,6 +1626,17 @@
       },
       "EvaluateOut": {
         "properties": {
+          "batch_size": {
+            "title": "Batch Size",
+            "type": "integer"
+          },
+          "batch_sizes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Batch Sizes",
+            "type": "array"
+          },
           "cap_usd": {
             "title": "Cap Usd",
             "type": "string"
@@ -1449,7 +1649,7 @@
             "type": "string"
           },
           "pending": {
-            "$ref": "#/components/schemas/EstimateOut"
+            "$ref": "#/components/schemas/QuoteOut"
           },
           "provider": {
             "title": "Provider",
@@ -1463,7 +1663,7 @@
             "type": "array"
           },
           "stale": {
-            "$ref": "#/components/schemas/EstimateOut"
+            "$ref": "#/components/schemas/QuoteOut"
           },
           "stand_in": {
             "title": "Stand In",
@@ -1479,6 +1679,8 @@
         },
         "required": [
           "counts",
+          "batch_size",
+          "batch_sizes",
           "pending",
           "stale",
           "unmarked_classes",
@@ -2010,6 +2212,26 @@
         "title": "FailureOut",
         "type": "object"
       },
+      "FlagIn": {
+        "properties": {
+          "ai_result_id": {
+            "format": "uuid",
+            "title": "Ai Result Id",
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ai_result_id",
+          "note"
+        ],
+        "title": "FlagIn",
+        "type": "object"
+      },
       "FolderIn": {
         "additionalProperties": false,
         "properties": {
@@ -2257,6 +2479,87 @@
         "title": "Health",
         "type": "object"
       },
+      "HistoryOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "bulk": {
+            "title": "Bulk",
+            "type": "boolean"
+          },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "total",
+          "reason",
+          "by",
+          "at",
+          "version",
+          "bulk"
+        ],
+        "title": "HistoryOut",
+        "type": "object"
+      },
+      "HumanCheckOut": {
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/RuleOut"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SummaryOut"
+          }
+        },
+        "required": [
+          "rule",
+          "summary"
+        ],
+        "title": "HumanCheckOut",
+        "type": "object"
+      },
       "ImportReportOut": {
         "properties": {
           "added": {
@@ -2369,6 +2672,47 @@
           "password"
         ],
         "title": "LoginIn",
+        "type": "object"
+      },
+      "MarksIn": {
+        "properties": {
+          "ai_result_id": {
+            "format": "uuid",
+            "title": "Ai Result Id",
+            "type": "string"
+          },
+          "marks": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            },
+            "title": "Marks",
+            "type": "object"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "ai_result_id",
+          "marks"
+        ],
+        "title": "MarksIn",
         "type": "object"
       },
       "MasterReportOut": {
@@ -2689,6 +3033,25 @@
           "image_url"
         ],
         "title": "PageOut",
+        "type": "object"
+      },
+      "Page_CardOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Page[CardOut]",
         "type": "object"
       },
       "Page_EntryScoreOut_": {
@@ -3024,6 +3387,39 @@
         "title": "PrintRunOut",
         "type": "object"
       },
+      "QuoteOut": {
+        "description": "Everything waiting, and the next batch of it.",
+        "properties": {
+          "batches": {
+            "title": "Batches",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "entries": {
+            "title": "Entries",
+            "type": "integer"
+          },
+          "next_batch": {
+            "$ref": "#/components/schemas/EstimateOut"
+          },
+          "sheets": {
+            "title": "Sheets",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "sheets",
+          "cost_usd",
+          "next_batch",
+          "batches"
+        ],
+        "title": "QuoteOut",
+        "type": "object"
+      },
       "Readiness": {
         "properties": {
           "database": {
@@ -3213,6 +3609,139 @@
         "title": "ResetRequestIn",
         "type": "object"
       },
+      "ReviewCriterionOut": {
+        "properties": {
+          "ai_mark": {
+            "title": "Ai Mark",
+            "type": "string"
+          },
+          "ai_reason": {
+            "title": "Ai Reason",
+            "type": "string"
+          },
+          "final_mark": {
+            "title": "Final Mark",
+            "type": "string"
+          },
+          "guide": {
+            "title": "Guide",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "max",
+          "guide",
+          "ai_mark",
+          "ai_reason",
+          "final_mark"
+        ],
+        "title": "ReviewCriterionOut",
+        "type": "object"
+      },
+      "ReviewOut": {
+        "properties": {
+          "ai_result_id": {
+            "format": "uuid",
+            "title": "Ai Result Id",
+            "type": "string"
+          },
+          "card": {
+            "$ref": "#/components/schemas/CardOut"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewCriterionOut"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryOut"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "paper": {
+            "title": "Paper",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "card",
+          "ai_result_id",
+          "paper",
+          "version",
+          "provider",
+          "model",
+          "note",
+          "confidence",
+          "criteria",
+          "reason",
+          "history"
+        ],
+        "title": "ReviewOut",
+        "type": "object"
+      },
       "Role": {
         "description": "The roles. Stored as text, so never rename one.\n\nFour are given to people on the portal: Admin, Organiser, Evaluator,\nViewer. Examiner is the desktop app's, given by its own sign-in and never\nfrom the users screen. Judge was dropped on 2026-11-20 at the client's\nrequest -- an Evaluator already does the human check it existed for --\nand migration 0021 moved its grants to Viewer.",
         "enum": [
@@ -3294,6 +3823,68 @@
         "title": "RubricsOut",
         "type": "object"
       },
+      "RuleIn": {
+        "properties": {
+          "include_flagged": {
+            "title": "Include Flagged",
+            "type": "boolean"
+          },
+          "sample_pct": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Sample Pct",
+            "type": "integer"
+          },
+          "top_n": {
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Top N",
+            "type": "integer"
+          },
+          "top_scope": {
+            "$ref": "#/components/schemas/TopScope"
+          }
+        },
+        "required": [
+          "top_n",
+          "top_scope",
+          "include_flagged",
+          "sample_pct"
+        ],
+        "title": "RuleIn",
+        "type": "object"
+      },
+      "RuleOut": {
+        "properties": {
+          "include_flagged": {
+            "title": "Include Flagged",
+            "type": "boolean"
+          },
+          "sample_pct": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Sample Pct",
+            "type": "integer"
+          },
+          "top_n": {
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Top N",
+            "type": "integer"
+          },
+          "top_scope": {
+            "$ref": "#/components/schemas/TopScope"
+          }
+        },
+        "required": [
+          "top_n",
+          "top_scope",
+          "include_flagged",
+          "sample_pct"
+        ],
+        "title": "RuleOut",
+        "type": "object"
+      },
       "RunKind": {
         "enum": [
           "pending",
@@ -3358,8 +3949,16 @@
             "title": "Provider",
             "type": "string"
           },
+          "quoted_usd": {
+            "title": "Quoted Usd",
+            "type": "string"
+          },
           "scored": {
             "title": "Scored",
+            "type": "integer"
+          },
+          "sheets": {
+            "title": "Sheets",
             "type": "integer"
           },
           "started_at": {
@@ -3406,6 +4005,8 @@
           "total",
           "scored",
           "failed",
+          "sheets",
+          "quoted_usd",
           "cost_usd",
           "provider",
           "model",
@@ -3857,6 +4458,11 @@
       },
       "StartRunIn": {
         "properties": {
+          "batch_size": {
+            "default": 100,
+            "title": "Batch Size",
+            "type": "integer"
+          },
           "folder_id": {
             "anyOf": [
               {
@@ -3982,6 +4588,74 @@
           "entries"
         ],
         "title": "StudentRowOut",
+        "type": "object"
+      },
+      "SummaryOut": {
+        "properties": {
+          "acceptable": {
+            "title": "Acceptable",
+            "type": "integer"
+          },
+          "ai_flagged": {
+            "title": "Ai Flagged",
+            "type": "integer"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "integer"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "in_check": {
+            "title": "In Check",
+            "type": "integer"
+          },
+          "marked": {
+            "title": "Marked",
+            "type": "integer"
+          },
+          "not_marked": {
+            "title": "Not Marked",
+            "type": "integer"
+          },
+          "outside": {
+            "title": "Outside",
+            "type": "integer"
+          },
+          "sample": {
+            "title": "Sample",
+            "type": "integer"
+          },
+          "to_check": {
+            "title": "To Check",
+            "type": "integer"
+          },
+          "top": {
+            "title": "Top",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "marked",
+          "not_marked",
+          "in_check",
+          "to_check",
+          "checked",
+          "flagged",
+          "confirmed",
+          "outside",
+          "top",
+          "ai_flagged",
+          "sample",
+          "acceptable"
+        ],
+        "title": "SummaryOut",
         "type": "object"
       },
       "SyncDeltaOut": {
@@ -4272,6 +4946,15 @@
         ],
         "title": "TileOut",
         "type": "object"
+      },
+      "TopScope": {
+        "enum": [
+          "class",
+          "state",
+          "overall"
+        ],
+        "title": "TopScope",
+        "type": "string"
       },
       "UploadOut": {
         "properties": {
@@ -5912,6 +6595,66 @@
         ]
       }
     },
+    "/api/evaluations/{evaluation_id}/bulk-confirm": {
+      "post": {
+        "operationId": "bulk_confirm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BulkOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm the AI's marks outside the check",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
     "/api/evaluations/{evaluation_id}/entries": {
       "get": {
         "operationId": "list_entries",
@@ -6182,6 +6925,69 @@
         ]
       }
     },
+    "/api/evaluations/{evaluation_id}/entries/{entry_id}/accept": {
+      "post": {
+        "operationId": "accept_marks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ReviewOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept the AI's marks",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
     "/api/evaluations/{evaluation_id}/entries/{entry_id}/evaluate": {
       "post": {
         "operationId": "evaluate_entry",
@@ -6230,6 +7036,69 @@
           }
         },
         "summary": "Mark one submission now",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/entries/{entry_id}/flag": {
+      "post": {
+        "operationId": "flag_entry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ReviewOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Flag it for the organiser",
         "tags": [
           "evaluation"
         ]
@@ -6288,6 +7157,69 @@
         ]
       }
     },
+    "/api/evaluations/{evaluation_id}/entries/{entry_id}/marks": {
+      "post": {
+        "operationId": "save_marks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ReviewOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "A person's marks, with why",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
     "/api/evaluations/{evaluation_id}/evaluate": {
       "get": {
         "operationId": "evaluate_overview",
@@ -6317,6 +7249,16 @@
                 }
               ],
               "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Batch",
+              "type": "integer"
             }
           }
         ],
@@ -6805,6 +7747,372 @@
           }
         },
         "summary": "A folder and everything under it",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/human-check": {
+      "get": {
+        "operationId": "human_check_summary",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_HumanCheckOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The rule and the counts",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/human-check/accept-all": {
+      "post": {
+        "operationId": "accept_all",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_BulkOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept the AI's marks on what is left, unflagged",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/human-check/entries/{entry_id}": {
+      "get": {
+        "operationId": "get_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ReviewOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One submission's marks and history",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/human-check/queue": {
+      "get": {
+        "operationId": "human_check_queue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "show",
+            "required": false,
+            "schema": {
+              "default": "to_check",
+              "enum": [
+                "to_check",
+                "flagged",
+                "checked",
+                "all"
+              ],
+              "title": "Show",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "why",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "top",
+                    "ai_flag",
+                    "sample"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Why"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "score",
+              "enum": [
+                "score",
+                "name",
+                "school"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CardOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The cards to check",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/human-check/rule": {
+      "put": {
+        "operationId": "set_human_check_rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RuleOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Who gets checked",
         "tags": [
           "evaluation"
         ]

@@ -4,8 +4,8 @@ Revision ID: 0023_scoring_runs
 Revises: 0022_rubrics
 
 PT-022. Two new tables and nothing else touched, so it is safe on a
-database already holding a season's data. A run is one press of *Evaluate n
-pending*; its items are the submissions it set out to mark.
+database already holding a season's data. A run is one batch -- one press of
+*Evaluate next n*; its items are the submissions it set out to mark.
 Created: 2026-11-23 19:37:53.907152
 """
 
@@ -32,6 +32,8 @@ def upgrade() -> None:
         sa.Column("total", sa.Integer(), nullable=False),
         sa.Column("scored", sa.Integer(), nullable=False),
         sa.Column("failed", sa.Integer(), nullable=False),
+        sa.Column("sheets", sa.Integer(), nullable=False),
+        sa.Column("quoted_usd", sa.Numeric(precision=10, scale=4), nullable=False),
         sa.Column("cost_usd", sa.Numeric(precision=10, scale=4), nullable=False),
         sa.Column("provider", sa.String(length=40), nullable=False),
         sa.Column("model", sa.String(length=120), nullable=False),

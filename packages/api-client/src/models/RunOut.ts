@@ -14,7 +14,9 @@ export type RunOut = {
   kind: RunKind;
   model: string;
   provider: string;
+  quoted_usd: string;
   scored: number;
+  sheets: number;
   started_at: string;
   started_by: (string | null);
   status: string;
