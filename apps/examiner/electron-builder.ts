@@ -102,9 +102,31 @@ export default function config({ projectDir }: { projectDir: string }): Configur
       oneClick: false,
       perMachine: false,
       allowToChangeInstallationDirectory: true,
-      // An examiner who installs over a previous version mid-season should not
-      // be asked to make decisions about it.
-      deleteAppDataOnUninstall: false,
+      // Uninstalling takes the word list, the recordings, the sessions and
+      // the sign-in with it. Leaving them behind made "uninstall and
+      // reinstall" -- the first thing anyone tries -- do nothing at all:
+      // the new install found the old database and carried on, so a
+      // machine in a bad state stayed in it.
+      //
+      // This does NOT fire on an update, which is the dangerous reading.
+      // electron-builder guards it (templates/nsis/uninstaller.nsh):
+      //
+      //     !ifdef DELETE_APP_DATA_ON_UNINSTALL
+      //       ${ifNot} ${isUpdated}
+      //
+      // and the installer always passes `--updated` when it runs the old
+      // uninstaller during an update (templates/nsis/include/installUtil.nsh).
+      // So an examiner updating mid-season keeps everything; only an
+      // uninstall from Add/Remove Programs clears it.
+      //
+      // The cost, accepted deliberately: an examiner who uninstalls to fix
+      // something loses any session that has not reached the portal, and
+      // re-syncs twelve thousand recordings afterwards. Contests run over
+      // a video call with the examiner online throughout, so that re-sync
+      // is a few minutes rather than an evening -- which is the condition
+      // this decision rests on. If sessions ever run offline, weigh it
+      // again.
+      deleteAppDataOnUninstall: true,
     },
 
     // electron-updater reads releases from this repository directly. No
