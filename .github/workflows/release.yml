@@ -313,6 +313,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.meta.outputs.version }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
         run: |
           set -euo pipefail
 
@@ -350,18 +351,25 @@ jobs:
           names=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${id}/assets" --paginate --jq '.[].name')
           echo "$names"
 
-          # latest.yml is the update feed; the blockmap is what makes an
-          # update fetch changed blocks rather than 217 MB. A release missing
-          # either installs fine by hand and is broken as an update.
+          # The manifest is named after the channel, not always latest.yml:
+          # a staging build writes staging.yml, a beta writes beta.yml. This
+          # checked for latest.yml whatever the channel, so the first staging
+          # build it ever saw failed on a file that was never going to be
+          # there -- while the three files that matter were all present.
+          #
+          # That manifest is the update feed, and the blockmap is what makes
+          # an update fetch changed blocks rather than the whole 218 MB. A
+          # release missing either installs fine by hand and is broken as an
+          # update, which is exactly the failure this step exists to catch.
           missing=0
-          for want in "ExtraSchool-Examiner-${VERSION}-setup.exe" "ExtraSchool-Examiner-${VERSION}-setup.exe.blockmap" "latest.yml"; do
+          for want in "ExtraSchool-Examiner-${VERSION}-setup.exe" "ExtraSchool-Examiner-${VERSION}-setup.exe.blockmap" "${CHANNEL}.yml"; do
             if ! echo "$names" | grep -qxF "$want"; then
               echo "::error::release ${VERSION} is missing ${want}"
               missing=1
             fi
           done
           [ "$missing" -eq 0 ] || exit 1
-          echo "Release ${id}: one release, all three files present."
+          echo "Release ${id}: one release, installer + blockmap + ${CHANNEL}.yml all present."
 
       - name: Keep the installer even if the release is discarded
         uses: actions/upload-artifact@v4.6.2
