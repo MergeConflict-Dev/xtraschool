@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 
 import { api } from '../api/client'
 import { EVALUATE_KEY } from './useEvaluate'
+import { RESULTS_KEY } from './useResults'
 
 /** Every Human check query starts here, so a decision refreshes them all. */
 export const HUMAN_CHECK_KEY = ['evaluation-human-check'] as const
@@ -49,6 +50,7 @@ export function useHumanCheckActions(evaluationId: string) {
     Promise.all([
       queryClient.invalidateQueries({ queryKey: [...HUMAN_CHECK_KEY, evaluationId] }),
       queryClient.invalidateQueries({ queryKey: [...EVALUATE_KEY, evaluationId] }),
+      queryClient.invalidateQueries({ queryKey: [...RESULTS_KEY, evaluationId] }),
     ])
   // The answer to a decision is the submission as it now stands: put it
   // straight into the cache, so the marks panel does not flash back.

@@ -28,7 +28,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
@@ -382,8 +382,11 @@ function Workspace({
   data: HumanCheckOut
   mayCheck: boolean
 }) {
+  // Results opens a sheet here with ?entry=: show it, whatever its state.
+  const [params] = useSearchParams()
+  const asked = params.get('entry')
   const [query, setQuery] = useState<QueueQuery>({
-    show: 'to_check',
+    show: asked ? 'all' : 'to_check',
     why: null,
     q: '',
     sort: 'score',
@@ -392,7 +395,7 @@ function Workspace({
   const queue = useQueue(evaluationId, query)
   const cards = useMemo(() => queue.data?.data ?? [], [queue.data])
   const total = queue.data?.meta?.total ?? 0
-  const [picked, setSelected] = useState<string | null>(null)
+  const [picked, setSelected] = useState<string | null>(asked)
   const [acceptingAll, setAcceptingAll] = useState(false)
   const { acceptAll } = useHumanCheckActions(evaluationId)
   const flagRef = useRef<HTMLTextAreaElement>(null)

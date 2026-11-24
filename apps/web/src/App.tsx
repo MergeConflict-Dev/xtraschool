@@ -12,6 +12,7 @@ import { EvaluationEntries } from './screens/EvaluationEntries'
 import { EvaluationReconcile } from './screens/EvaluationReconcile'
 import { EvaluationEvaluate } from './screens/EvaluationEvaluate'
 import { EvaluationHumanCheck } from './screens/EvaluationHumanCheck'
+import { EvaluationResults } from './screens/EvaluationResults'
 import { EvaluationSetup } from './screens/EvaluationSetup'
 import { EvaluationStudents } from './screens/EvaluationStudents'
 import { EvaluationLabels } from './screens/EvaluationLabels'
@@ -108,6 +109,7 @@ export function AppRoutes() {
           <Route path="/evaluations/:evaluationId/setup" element={<EvaluationSetup />} />
           <Route path="/evaluations/:evaluationId/evaluate" element={<EvaluationEvaluate />} />
           <Route path="/evaluations/:evaluationId/human-check" element={<EvaluationHumanCheck />} />
+          <Route path="/evaluations/:evaluationId/results" element={<EvaluationResults />} />
           <Route path="/spell-bee" element={<SpellBee />} />
           {/* Nested under the module, so Shell's breadcrumbs read
               Modules / Spell Bee / Sessions without a TITLES entry. */}

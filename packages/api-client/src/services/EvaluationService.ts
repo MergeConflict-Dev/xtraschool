@@ -29,6 +29,7 @@ import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
 import type { Envelope_PaperOut_ } from '../models/Envelope_PaperOut_';
 import type { Envelope_PaperSavedOut_ } from '../models/Envelope_PaperSavedOut_';
 import type { Envelope_ReconcileOut_ } from '../models/Envelope_ReconcileOut_';
+import type { Envelope_ResultsOut_ } from '../models/Envelope_ResultsOut_';
 import type { Envelope_ReviewOut_ } from '../models/Envelope_ReviewOut_';
 import type { Envelope_RubricsOut_ } from '../models/Envelope_RubricsOut_';
 import type { Envelope_RuleOut_ } from '../models/Envelope_RuleOut_';
@@ -1208,6 +1209,73 @@ export class EvaluationService {
       url: '/api/evaluations/{evaluation_id}/reopen',
       path: {
         'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One paper's ranked results
+   * @returns Envelope_ResultsOut_ Successful Response
+   * @throws ApiError
+   */
+  public getResults({
+    evaluationId,
+    paper,
+    rankBy = 'class',
+    folder,
+    q,
+    page = 1,
+  }: {
+    evaluationId: string,
+    paper?: (string | null),
+    rankBy?: 'class' | 'state' | 'overall',
+    folder?: (string | null),
+    q?: (string | null),
+    page?: number,
+  }): CancelablePromise<Envelope_ResultsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/results',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'paper': paper,
+        'rank_by': rankBy,
+        'folder': folder,
+        'q': q,
+        'page': page,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Every paper's results as Excel
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public resultsXlsx({
+    evaluationId,
+    rankBy = 'class',
+    folder,
+  }: {
+    evaluationId: string,
+    rankBy?: 'class' | 'state' | 'overall',
+    folder?: (string | null),
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/results.xlsx',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'rank_by': rankBy,
+        'folder': folder,
       },
       errors: {
         422: `Validation Error`,

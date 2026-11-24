@@ -4623,3 +4623,127 @@ a.es-reconcile__figure:hover {
 .es-hc__who > :last-child {
   flex-shrink: 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Results (PT-027)                                                    */
+/* ------------------------------------------------------------------ */
+
+.es-results__papers {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.es-results__summary {
+  margin-bottom: 12px;
+}
+
+.es-results__summary p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.es-results__notes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.es-results__classes {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.es-results__scroll {
+  overflow-x: auto;
+}
+
+.es-results__table {
+  min-width: 100%;
+}
+
+.es-results__table th,
+.es-results__table td {
+  white-space: nowrap;
+}
+
+/* Criterion names are long ("Colouring and shading in the same direction"):
+   they wrap in a narrow column rather than widen the table past the card. */
+.es-results__table th.es-results__criterion {
+  min-width: 64px;
+  max-width: 112px;
+  white-space: normal;
+  line-height: 1.25;
+  vertical-align: bottom;
+}
+
+.es-results__table td.es-results__student {
+  min-width: 180px;
+  white-space: normal;
+}
+
+.es-results__row {
+  cursor: pointer;
+}
+
+.es-results__row:hover,
+.es-results__row:focus-visible {
+  background: var(--hover);
+}
+
+.es-results__row:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+
+.es-results__rank {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-results__rank--plain {
+  border: 1px solid var(--border);
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.es-results__detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.es-results__sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--sunk);
+}
+
+.es-results__sheet img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.es-results__marks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .es-results__detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1243,6 +1243,21 @@
         "title": "Envelope[RequestCodeOut]",
         "type": "object"
       },
+      "Envelope_ResultsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ResultsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[ResultsOut]",
+        "type": "object"
+      },
       "Envelope_ReviewOut_": {
         "properties": {
           "data": {
@@ -3310,6 +3325,38 @@
         "title": "PaperSavedOut",
         "type": "object"
       },
+      "PaperTabOut": {
+        "properties": {
+          "classes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "marked": {
+            "title": "Marked",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "classes",
+          "marked"
+        ],
+        "title": "PaperTabOut",
+        "type": "object"
+      },
       "PasswordChangeIn": {
         "properties": {
           "current_password": {
@@ -3607,6 +3654,203 @@
           "email"
         ],
         "title": "ResetRequestIn",
+        "type": "object"
+      },
+      "ResultColumnOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "max": {
+            "title": "Max",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "max"
+        ],
+        "title": "ResultColumnOut",
+        "type": "object"
+      },
+      "ResultRowOut": {
+        "properties": {
+          "ai_total": {
+            "title": "Ai Total",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "entry_id": {
+            "format": "uuid",
+            "title": "Entry Id",
+            "type": "string"
+          },
+          "marks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Marks",
+            "type": "object"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "rank_in": {
+            "title": "Rank In",
+            "type": "string"
+          },
+          "reg_no": {
+            "title": "Reg No",
+            "type": "string"
+          },
+          "school": {
+            "title": "School",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "changed",
+              "accepted",
+              "confirmed",
+              "flagged",
+              "ai_only"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "student": {
+            "title": "Student",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry_id",
+          "rank",
+          "rank_in",
+          "student",
+          "reg_no",
+          "class_label",
+          "school",
+          "state",
+          "marks",
+          "total",
+          "ai_total",
+          "status"
+        ],
+        "title": "ResultRowOut",
+        "type": "object"
+      },
+      "ResultsOut": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "integer"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ResultColumnOut"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "not_marked": {
+            "title": "Not Marked",
+            "type": "integer"
+          },
+          "out_of": {
+            "title": "Out Of",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "paper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaperTabOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "papers": {
+            "items": {
+              "$ref": "#/components/schemas/PaperTabOut"
+            },
+            "title": "Papers",
+            "type": "array"
+          },
+          "rank_by": {
+            "enum": [
+              "class",
+              "state",
+              "overall"
+            ],
+            "title": "Rank By",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ResultRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "papers",
+          "paper",
+          "version",
+          "columns",
+          "out_of",
+          "rank_by",
+          "rows",
+          "total",
+          "page_size",
+          "not_marked",
+          "flagged",
+          "changed"
+        ],
+        "title": "ResultsOut",
         "type": "object"
       },
       "ReviewCriterionOut": {
@@ -8634,6 +8878,197 @@
           }
         },
         "summary": "Reopen a contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/results": {
+      "get": {
+        "operationId": "get_results",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paper",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Paper"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rank_by",
+            "required": false,
+            "schema": {
+              "default": "class",
+              "enum": [
+                "class",
+                "state",
+                "overall"
+              ],
+              "title": "Rank By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ResultsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One paper's ranked results",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/results.xlsx": {
+      "get": {
+        "operationId": "results_xlsx",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rank_by",
+            "required": false,
+            "schema": {
+              "default": "class",
+              "enum": [
+                "class",
+                "state",
+                "overall"
+              ],
+              "title": "Rank By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Folder"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Every paper's results as Excel",
         "tags": [
           "evaluation"
         ]

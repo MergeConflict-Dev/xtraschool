@@ -142,15 +142,13 @@ async def set_rule(
 # ------------------------------------------------------------------- slice
 
 
-async def _marked(db: AsyncSession, evaluation_id: uuid.UUID, the_rule: HumanCheckRule) -> Any:
-    """Every scored submission: its AI marks, rank, why it is checked, and state."""
-    papers = await runs._papers_by_grade(db, evaluation_id)
-    states = runs._states(evaluation_id, papers, None).subquery()
-
-    latest = (
+def latest_decisions(evaluation_id: uuid.UUID) -> Any:
+    """The decision in force on each AI marking: its newest review."""
+    return (
         select(
             MarkReview.ai_result_id,
             MarkReview.action.label("action"),
+            MarkReview.marks.label("human_marks"),
             MarkReview.total.label("human_total"),
         )
         .where(MarkReview.evaluation_id == evaluation_id)
@@ -158,6 +156,14 @@ async def _marked(db: AsyncSession, evaluation_id: uuid.UUID, the_rule: HumanChe
         .order_by(MarkReview.ai_result_id, MarkReview.seq.desc())
         .subquery()
     )
+
+
+async def _marked(db: AsyncSession, evaluation_id: uuid.UUID, the_rule: HumanCheckRule) -> Any:
+    """Every scored submission: its AI marks, rank, why it is checked, and state."""
+    papers = await runs._papers_by_grade(db, evaluation_id)
+    states = runs._states(evaluation_id, papers, None).subquery()
+
+    latest = latest_decisions(evaluation_id)
 
     out_of: Any
     klass: Any
@@ -775,6 +781,7 @@ __all__ = [
     "confirm_rest",
     "detail",
     "flag",
+    "latest_decisions",
     "queue",
     "rule",
     "set_rule",

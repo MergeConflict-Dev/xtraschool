@@ -100,6 +100,7 @@ const TITLES: Record<string, string> = {
   reconcile: 'Reconcile',
   evaluate: 'Evaluate',
   'human-check': 'Human check',
+  results: 'Results',
   setup: 'Setup',
 }
 
