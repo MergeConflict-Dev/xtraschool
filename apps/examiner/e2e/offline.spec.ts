@@ -149,7 +149,25 @@ test('keeps a session that could not be uploaded', async () => {
   await window.getByRole('button', { name: /email me a code/i }).click()
 
   // A refusal the examiner can act on, not a silent failure.
-  await expect(window.getByRole('alert')).toBeVisible({ timeout: 20_000 })
+  //
+  // Asserted through the field's accessible description rather than
+  // `getByRole('alert')`. Two elements carry that role once anything goes
+  // wrong -- the error beside the input, and the permanently mounted
+  // assertive live region in Toast.tsx, whose own comment says every
+  // message is in the DOM twice -- so the old locator hit Playwright's
+  // strict mode and failed on which of the two it found. That made the
+  // test fail at random on changes that had nothing to do with it.
+  //
+  // This also asserts more than the old line did. `toBeVisible` on any
+  // alert passed as soon as *something* with that role existed, which the
+  // live region satisfies whether or not the examiner was ever told
+  // anything. Going through the description proves the message exists, is
+  // the right message, and is wired to the field by aria-describedby,
+  // which is what makes it reach somebody using a screen reader.
+  await expect(window.getByLabel(/email address/i)).toHaveAccessibleDescription(
+    /could not reach the portal/i,
+    { timeout: 20_000 },
+  )
 
   await app.close()
 
