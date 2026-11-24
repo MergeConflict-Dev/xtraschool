@@ -46,7 +46,7 @@ import {
 } from './overlay'
 import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
-import { asVoice } from '../shared/voice'
+import { asOfferedVoice, asVoice } from '../shared/voice'
 
 /**
  * Every handler the renderer can reach, registered in one place.
@@ -207,12 +207,19 @@ export function registerIpc({
   // change under a child. Here the words would survive and only the
   // recordings would go, but the first word after it would be a synthesis
   // rather than a file, and the moment not to find that out is in a hall.
-  ipcMain.handle(IpcChannel.voiceGet, () => asVoice(readText(db, AppStateKey.voice)))
+  // asOfferedVoice, not asVoice: this is a stored preference, and a machine
+  // that ran an earlier build has `british` written here. Read back as-is it
+  // would come up on a voice the stage no longer offers, with no control
+  // left to change it. `audio:get` above still takes either, because the
+  // fallback asks for British by name.
+  ipcMain.handle(IpcChannel.voiceGet, () => asOfferedVoice(readText(db, AppStateKey.voice)))
 
   ipcMain.handle(IpcChannel.voiceSet, (_event, value: unknown) => {
     // Narrowed rather than trusted: this ends up deciding what a room full
-    // of children hears, and the renderer is not the authority on it.
-    const voice = asVoice(value)
+    // of children hears, and the renderer is not the authority on it. To
+    // what the stage offers, so a stale renderer cannot write the hidden
+    // voice back in after voiceGet has just rescued it.
+    const voice = asOfferedVoice(value)
     writeText(db, AppStateKey.voice, voice, new Date().toISOString())
     return voice
   })

@@ -495,20 +495,27 @@ describe('choosing a voice', () => {
     )
   })
 
-  it('starts on whatever was chosen last', async () => {
-    vi.mocked(examiner.getVoice).mockResolvedValueOnce('indian')
+  it('offers no voice chooser while only one voice is selectable', async () => {
+    // Hidden, not removed. A radio group of one asks a question with a
+    // single answer, in front of a room. Offering both again is adding
+    // British back to SELECTABLE_VOICES, and this assertion is what will
+    // fail first when somebody does -- which is the reminder to restore
+    // the two tests below it.
     mount()
 
-    const indian = await screen.findByRole('radio', { name: 'Indian voice' })
-    await waitFor(() => expect(indian).toHaveAttribute('aria-checked', 'true'))
+    await screen.findByRole('button', { name: /play the word/i })
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'British voice' })).not.toBeInTheDocument()
   })
 
-  it('remembers the switch, so the next student starts there', async () => {
-    const user = userEvent.setup()
+  it('speaks in the Indian voice without being asked', async () => {
+    // The point of hiding the chooser: every hall sounds the same, and the
+    // examiner does not have to get it right.
     mount()
 
-    await user.click(await screen.findByRole('radio', { name: 'Indian voice' }))
-    expect(vi.mocked(examiner.setVoice)).toHaveBeenCalledWith('indian')
+    await waitFor(() =>
+      expect(vi.mocked(examiner.getWordAudio)).toHaveBeenCalledWith(expect.any(String), 'indian'),
+    )
   })
 
   it('says so when a word had to be read in the other voice', async () => {

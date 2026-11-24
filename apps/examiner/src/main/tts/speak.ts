@@ -28,7 +28,7 @@ import { join } from 'node:path'
 import { cleanPhrase } from '../../shared/tts'
 import type { Database } from '../db'
 import { readAudio, type CachedAudio } from '../audio'
-import { DEFAULT_VOICE, type Voice } from '../../shared/voice'
+import { DEFAULT_VOICE, FALLBACK_VOICE, type Voice } from '../../shared/voice'
 import type { Piper } from './piper'
 
 /** Relative to the audio directory, matching sync/audio.ts's convention. */
@@ -82,10 +82,10 @@ export async function readOrSpeak(
   // did, and with two voices to choose from that is no longer a fallback
   // but a silent override: the examiner picks Indian, hears British, and
   // has nothing on screen to explain it. The stage shows this.
-  const fellBack = wanted !== DEFAULT_VOICE
+  const fellBack = wanted !== FALLBACK_VOICE
 
-  const british = readAudio(db, directory, wordId, DEFAULT_VOICE)
-  if (british) return { ...british, voice: DEFAULT_VOICE, fellBack }
+  const british = readAudio(db, directory, wordId, FALLBACK_VOICE)
+  if (british) return { ...british, voice: FALLBACK_VOICE, fellBack }
 
   const row = db
     .prepare(`SELECT word FROM words WHERE id = ? AND deleted_at IS NULL`)
@@ -131,9 +131,9 @@ export async function readOrSpeak(
        ON CONFLICT (word_id, voice) DO UPDATE SET
          path = excluded.path, bytes = excluded.bytes,
          sha256 = excluded.sha256, fetched_at = excluded.fetched_at`,
-    ).run(wordId, DEFAULT_VOICE, relative, bytes.byteLength, digest, now())
+    ).run(wordId, FALLBACK_VOICE, relative, bytes.byteLength, digest, now())
 
-    return { bytes, hash: digest, voice: DEFAULT_VOICE, fellBack }
+    return { bytes, hash: digest, voice: FALLBACK_VOICE, fellBack }
   } catch (err) {
     console.warn(`[tts] ${row.word}: could not store the spoken word: ${String(err)}`)
     return null

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import '../test-setup'
 
 import type { ExaminerApi } from '../../shared/ipc'
+import { DEFAULT_VOICE } from '../../shared/voice'
 import { DEFAULT_RATE, useWordAudio } from './useWordAudio'
 
 /**
@@ -282,7 +283,10 @@ describe('useWordAudio', () => {
       render(<Probe />)
       await user.click(screen.getByText('preload'))
       await act(async () => {})
-      expect(examiner.getWordAudio).toHaveBeenCalledWith('w-2', 'british')
+      // DEFAULT_VOICE, not a literal: which word is fetched early is
+      // what this test is about, and pinning the voice here made it
+      // fail when the default changed, for a reason it does not cover.
+      expect(examiner.getWordAudio).toHaveBeenCalledWith('w-2', DEFAULT_VOICE)
     })
 
     it('stays silent when the file will not decode', async () => {
