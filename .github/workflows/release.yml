@@ -228,6 +228,49 @@ jobs:
             echo "RELEASE_NOTES_EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # Created here, before electron-builder runs, and this is the whole
+      # fix for the two drafts every build used to leave behind.
+      #
+      # electron-publish resolves the release in `getOrCreateRelease`
+      # (electron-publish/out/gitHubPublisher.js): it lists the releases,
+      # looks for one whose tag_name is the version, and creates one when
+      # there is none. Artifacts upload concurrently, so two of them would
+      # each look, each find nothing, and each create a release. GitHub
+      # will not give two drafts the same tag, so the loser was handed an
+      # `untagged-...` placeholder -- which is why every build left a draft
+      # holding the installer and a second holding only the blockmap, and
+      # why the blockmap had to be moved across by hand before publishing.
+      #
+      # With the draft already present every uploader takes the `return
+      # release` branch and nobody creates anything. The race cannot happen
+      # because the thing being raced for already exists.
+      #
+      # The tag is the bare version, matching `vPrefixedTagName: false` in
+      # electron-builder.ts. It is not the examiner-v tag that started this
+      # workflow, and it must not begin with `v`: deploy.yml triggers a
+      # production deploy on `v*`. No git tag exists until the draft is
+      # published.
+      - name: Create the draft release, so nothing races to create it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BODY: ${{ steps.notes.outputs.body }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq "[.[] | select(.tag_name == \"${VERSION}\") | .id] | first // empty" | head -n 1)
+          if [ -n "$existing" ]; then
+            echo "Reusing existing release ${existing} for ${VERSION}."
+            exit 0
+          fi
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release create "$VERSION" --draft --prerelease --target "$GITHUB_SHA" --title "Examiner ${VERSION}" --notes "$BODY"
+          else
+            gh release create "$VERSION" --draft --target "$GITHUB_SHA" --title "Examiner ${VERSION}" --notes "$BODY"
+          fi
+          echo "Created draft release ${VERSION}."
+
       - name: Build the installer and publish it
         # Draft, so a person decides when a build becomes the update feed for
         # every installed copy. The repo's deployment rule is the same one:
@@ -257,46 +300,69 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Title and describe the release
+      # The draft was named and described when it was created, so there is
+      # nothing left to set. What remains is to check the thing that used to
+      # go wrong in silence: that this build produced exactly ONE release,
+      # and that it holds all three files an update needs.
+      #
+      # Every green build for months left two drafts with the blockmap in
+      # the wrong one, and nothing said so. A build that will need repairing
+      # by hand should fail here instead.
+      - name: Check there is exactly one release, holding everything
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          BODY: ${{ steps.notes.outputs.body }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          version='${{ steps.meta.outputs.version }}'
 
-          # Found by version, not by the tag that started this workflow.
-          # Those are two different strings: electron-builder names the
-          # release itself, as tagNamePrefix + version, while the git tag
-          # here is examiner-v + version. Matching on the latter finds
-          # nothing, however green the build was.
-          #
-          # Nor can it be reached by tag through `gh release edit`, which
-          # uses GitHub's "get a release by tag name" endpoint -- that one
-          # returns published releases only, and this release is a draft on
-          # purpose. The list endpoint does include drafts for a token with
-          # push access, which this job has.
-          #
-          # ltrimstr so this keeps working whichever prefix the publisher
-          # is configured with, `v` or none.
-          id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
-            --jq "[.[] | select((.tag_name | ltrimstr(\"v\")) == \"${version}\") | .id] | first // empty" | head -n 1)"
+          # Drafts have no git tag yet, so they show up only in the list
+          # endpoint and only to a token with push access. "Get a release by
+          # tag name" returns published releases alone and finds nothing.
+          ids=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq ".[] | select(.tag_name == \"${VERSION}\") | .id")
+          count=$(printf '%s' "$ids" | grep -c . || true)
 
-          if [ -z "$id" ]; then
-            echo "::error::electron-builder reported success but no release, draft or otherwise, is version ${version}."
+          if [ "$count" -eq 0 ]; then
+            echo "::error::electron-builder reported success but no release is tagged ${VERSION}."
+            exit 1
+          fi
+          if [ "$count" -gt 1 ]; then
+            echo "::error::${count} releases are tagged ${VERSION}. A publisher raced to create one."
+            echo "$ids"
             exit 1
           fi
 
-          # -F for prerelease, not -f: it is a boolean, and -f would send the
-          # string "false", which is truthy to the API.
-          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" \
-            -f name="Examiner ${{ steps.meta.outputs.version }}" \
-            -f body="$BODY" \
-            -F prerelease=${{ steps.meta.outputs.prerelease }} \
-            --silent
+          # An untagged draft means a publisher created its own after all:
+          # GitHub refuses a second draft on one tag and hands out an
+          # `untagged-...` placeholder. That is the exact shape of the bug.
+          #
+          # Matched on this build's own name, not on every untagged draft in
+          # the repository. Four of those already exist from builds made
+          # before this check did, and a guard that fails on somebody else's
+          # old mess is a guard people learn to skip.
+          stray=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq "[.[] | select(.draft) | select(.tag_name | startswith(\"untagged-\")) | select(.name == \"Examiner ${VERSION}\") | .id] | length")
+          if [ "$stray" -gt 0 ]; then
+            echo "::error::${stray} untagged draft release(s) named 'Examiner ${VERSION}' exist. A publisher created its own instead of using the prepared draft."
+            exit 1
+          fi
 
-          echo "Release $id titled and described."
+          id=$(printf '%s' "$ids" | head -n 1)
+          names=$(gh api "repos/${GITHUB_REPOSITORY}/releases/${id}/assets" --paginate --jq '.[].name')
+          echo "$names"
+
+          # latest.yml is the update feed; the blockmap is what makes an
+          # update fetch changed blocks rather than 217 MB. A release missing
+          # either installs fine by hand and is broken as an update.
+          missing=0
+          for want in "ExtraSchool-Examiner-${VERSION}-setup.exe" "ExtraSchool-Examiner-${VERSION}-setup.exe.blockmap" "latest.yml"; do
+            if ! echo "$names" | grep -qxF "$want"; then
+              echo "::error::release ${VERSION} is missing ${want}"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+          echo "Release ${id}: one release, all three files present."
+
       - name: Keep the installer even if the release is discarded
         uses: actions/upload-artifact@v4.6.2
         with:
