@@ -87,6 +87,9 @@ ignore = [
 # one, disagree about which line carries the rule, and a `noqa` that
 # satisfies one is an unused directive to the other.
 "apps/api/src/extraschool_api/services/word_audio.py" = ["S310"]
+# The same for gemini.py: it opens only its own https Vertex AI endpoint,
+# built from settings, never a URL a caller passed in.
+"apps/api/src/extraschool_api/services/gemini.py" = ["S310"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["extraschool_api", "extraschool_core"]

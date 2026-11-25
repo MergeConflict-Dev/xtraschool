@@ -1,0 +1,309 @@
+"""Gemini on Vertex AI: the real scorer (PT-020).
+
+One call per submission: the sheet's pages, the paper's criteria, and a
+schema the reply must fit -- a mark and a reason per criterion, a note,
+a confidence and any flags. `check_reply` then refuses anything outside the
+paper (a mark above the maximum, a criterion missing or invented) before a
+mark is kept, exactly as for the stand-in.
+
+**No API key.** The call is made as the service account the API runs as,
+through Application Default Credentials -- the same way the word audio is
+made (services/word_audio.py) -- so there is nothing to leak or rotate. On a
+developer's machine, `gcloud auth application-default login`.
+
+**Pinned and traceable.** Every reply keeps, in ``_meta``: the exact model
+version Google reports, a hash of the instructions it was given, the tokens
+it used, and what that cost at the configured prices. "Why did it give 12?"
+can be answered from the stored reply long after the run.
+
+Temperature 0 and a fixed schema keep the marks as repeatable as a model
+allows. Pages are shrunk to `scoring_image_px` on the longest side first:
+image tokens grow with size, and a drawing is judged as well at 1024 px.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any, get_args
+
+import structlog
+from PIL import Image
+
+from extraschool_api.services.scorer import (
+    CriterionAsk,
+    Flag,
+    PageImage,
+    ScoreContext,
+    ScorerReplyInvalid,
+)
+
+log = structlog.get_logger(__name__)
+
+FLAGS: tuple[str, ...] = get_args(Flag)
+
+INSTRUCTIONS = """\
+You are an experienced judge for a children's {kind} competition held across \
+schools in India. You mark one student's submission against the question \
+paper's criteria.
+
+How to mark:
+- Give every criterion a mark from 0 up to its maximum, in steps of 0.5.
+- Judge the work for a child of the stated class: what is excellent in LKG is \
+not what is excellent in Class X.
+- Base every mark only on what you can see on the sheet. Ignore the printed \
+header, the QR code, and any name, school or registration number written on \
+it: they must never change a mark.
+- For each criterion, give one short sentence a teacher would write, naming \
+what you saw.
+- "note": one or two sentences on the work as a whole.
+- "confidence": how sure you are of these marks, from 0 to 1. Lower it when \
+the scan is unclear or the criteria are hard to judge from the image.
+- "flags": add any that apply, otherwise leave it empty:
+  blank (nothing drawn or written), off_theme (does not follow the paper or \
+theme), incomplete (clearly unfinished), poor_scan (the image is too unclear \
+to judge), not_original (traced, printed or copied).
+- A blank sheet gets 0 on every criterion and the blank flag.
+
+Answer only with the JSON the schema asks for."""
+
+#: Changes whenever the instructions or the reply's shape change, and is kept
+#: with every mark, so marks made under different instructions can be told
+#: apart.
+PROMPT_HASH = hashlib.sha256((INSTRUCTIONS + "|schema-v1|" + ",".join(FLAGS)).encode()).hexdigest()[
+    :16
+]
+
+#: A reply that times out or is refused for load is asked again, twice.
+RETRY_STATUS = {429, 500, 502, 503, 504}
+RETRY_WAITS = (2.0, 6.0)
+
+
+class ScorerUnavailable(RuntimeError):
+    """The model could not be reached, or would not answer."""
+
+
+def _shrink(page: PageImage, longest: int) -> bytes:
+    with Image.open(io.BytesIO(page.data)) as image:
+        image = image.convert("RGB")
+        image.thumbnail((longest, longest))
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=85)
+        return buffer.getvalue()
+
+
+def _schema(criteria: Sequence[CriterionAsk]) -> dict[str, Any]:
+    return {
+        "type": "OBJECT",
+        "properties": {
+            "marks": {
+                "type": "ARRAY",
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "key": {"type": "STRING", "enum": [c.key for c in criteria]},
+                        "mark": {"type": "NUMBER"},
+                        "reason": {"type": "STRING"},
+                    },
+                    "required": ["key", "mark", "reason"],
+                },
+            },
+            "note": {"type": "STRING"},
+            "confidence": {"type": "NUMBER"},
+            "flags": {"type": "ARRAY", "items": {"type": "STRING", "enum": list(FLAGS)}},
+        },
+        "required": ["marks", "note", "confidence", "flags"],
+    }
+
+
+def _paper(criteria: Sequence[CriterionAsk], context: ScoreContext, pages: int) -> str:
+    lines = [
+        f"Question paper: {context.paper}",
+        f"Student's class: {context.class_label}",
+    ]
+    if context.theme:
+        lines.append(f"Theme: {context.theme}")
+    lines.append(f"The submission has {pages} sheet{'s' if pages != 1 else ''}, shown below.")
+    lines.append("")
+    lines.append("Criteria (key, what is marked, maximum):")
+    for c in criteria:
+        guide = f" -- look for: {c.guide}" if c.guide else ""
+        lines.append(f"- {c.key}: {c.name} (out of {c.max}){guide}")
+    return "\n".join(lines)
+
+
+def build_request(
+    pages: Sequence[PageImage],
+    criteria: Sequence[CriterionAsk],
+    context: ScoreContext,
+    *,
+    image_px: int,
+) -> dict[str, Any]:
+    kind = "handwriting" if context.module == "handwriting" else "drawing"
+    parts: list[dict[str, Any]] = [{"text": _paper(criteria, context, len(pages))}]
+    for page in pages:
+        parts.append(
+            {
+                "inlineData": {
+                    "mimeType": "image/jpeg",
+                    "data": base64.b64encode(_shrink(page, image_px)).decode(),
+                }
+            }
+        )
+    return {
+        "systemInstruction": {"parts": [{"text": INSTRUCTIONS.format(kind=kind)}]},
+        "contents": [{"role": "user", "parts": parts}],
+        "generationConfig": {
+            "temperature": 0,
+            "responseMimeType": "application/json",
+            "responseSchema": _schema(criteria),
+        },
+    }
+
+
+def read_reply(payload: dict[str, Any]) -> dict[str, Any]:
+    """The JSON the model answered with, or ScorerReplyInvalid saying why not."""
+    candidates = payload.get("candidates") or []
+    if not candidates:
+        blocked = (payload.get("promptFeedback") or {}).get("blockReason")
+        raise ScorerReplyInvalid(f"The model gave no answer ({blocked or 'no candidates'}).")
+    first = candidates[0]
+    text = "".join(
+        part.get("text", "")
+        for part in (first.get("content") or {}).get("parts", [])
+        if not part.get("thought")
+    )
+    if not text.strip():
+        raise ScorerReplyInvalid(
+            f"The model gave no answer ({first.get('finishReason', 'empty reply')})."
+        )
+    try:
+        reply = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ScorerReplyInvalid("The model's answer was not the JSON asked for.") from exc
+    if not isinstance(reply, dict):
+        raise ScorerReplyInvalid("The model's answer was not the JSON asked for.")
+    return reply
+
+
+@dataclass
+class GeminiScorer:
+    model: str
+    project: str
+    location: str
+    price_input_per_m: Decimal = Decimal("0")
+    price_output_per_m: Decimal = Decimal("0")
+    image_px: int = 1024
+    timeout_s: float = 120.0
+    name: str = "gemini"
+    _credentials: Any = field(default=None, repr=False)
+
+    #: Rough tokens for one page -- the image at `image_px` plus its share of
+    #: the instructions -- and for the reply. Only for the quote before a
+    #: run; what a sheet actually cost is counted from the reply.
+    TOKENS_IN_PER_PAGE = 1800
+    TOKENS_OUT_PER_PAGE = 700
+
+    @property
+    def price_per_page(self) -> Decimal:
+        return (
+            self.price_input_per_m * self.TOKENS_IN_PER_PAGE
+            + self.price_output_per_m * self.TOKENS_OUT_PER_PAGE
+        ) / Decimal(1_000_000)
+
+    @property
+    def endpoint(self) -> str:
+        host = (
+            "aiplatform.googleapis.com"
+            if self.location == "global"
+            else f"{self.location}-aiplatform.googleapis.com"
+        )
+        return (
+            f"https://{host}/v1/projects/{self.project}/locations/{self.location}"
+            f"/publishers/google/models/{self.model}:generateContent"
+        )
+
+    def _bearer(self) -> str:
+        import google.auth
+        import google.auth.transport.requests
+
+        if self._credentials is None:
+            try:
+                self._credentials, _ = google.auth.default(
+                    scopes=["https://www.googleapis.com/auth/cloud-platform"]
+                )
+            except Exception as error:
+                raise ScorerUnavailable(
+                    "No Google credentials. Run `gcloud auth application-default login`."
+                ) from error
+        if not self._credentials.valid:
+            self._credentials.refresh(google.auth.transport.requests.Request())
+        return str(self._credentials.token)
+
+    def _post(self, body: dict[str, Any]) -> dict[str, Any]:
+        data = json.dumps(body).encode()
+        for attempt in range(len(RETRY_WAITS) + 1):
+            request = urllib.request.Request(
+                self.endpoint,
+                data=data,
+                headers={
+                    "Authorization": f"Bearer {self._bearer()}",
+                    "x-goog-user-project": self.project,
+                    "Content-Type": "application/json",
+                },
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=self.timeout_s) as answer:
+                    payload: dict[str, Any] = json.loads(answer.read())
+                    return payload
+            except urllib.error.HTTPError as error:
+                detail = error.read()[:500].decode(errors="replace")
+                if error.code in RETRY_STATUS and attempt < len(RETRY_WAITS):
+                    log.warning("gemini_retry", status=error.code, attempt=attempt + 1)
+                    time.sleep(RETRY_WAITS[attempt])
+                    continue
+                raise ScorerUnavailable(f"Vertex AI answered {error.code}: {detail}") from error
+            except (OSError, TimeoutError) as error:
+                if attempt < len(RETRY_WAITS):
+                    log.warning("gemini_retry", error=repr(error), attempt=attempt + 1)
+                    time.sleep(RETRY_WAITS[attempt])
+                    continue
+                raise ScorerUnavailable("Vertex AI could not be reached.") from error
+        raise ScorerUnavailable("Vertex AI could not be reached.")  # pragma: no cover
+
+    def cost(self, usage: dict[str, Any]) -> Decimal:
+        prompt = int(usage.get("promptTokenCount") or 0)
+        output = int(usage.get("candidatesTokenCount") or 0) + int(
+            usage.get("thoughtsTokenCount") or 0
+        )
+        return (self.price_input_per_m * prompt + self.price_output_per_m * output) / Decimal(
+            1_000_000
+        )
+
+    def score(
+        self,
+        pages: Sequence[PageImage],
+        criteria: Sequence[CriterionAsk],
+        context: ScoreContext,
+    ) -> dict[str, Any]:
+        body = build_request(pages, criteria, context, image_px=self.image_px)
+        started = time.monotonic()
+        payload = self._post(body)
+        reply = read_reply(payload)
+        usage = payload.get("usageMetadata") or {}
+        reply["_meta"] = {
+            "model_version": payload.get("modelVersion") or self.model,
+            "prompt_hash": PROMPT_HASH,
+            "usage": usage,
+            "cost_usd": str(self.cost(usage).quantize(Decimal("0.000001"))),
+            "seconds": round(time.monotonic() - started, 2),
+        }
+        return reply

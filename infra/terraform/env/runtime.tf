@@ -219,6 +219,27 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "SMTP_FROM"
         value = var.smtp_from
       }
+      # The scorer (PT-020). "fake" until scorer is set; see variables.tf.
+      env {
+        name  = "SCORER"
+        value = var.scorer
+      }
+      env {
+        name  = "GEMINI_MODEL"
+        value = var.gemini_model
+      }
+      env {
+        name  = "VERTEX_LOCATION"
+        value = var.vertex_location
+      }
+      env {
+        name  = "GEMINI_PRICE_INPUT_PER_M"
+        value = var.gemini_price_input_per_m
+      }
+      env {
+        name  = "GEMINI_PRICE_OUTPUT_PER_M"
+        value = var.gemini_price_output_per_m
+      }
       env {
         name  = "CLOUD_TASKS_SERVICE_ACCOUNT"
         value = var.enable_runtime ? google_service_account.tasks[0].email : ""

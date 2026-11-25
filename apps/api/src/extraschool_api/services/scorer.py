@@ -6,8 +6,9 @@ One interface, two kinds behind it:
   the real model is switched on. Its marks are made up but *repeatable*: the
   same images give the same marks, every time, on every machine, so a test
   can assert on them and a demo does not change between two clicks.
-* the real model (PT-020) -- Gemini on Vertex, added behind the same
-  interface. Nothing that calls a scorer changes when it arrives.
+* **GeminiScorer** (services/gemini.py, PT-020) -- Gemini on Vertex AI,
+  behind the same interface. Nothing that calls a scorer changed when it
+  arrived.
 
 The scorer is given the sheet's pages, the paper's criteria (with the marks
 each is out of), and what it needs to know about the paper -- its name, the
@@ -162,4 +163,17 @@ class FakeScorer:
 def build_scorer(settings: Settings) -> ScorerProvider:
     if settings.scorer == "fake":
         return FakeScorer()
+    if settings.scorer == "gemini":
+        # Imported here: the stand-in should not need Pillow or Google's auth
+        # libraries to load.
+        from extraschool_api.services.gemini import GeminiScorer
+
+        return GeminiScorer(  # type: ignore[return-value]
+            model=settings.gemini_model,
+            project=settings.google_cloud_project,
+            location=settings.vertex_location,
+            price_input_per_m=settings.gemini_price_input_per_m,
+            price_output_per_m=settings.gemini_price_output_per_m,
+            image_px=settings.scoring_image_px,
+        )
     raise ValueError(f"Unknown scorer {settings.scorer!r}.")

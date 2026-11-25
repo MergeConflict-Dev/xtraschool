@@ -88,8 +88,27 @@ class Settings(BaseSettings):
 
     # --- scoring ----------------------------------------------------------
     #: Which scorer marks the sheets (PT-019). "fake" gives repeatable
-    #: made-up marks and costs nothing; the real model arrives with PT-020.
-    scorer: Literal["fake"] = "fake"
+    #: made-up marks and costs nothing; "gemini" is the real model on Vertex
+    #: AI (PT-020), called as the service account -- no API key.
+    scorer: Literal["fake", "gemini"] = "fake"
+    #: The exact Gemini model id, e.g. "gemini-3-flash". No default on
+    #: purpose: models are retired on Google's schedule, and a name baked in
+    #: here would one day point at nothing. Required when `scorer` is gemini.
+    gemini_model: str = ""
+    #: The Vertex AI region the model is called in. "global" uses Google's
+    #: global endpoint, which serves the newest models first.
+    vertex_location: str = "asia-south1"
+    #: What the model charges, in US dollars per million tokens, from the
+    #: Vertex AI price sheet for `gemini_model`. Used to count what each
+    #: sheet actually cost from the tokens the reply reports.
+    gemini_price_input_per_m: Decimal = Field(default=Decimal("0"), ge=0)
+    gemini_price_output_per_m: Decimal = Field(default=Decimal("0"), ge=0)
+    #: The longest side a page is shrunk to before it is sent. Smaller is
+    #: cheaper (image tokens grow with size) and still legible for a drawing.
+    scoring_image_px: int = Field(default=1024, ge=384, le=3072)
+    #: Sheets sent to the model at once within a chunk. The database work
+    #: stays one at a time; only the waiting on the model overlaps.
+    scoring_concurrency: int = Field(default=5, ge=1, le=20)
     #: Submissions one `score_run` task marks before handing on to the next.
     #: Small enough that a stop takes effect within a chunk's worth of
     #: sheets, and that one task stays well inside Cloud Tasks' deadline.
@@ -244,6 +263,19 @@ class Settings(BaseSettings):
                 "to reach Cloud SQL over its socket."
             )
         self.database_url = _PG_DSN.validate_python(self.cloud_sql_url)
+        return self
+
+    @model_validator(mode="after")
+    def _gemini_needs_a_model(self) -> Settings:
+        """Refused at start-up, so a deploy fails rather than every sheet."""
+        if self.scorer == "gemini":
+            if not self.gemini_model:
+                raise ValueError(
+                    "SCORER is gemini but GEMINI_MODEL is empty. Set it to the exact "
+                    "model id from the Vertex AI model list, e.g. a current Flash model."
+                )
+            if not self.google_cloud_project:
+                raise ValueError("SCORER is gemini but GOOGLE_CLOUD_PROJECT is empty.")
         return self
 
     @property

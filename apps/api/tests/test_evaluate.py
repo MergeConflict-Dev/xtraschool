@@ -306,7 +306,7 @@ class TestRuns:
         run = await _run(client, drawing)
         assert (run["status"], run["scored"], run["failed"]) == ("done", 2, 1)
         assert run["failures"][0]["student"] == "ARUN P"
-        assert "did not answer" in run["failures"][0]["error"]
+        assert "could not be read" in run["failures"][0]["error"]
         # Still waiting, so the next run picks it up.
         assert (await _overview(client, drawing))["counts"]["pending"] == 1
 

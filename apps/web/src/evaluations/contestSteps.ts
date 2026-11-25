@@ -18,6 +18,7 @@ const ROUTES: Partial<Record<(typeof EVALUATION_STEPS)[number], string>> = {
   Evaluate: '/evaluate',
   'Human check': '/human-check',
   Results: '/results',
+  'Merged report': '/report',
 }
 
 export function contestSteps(current: (typeof EVALUATION_STEPS)[number]): Step[] {

@@ -101,6 +101,7 @@ const TITLES: Record<string, string> = {
   evaluate: 'Evaluate',
   'human-check': 'Human check',
   results: 'Results',
+  report: 'Merged report',
   setup: 'Setup',
 }
 

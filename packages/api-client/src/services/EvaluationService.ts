@@ -29,6 +29,7 @@ import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
 import type { Envelope_PaperOut_ } from '../models/Envelope_PaperOut_';
 import type { Envelope_PaperSavedOut_ } from '../models/Envelope_PaperSavedOut_';
 import type { Envelope_ReconcileOut_ } from '../models/Envelope_ReconcileOut_';
+import type { Envelope_ReportOut_ } from '../models/Envelope_ReportOut_';
 import type { Envelope_ResultsOut_ } from '../models/Envelope_ResultsOut_';
 import type { Envelope_ReviewOut_ } from '../models/Envelope_ReviewOut_';
 import type { Envelope_RubricsOut_ } from '../models/Envelope_RubricsOut_';
@@ -1209,6 +1210,112 @@ export class EvaluationService {
       url: '/api/evaluations/{evaluation_id}/reopen',
       path: {
         'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The merged report
+   * @returns Envelope_ReportOut_ Successful Response
+   * @throws ApiError
+   */
+  public getReport({
+    evaluationId,
+    sort = 'rank',
+    page = 1,
+    state,
+    _class,
+    school,
+    status,
+    flag,
+    q,
+    topN,
+    topScope = 'class',
+    folder,
+  }: {
+    evaluationId: string,
+    sort?: 'rank' | 'name' | 'school',
+    page?: number,
+    state?: (string | null),
+    _class?: (number | null),
+    school?: (string | null),
+    status?: ('changed' | 'accepted' | 'confirmed' | 'flagged' | 'ai_only' | null),
+    flag?: (string | null),
+    q?: (string | null),
+    topN?: (number | null),
+    topScope?: 'class' | 'state' | 'school' | 'overall',
+    folder?: (string | null),
+  }): CancelablePromise<Envelope_ReportOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/report',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'sort': sort,
+        'page': page,
+        'state': state,
+        'class': _class,
+        'school': school,
+        'status': status,
+        'flag': flag,
+        'q': q,
+        'top_n': topN,
+        'top_scope': topScope,
+        'folder': folder,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The merged report as Excel, as filtered
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public reportXlsx({
+    evaluationId,
+    state,
+    _class,
+    school,
+    status,
+    flag,
+    q,
+    topN,
+    topScope = 'class',
+    folder,
+  }: {
+    evaluationId: string,
+    state?: (string | null),
+    _class?: (number | null),
+    school?: (string | null),
+    status?: ('changed' | 'accepted' | 'confirmed' | 'flagged' | 'ai_only' | null),
+    flag?: (string | null),
+    q?: (string | null),
+    topN?: (number | null),
+    topScope?: 'class' | 'state' | 'school' | 'overall',
+    folder?: (string | null),
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/report.xlsx',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'state': state,
+        'class': _class,
+        'school': school,
+        'status': status,
+        'flag': flag,
+        'q': q,
+        'top_n': topN,
+        'top_scope': topScope,
+        'folder': folder,
       },
       errors: {
         422: `Validation Error`,

@@ -161,6 +161,38 @@ Rollback is step 4 in reverse — set it back to `false` and apply. The API
 returns to signing against the media bucket, where the originals still are;
 nothing is deleted from there by any of the above.
 
+## Switching on Gemini (the real scorer)
+
+The API's service account already holds `roles/aiplatform.user`
+(`api_vertex_user` in env/data.tf), and the Vertex AI API is enabled by the
+platform config. There is no API key: the API calls Gemini as itself. What
+stays off until someone decides is the scorer itself -- `scorer` defaults to
+`"fake"`, because staging applies from CI and switching on a paid model
+should not be a side effect of a merge.
+
+1. Pick the model in the console: Vertex AI → Model Garden, a current Gemini
+   Flash model available in the region you choose. Copy its exact id.
+2. Look up its prices on the Vertex AI pricing page: input and output, per
+   million tokens (output includes thinking).
+3. In the environment's tfvars:
+
+   ```hcl
+   scorer                    = "gemini"
+   gemini_model              = "<exact model id>"
+   vertex_location           = "asia-south1"   # or "global" if the model is only there
+   gemini_price_input_per_m  = "<input $ per 1M tokens>"
+   gemini_price_output_per_m = "<output $ per 1M tokens>"
+   ```
+
+4. Apply. The API refuses to start if `scorer` is gemini and `gemini_model`
+   is empty, so a typo fails the deploy rather than every sheet.
+5. Mark one small batch (100) and compare its quote with what it spent:
+   from then on quotes use the measured cost per page of the last 200
+   marks, not the estimate.
+
+Rollback is `scorer = "fake"` and apply. Marks already made stay, labelled
+with the model that made them.
+
 ## Stopping the database out of season
 
 This is the single biggest lever on the annual bill, and it is one command:

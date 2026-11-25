@@ -33,6 +33,7 @@ quote, not the quote.
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -41,6 +42,7 @@ from typing import Any, Literal
 
 import structlog
 from sqlalchemy import (
+    Numeric,
     Select,
     Uuid,
     and_,
@@ -288,11 +290,11 @@ async def overview(
         key=lambda label: (_label_order(label), label),
     )
 
+    rate = await page_rate(db, scorer)
+
     async def quote(name: State) -> Quote:
         pages = sheets.get(name, 0)
-        everything = Estimate(
-            entries=counts[name], sheets=pages, cost_usd=scorer.price_per_page * pages
-        )
+        everything = Estimate(entries=counts[name], sheets=pages, cost_usd=rate * pages)
         if counts[name] <= batch_size:
             return Quote(all=everything, next=everything, batches=1 if counts[name] else 0)
         # The next batch is the one `start` would take, so its pages are
@@ -306,7 +308,7 @@ async def overview(
             next=Estimate(
                 entries=int(n),
                 sheets=int(pages_next),
-                cost_usd=scorer.price_per_page * int(pages_next),
+                cost_usd=rate * int(pages_next),
             ),
             batches=-(-counts[name] // batch_size),
         )
@@ -338,6 +340,34 @@ def _check_batch(size: int) -> None:
     if size not in BATCH_SIZES:
         sizes = ", ".join(str(n) for n in BATCH_SIZES)
         raise ProblemError(422, ErrorCode.UNPROCESSABLE, f"A batch is {sizes} submissions.")
+
+
+#: Recent marks the quote learns the real cost of a page from.
+RATE_SAMPLE = 200
+
+
+async def page_rate(db: AsyncSession, scorer: ScorerProvider) -> Decimal:
+    """What one page costs to mark, in US dollars.
+
+    Measured, once there is something to measure: the average cost per page
+    of this model's last `RATE_SAMPLE` marks, from the cost each reply
+    recorded. Until then, the scorer's own estimate. So the first batch is
+    quoted from the price sheet and every batch after it from the bill.
+    """
+    if scorer.name == "fake":
+        return scorer.price_per_page
+    cost = AiResult.raw_reply["_meta"]["cost_usd"].astext
+    recent = (
+        select((cost.cast(Numeric(14, 6)) / func.greatest(Entry.sheet_count, 1)).label("per_page"))
+        .select_from(AiResult)
+        .join(Entry, Entry.id == AiResult.entry_id)
+        .where(AiResult.model == scorer.model, cost.is_not(None))
+        .order_by(AiResult.created_at.desc())
+        .limit(RATE_SAMPLE)
+        .subquery()
+    )
+    measured = await db.scalar(select(func.avg(recent.c.per_page)))
+    return Decimal(measured) if measured else scorer.price_per_page
 
 
 def _label(grade: str) -> str:
@@ -447,7 +477,7 @@ async def start(
         scored=0,
         failed=0,
         sheets=pages,
-        quoted_usd=scorer.price_per_page * pages,
+        quoted_usd=await page_rate(db, scorer) * pages,
         cost_usd=Decimal("0"),
         provider=scorer.name,
         model=scorer.model,
@@ -530,27 +560,100 @@ async def score_run(session: AsyncSession, payload: dict[str, Any], settings: Se
         )
     ).all()
 
+    # A person may have pressed Stop since the last chunk.
+    await session.refresh(run, ["status"])
+    if run.status != RunStatus.RUNNING.value:
+        return
+    rate = await page_rate(session, scorer)
+
+    # 1. Read each sheet and its paper. Database work, one at a time.
+    work: list[tuple[ScoringRunItem, scoring.Prepared, Decimal]] = []
+    capped = False
+    planned = Decimal("0")
     for item in items:
-        # A person may have pressed Stop since the last sheet.
-        await session.refresh(run, ["status"])
-        if run.status != RunStatus.RUNNING.value:
-            return
         sheets = int(
             await session.scalar(select(Entry.sheet_count).where(Entry.id == item.entry_id)) or 1
         )
-        price = scorer.price_per_page * sheets
-        if price and run.cost_usd + price > settings.scoring_run_cap_usd:
-            run.status = RunStatus.STOPPED.value
-            run.stop_reason = (
-                f"Stopped at the spend cap of ${settings.scoring_run_cap_usd}. "
-                "Start another run to carry on."
-            )
-            run.finished_at = datetime.now(UTC)
-            await session.commit()
-            log.warning("scoring_run_capped", run_id=str(run.id), cost=str(run.cost_usd))
-            return
-        await _mark(session, store, scorer, run, item, price)
+        price = rate * sheets
+        try:
+            async with session.begin_nested():
+                prepared = await scoring.prepare(session, store, item.entry_id)
+        except scoring.CannotScore as exc:
+            _failed(run, item, str(exc))
+            continue
+        except Exception as exc:
+            log.exception("entry_prepare_failed", entry_id=str(item.entry_id))
+            _failed(run, item, f"The sheet could not be read ({type(exc).__name__}). Try again.")
+            continue
+        if isinstance(prepared, scoring.Scored):
+            # Already marked on this version: nothing to ask, nothing spent.
+            _scored(run, item, prepared, price)
+            continue
+        # The spend cap, against the estimate, before anything is asked:
+        # what is left over stays pending for the next run.
+        if price and run.cost_usd + planned + price > settings.scoring_run_cap_usd:
+            capped = True
+            break
+        planned += price
+        work.append((item, prepared, price))
+    await session.commit()
+
+    # 2. Ask the scorer, several at once: this is the slow part, and it
+    #    touches neither the session nor the database.
+    gate = asyncio.Semaphore(settings.scoring_concurrency)
+
+    async def ask(prepared: scoring.Prepared) -> dict[str, Any]:
+        async with gate:
+            return await scoring.ask(scorer, prepared)
+
+    answers = await asyncio.gather(*(ask(p) for _, p, _ in work), return_exceptions=True)
+
+    # 3. Keep the marks, one at a time, each committed on its own.
+    for (item, prepared, price), answer in zip(work, answers, strict=True):
+        if isinstance(answer, BaseException):
+            if isinstance(answer, ScorerReplyInvalid):
+                _failed(run, item, str(answer))
+            else:
+                # The model not answering: worth a stack trace in the log, and
+                # a plain sentence on the screen.
+                log.error(
+                    "entry_score_failed",
+                    entry_id=str(item.entry_id),
+                    error=repr(answer),
+                )
+                _failed(
+                    run, item, f"The scorer did not answer ({type(answer).__name__}). Try again."
+                )
+        else:
+            try:
+                async with session.begin_nested():
+                    scored = await scoring.record(session, scorer, prepared, answer)
+            except ScorerReplyInvalid as exc:
+                _failed(run, item, str(exc))
+            else:
+                _scored(run, item, scored, price)
         await session.commit()
+
+    if capped:
+        await session.execute(
+            update(ScoringRun)
+            .where(ScoringRun.id == run.id, ScoringRun.status == RunStatus.RUNNING.value)
+            .values(
+                status=RunStatus.STOPPED.value,
+                stop_reason=(
+                    f"Stopped at the spend cap of ${settings.scoring_run_cap_usd}. "
+                    "Start another run to carry on."
+                ),
+                finished_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+        log.warning("scoring_run_capped", run_id=str(run.id), cost=str(run.cost_usd))
+        return
+
+    await session.refresh(run, ["status"])
+    if run.status != RunStatus.RUNNING.value:
+        return
 
     left = await session.scalar(
         select(func.count())
@@ -576,31 +679,13 @@ async def score_run(session: AsyncSession, payload: dict[str, Any], settings: Se
     log.info("scoring_run_done", run_id=str(run.id), scored=run.scored, failed=run.failed)
 
 
-async def _mark(
-    session: AsyncSession,
-    store: ObjectStore,
-    scorer: ScorerProvider,
-    run: ScoringRun,
-    item: ScoringRunItem,
-    price: Decimal,
-) -> None:
-    try:
-        async with session.begin_nested():
-            scored = await scoring.score_entry(session, store, scorer, item.entry_id)
-    except (scoring.CannotScore, ScorerReplyInvalid) as exc:
-        _failed(run, item, str(exc))
-        return
-    except Exception as exc:
-        # The scorer not answering, a page missing from storage: worth a
-        # stack trace in the log, and a plain sentence on the screen.
-        log.exception("entry_score_failed", entry_id=str(item.entry_id))
-        _failed(run, item, f"The scorer did not answer ({type(exc).__name__}). Try again.")
-        return
+def _scored(run: ScoringRun, item: ScoringRunItem, scored: scoring.Scored, price: Decimal) -> None:
     item.status = ItemStatus.SCORED.value
     item.error = None
     run.scored += 1
     if scored.new:
-        run.cost_usd += price
+        # What the model said the sheet cost, or else the estimate.
+        run.cost_usd += scored.cost if scored.cost is not None else price
 
 
 def _failed(run: ScoringRun, item: ScoringRunItem, reason: str) -> None:
@@ -791,6 +876,7 @@ __all__ = [
     "evaluate_one",
     "get",
     "overview",
+    "page_rate",
     "recent",
     "score_run",
     "start",

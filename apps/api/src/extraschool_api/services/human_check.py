@@ -150,6 +150,7 @@ def latest_decisions(evaluation_id: uuid.UUID) -> Any:
             MarkReview.action.label("action"),
             MarkReview.marks.label("human_marks"),
             MarkReview.total.label("human_total"),
+            MarkReview.by_id.label("decided_by"),
         )
         .where(MarkReview.evaluation_id == evaluation_id)
         .ext(distinct_on(MarkReview.ai_result_id))

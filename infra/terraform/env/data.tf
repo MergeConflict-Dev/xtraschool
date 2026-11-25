@@ -136,6 +136,16 @@ resource "google_project_iam_member" "api_cloudsql_client" {
   member  = "serviceAccount:${google_service_account.api.email}"
 }
 
+# Lets the API call Gemini on Vertex AI as itself (PT-020) -- the reason
+# the scorer needs no API key. Granted whether or not the real scorer is
+# switched on: on its own it spends nothing, and granting it ahead means
+# switching on is one variable rather than an IAM change on the same day.
+resource "google_project_iam_member" "api_vertex_user" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
 output "db_connection_name" {
   value       = var.enable_data ? google_sql_database_instance.pg[0].connection_name : null
   description = "project:region:instance — the Cloud Run socket annotation."

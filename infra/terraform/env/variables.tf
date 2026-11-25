@@ -194,3 +194,48 @@ variable "serve_word_audio_publicly" {
     the originals still are.
   EOT
 }
+
+variable "scorer" {
+  type        = string
+  default     = "fake"
+  description = <<-EOT
+    Which scorer marks the sheets: "fake" (made-up, repeatable, free) or
+    "gemini" (Gemini on Vertex AI, billed to this project).
+
+    Off by default for the same reason as serve_word_audio_publicly: staging
+    applies from CI, and turning on a paid model is a decision, not a side
+    effect of a merge. Set gemini_model and the two prices with it.
+  EOT
+  validation {
+    condition     = contains(["fake", "gemini"], var.scorer)
+    error_message = "scorer is \"fake\" or \"gemini\"."
+  }
+}
+
+variable "gemini_model" {
+  type        = string
+  default     = ""
+  description = <<-EOT
+    The exact Gemini model id, from the Vertex AI model list (Model Garden),
+    e.g. a current Flash model. Required when scorer is "gemini"; the API
+    refuses to start without it, so a typo fails the deploy, not the marking.
+  EOT
+}
+
+variable "vertex_location" {
+  type        = string
+  default     = "asia-south1"
+  description = "The Vertex AI region the model is called in, or \"global\"."
+}
+
+variable "gemini_price_input_per_m" {
+  type        = string
+  default     = "0"
+  description = "US dollars per million input tokens for gemini_model, from the Vertex AI price sheet."
+}
+
+variable "gemini_price_output_per_m" {
+  type        = string
+  default     = "0"
+  description = "US dollars per million output tokens (thinking included) for gemini_model."
+}

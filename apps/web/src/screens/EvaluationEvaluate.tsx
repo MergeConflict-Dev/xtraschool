@@ -191,6 +191,12 @@ function Body({ contest }: { contest: EvaluationOut }) {
                   all. Each batch is quoted and started on its own.
                 </p>
               )}
+              {!data.stand_in && Number(pending.next_batch.cost_usd) === 0 && (
+                <p className="es-notice" role="status">
+                  The prices for {data.model} are not set, so this quote shows nothing to pay. Ask
+                  an admin to set them before marking a large batch.
+                </p>
+              )}
               <p className="es-hint">A run stops itself at {usd(data.cap_usd)} spent.</p>
             </>
           )}
