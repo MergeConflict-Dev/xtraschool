@@ -264,6 +264,21 @@
         "title": "Body_upload_master",
         "type": "object"
       },
+      "Body_upload_student_sheets": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "description": "A PDF, or a photo as JPEG or PNG.",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_student_sheets",
+        "type": "object"
+      },
       "BulkOut": {
         "properties": {
           "count": {
@@ -1424,6 +1439,21 @@
           "data"
         ],
         "title": "Envelope[SignedIn]",
+        "type": "object"
+      },
+      "Envelope_StudentUploadOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StudentUploadOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[StudentUploadOut]",
         "type": "object"
       },
       "Envelope_SyncDeltaOut_": {
@@ -2715,6 +2745,62 @@
         "title": "KpisOut",
         "type": "object"
       },
+      "LabelStudentOut": {
+        "properties": {
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "coordinator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordinator"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "qr": {
+            "title": "Qr",
+            "type": "string"
+          },
+          "reg_no": {
+            "title": "Reg No",
+            "type": "string"
+          },
+          "school": {
+            "title": "School",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reg_no",
+          "name",
+          "class_label",
+          "school",
+          "state",
+          "coordinator",
+          "qr"
+        ],
+        "title": "LabelStudentOut",
+        "type": "object"
+      },
       "LabelSummaryOut": {
         "properties": {
           "coordinators": {
@@ -3189,6 +3275,55 @@
         "title": "PageOut",
         "type": "object"
       },
+      "PageReadOut": {
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "other_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Name"
+          },
+          "reg_no": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reg No"
+          },
+          "seen": {
+            "enum": [
+              "this_student",
+              "other_student",
+              "unknown_student",
+              "foreign",
+              "no_code"
+            ],
+            "title": "Seen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "seen",
+          "reg_no",
+          "other_name"
+        ],
+        "title": "PageReadOut",
+        "type": "object"
+      },
       "Page_CardOut_": {
         "properties": {
           "data": {
@@ -3263,6 +3398,25 @@
           "data"
         ],
         "title": "Page[ExamSessionOut]",
+        "type": "object"
+      },
+      "Page_LabelStudentOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/LabelStudentOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Page[LabelStudentOut]",
         "type": "object"
       },
       "Page_StudentRowOut_": {
@@ -5131,6 +5285,57 @@
           "entries"
         ],
         "title": "StudentRowOut",
+        "type": "object"
+      },
+      "StudentUploadOut": {
+        "properties": {
+          "duplicate": {
+            "title": "Duplicate",
+            "type": "boolean"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageReadOut"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "required": [
+          "saved",
+          "warning",
+          "pages",
+          "entry_id",
+          "duplicate"
+        ],
+        "title": "StudentUploadOut",
         "type": "object"
       },
       "SummaryOut": {
@@ -8740,6 +8945,25 @@
             }
           },
           {
+            "description": "One student's label, to reprint it.",
+            "in": "query",
+            "name": "reg_no",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One student's label, to reprint it.",
+              "title": "Reg No"
+            }
+          },
+          {
             "description": "Outline each label, for a test print on plain paper.",
             "in": "query",
             "name": "guides",
@@ -8814,6 +9038,137 @@
           }
         },
         "summary": "Label sheets printed so far",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/labels/students": {
+      "get": {
+        "description": "In print order: state, school, class, section, REG NO.",
+        "operationId": "label_students",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "school",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School"
+            }
+          },
+          {
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coordinator"
+            }
+          },
+          {
+            "description": "Name, REG NO or school.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Name, REG NO or school.",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 24,
+              "maximum": 96,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_LabelStudentOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The students a selection would print, with their codes",
         "tags": [
           "evaluation"
         ]
@@ -10675,6 +11030,82 @@
           }
         },
         "summary": "The student master as CSV",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/students/{student_id}/sheets": {
+      "post": {
+        "description": "A late sheet, a phone photo, a re-scan, sent from the student's row.\n\nThe QR is read as intake reads it. If it names someone else, or no page\ncarries this student's label, nothing is saved and `warning` says what\nwas read; `override=true` assigns it anyway.",
+        "operationId": "upload_student_sheets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "student_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Student Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Assign it to this student even though the label disagrees.",
+            "in": "query",
+            "name": "override",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Assign it to this student even though the label disagrees.",
+              "title": "Override",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_student_sheets"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_StudentUploadOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload one student's sheets",
         "tags": [
           "evaluation"
         ]

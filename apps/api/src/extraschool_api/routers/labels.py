@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, ConfigDict
 
 from extraschool_api.api.deps import Principal, require
-from extraschool_api.api.envelope import Envelope, envelope
+from extraschool_api.api.envelope import Envelope, Page, PageMeta, envelope
 from extraschool_api.db import SessionDep
 from extraschool_api.security.permissions import Permission
 from extraschool_api.services import labels as service
@@ -30,6 +30,9 @@ StateQ = Annotated[str | None, Query(max_length=80)]
 SchoolQ = Annotated[str | None, Query(max_length=200)]
 CoordinatorQ = Annotated[str | None, Query(max_length=120)]
 CopiesQ = Annotated[int, Query(ge=1, le=service.MAX_COPIES)]
+RegNoQ = Annotated[
+    str | None, Query(max_length=40, description="One student's label, to reprint it.")
+]
 
 
 def _rid(request: Request) -> str | None:
@@ -69,6 +72,67 @@ class PrintRunOut(BaseModel):
     students: int
     copies: int
     pages: int
+
+
+class LabelStudentOut(BaseModel):
+    id: uuid.UUID
+    reg_no: str
+    name: str
+    class_label: str
+    school: str
+    state: str
+    coordinator: str | None
+    #: The label's QR code as an SVG data URI: what the sticker carries.
+    qr: str
+
+
+@router.get(
+    "/students",
+    summary="The students a selection would print, with their codes",
+    response_model=Page[LabelStudentOut],
+)
+async def label_students(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    session: SessionDep,
+    _principal: ReadDep,
+    state: StateQ = None,
+    school: SchoolQ = None,
+    coordinator: CoordinatorQ = None,
+    q: Annotated[str, Query(max_length=100, description="Name, REG NO or school.")] = "",
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=service.MAX_PAGE_SIZE)] = service.DEFAULT_PAGE_SIZE,
+) -> Page[LabelStudentOut]:
+    """In print order: state, school, class, section, REG NO."""
+    students, total = await service.list_students(
+        session,
+        evaluation_id,
+        service.LabelFilter(state=state, school=school, coordinator=coordinator),
+        q=q,
+        page=page,
+        page_size=page_size,
+    )
+    return Page[LabelStudentOut](
+        data=[
+            LabelStudentOut(
+                id=student.id,
+                reg_no=student.reg_no,
+                name=student.name,
+                class_label=student.class_label,
+                school=student.school,
+                state=student.state,
+                coordinator=student.coordinator,
+                qr=service.qr_svg(student),
+            )
+            for student in students
+        ],
+        meta=PageMeta(
+            request_id=_rid(request),
+            next_cursor=None,
+            has_more=(page - 1) * page_size + len(students) < total,
+            total=total,
+        ),
+    )
 
 
 @router.get("/summary", summary="What a label selection would print")
@@ -116,6 +180,7 @@ async def label_pdf(
     school: SchoolQ = None,
     coordinator: CoordinatorQ = None,
     copies: CopiesQ = 1,
+    reg_no: RegNoQ = None,
     guides: Annotated[
         bool, Query(description="Outline each label, for a test print on plain paper.")
     ] = False,
@@ -124,7 +189,7 @@ async def label_pdf(
     data, filename = await service.print_labels(
         session,
         evaluation_id,
-        service.LabelFilter(state=state, school=school, coordinator=coordinator),
+        service.LabelFilter(state=state, school=school, coordinator=coordinator, reg_no=reg_no),
         printed_by=principal.user.id,
         copies=copies,
         guides=guides,

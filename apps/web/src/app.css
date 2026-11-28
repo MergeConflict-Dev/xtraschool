@@ -4919,3 +4919,136 @@ a.es-reconcile__figure:hover {
     flex: 1 1 140px;
   }
 }
+
+/* ------------------------------------------------ Barcodes: the codes list */
+
+.es-codes__table td {
+  vertical-align: middle;
+}
+
+.es-codes__thumb {
+  display: block;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: #fff; /* a code reads on white in either theme */
+  cursor: zoom-in;
+  line-height: 0;
+}
+
+.es-codes__thumb:hover,
+.es-codes__thumb:focus-visible {
+  border-color: var(--muted);
+}
+
+.es-codes__thumb img {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+}
+
+.es-studentsTable__action {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.es-studentsTable__action .es-linkBtn + .es-linkBtn {
+  margin-left: 14px;
+}
+
+.es-codes__detail {
+  display: grid;
+  gap: 20px;
+  justify-items: center;
+}
+
+.es-codes__big {
+  width: min(280px, 100%);
+  aspect-ratio: 1;
+  padding: 12px;
+  background: #fff; /* a code reads on white in either theme */
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  image-rendering: pixelated;
+}
+
+.es-codes__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  width: 100%;
+  margin: 0;
+}
+
+.es-codes__facts dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.es-codes__facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* ------------------------------------ Students: one student's upload */
+
+.es-oneUpload__hint {
+  margin: 8px 0 0;
+  font-size: 0.8125rem;
+}
+
+.es-oneUpload__warning {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--reds);
+  background: var(--reds);
+  color: var(--red);
+}
+
+.es-oneUpload__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.es-oneUpload__body:has(.es-oneUpload__preview) {
+  grid-template-columns: 160px minmax(0, 1fr);
+}
+
+.es-oneUpload__preview {
+  width: 160px;
+  max-height: 226px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff; /* a code reads on white in either theme */
+}
+
+.es-oneUpload__pages {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.es-oneUpload__pages li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.es-oneUpload__page {
+  min-width: 56px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 640px) {
+  .es-oneUpload__body:has(.es-oneUpload__preview) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

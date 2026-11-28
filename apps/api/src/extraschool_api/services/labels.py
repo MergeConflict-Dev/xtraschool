@@ -42,7 +42,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen.canvas import Canvas
-from sqlalchemy import func, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
@@ -103,6 +103,8 @@ class LabelFilter:
     state: str | None = None
     school: str | None = None
     coordinator: str | None = None
+    #: One student's label, reprinted: a lost or spoilt sticker.
+    reg_no: str | None = None
 
     def as_dict(self) -> dict[str, str]:
         return {key: value for key, value in vars(self).items() if value}
@@ -121,6 +123,8 @@ def _where(evaluation_id: uuid.UUID, chosen: LabelFilter) -> list[Any]:
         clauses.append(func.lower(Student.school) == chosen.school.lower())
     if chosen.coordinator:
         clauses.append(func.lower(Student.coordinator) == chosen.coordinator.lower())
+    if chosen.reg_no:
+        clauses.append(func.lower(Student.reg_no) == chosen.reg_no.lower())
     return clauses
 
 
@@ -221,6 +225,81 @@ def parse_payload(text: str) -> dict[str, str] | None:
         return None
     keys = ("reg_no", "name", "class_label", "school", "state", "coordinator")
     return dict(zip(keys, parts[1:], strict=True))
+
+
+def qr_svg(student: Student) -> str:
+    """The label's code as an SVG data URI, for the portal to show.
+
+    The same payload and error level as the printed label, so what is on
+    screen is what a scanner will read off the sticker.
+    """
+    return segno.make_qr(qr_payload(student), error="m", boost_error=False).svg_data_uri(
+        scale=1, border=1, omitsize=True
+    )
+
+
+# ----------------------------------------------------------------- browsing
+
+DEFAULT_PAGE_SIZE = 24
+MAX_PAGE_SIZE = 96
+
+
+def _like(q: str) -> str:
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+async def list_students(
+    db: AsyncSession,
+    evaluation_id: uuid.UUID,
+    chosen: LabelFilter,
+    *,
+    q: str = "",
+    page: int = 1,
+    page_size: int = DEFAULT_PAGE_SIZE,
+) -> tuple[list[Student], int]:
+    """One page of the selection's students, in the order they print."""
+    await _evaluation(db, evaluation_id)
+    clauses = _where(evaluation_id, chosen)
+    if q.strip():
+        pattern = _like(q.strip())
+        clauses.append(
+            or_(
+                Student.name.ilike(pattern, escape="\\"),
+                Student.reg_no.ilike(pattern, escape="\\"),
+                Student.school.ilike(pattern, escape="\\"),
+            )
+        )
+    total = int(
+        (await db.execute(select(func.count()).select_from(Student).where(*clauses))).scalar_one()
+    )
+    # Class in grade order (LKG before I before X), as the PDF sorts it.
+    grades = (
+        await db.execute(
+            select(Student.grade).where(Student.evaluation_id == evaluation_id).distinct()
+        )
+    ).scalars()
+    order: dict[str, int] = {}
+    for grade in grades:
+        klass = read_class(grade)
+        order[grade] = klass.sort_key if klass else 99
+    grade_order: Any = (
+        case(*[(Student.grade == g, k) for g, k in order.items()], else_=99) if order else 99
+    )
+    rows = await db.execute(
+        select(Student)
+        .where(*clauses)
+        .order_by(
+            func.lower(Student.state),
+            func.lower(Student.school),
+            grade_order,
+            func.coalesce(Student.section, ""),
+            Student.reg_no,
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return list(rows.scalars()), total
 
 
 # ----------------------------------------------------------------- the page
@@ -457,9 +536,11 @@ __all__ = [
     "LabelFilter",
     "LabelSummary",
     "SheetLayout",
+    "list_students",
     "parse_payload",
     "print_labels",
     "qr_payload",
+    "qr_svg",
     "recent_runs",
     "render",
     "summary",

@@ -299,3 +299,49 @@ class TestPrinting:
         assert pages == 2
         decoded = _read_codes(data)
         assert [len(page) for page in decoded] == [24, 1]
+
+
+class TestBrowsingTheCodes:
+    async def test_a_page_of_students_in_print_order_with_their_codes(
+        self, client: AsyncClient, signed_in_as: SignIn, make_evaluation: MakeEvaluation
+    ) -> None:
+        contest = await _contest_with_students(
+            client, signed_in_as, make_evaluation, role=Role.VIEWER
+        )
+        response = await client.get(
+            f"/api/evaluations/{contest.id}/labels/students", params={"page_size": 3}
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["meta"]["total"] == 5
+        assert body["meta"]["has_more"] is True
+        # Karnataka before Tamil Nadu, then school, then class order.
+        assert [row["reg_no"] for row in body["data"]] == ["ADW2002", "ADW2001", "ADW1003"]
+        first = body["data"][0]
+        assert first["qr"].startswith("data:image/svg+xml")
+
+    async def test_search_and_filters_narrow_the_list(
+        self, client: AsyncClient, signed_in_as: SignIn, make_evaluation: MakeEvaluation
+    ) -> None:
+        contest = await _contest_with_students(client, signed_in_as, make_evaluation)
+        url = f"/api/evaluations/{contest.id}/labels/students"
+        by_name = (await client.get(url, params={"q": "riya k"})).json()
+        assert [row["reg_no"] for row in by_name["data"]] == ["ADW1004"]
+        by_reg = (await client.get(url, params={"q": "adw20", "state": KA})).json()
+        assert by_reg["meta"]["total"] == 2
+        by_coordinator = (await client.get(url, params={"coordinator": "meena"})).json()
+        assert [row["name"] for row in by_coordinator["data"]] == ["NILA S"]
+        nothing = (await client.get(url, params={"q": "100%"})).json()
+        assert nothing["meta"]["total"] == 0
+
+    async def test_one_students_label_can_be_reprinted(
+        self, client: AsyncClient, signed_in_as: SignIn, make_evaluation: MakeEvaluation
+    ) -> None:
+        contest = await _contest_with_students(client, signed_in_as, make_evaluation)
+        response = await _pdf(client, contest.id, reg_no="adw1004", copies=2)
+        assert response.status_code == 200, response.text
+        codes = _read_codes(response.content)
+        assert len(codes) == 1
+        assert [parse_payload(text)["reg_no"] for text in codes[0]] == ["ADW1004", "ADW1004"]  # type: ignore[index]
+        runs = (await client.get(f"/api/evaluations/{contest.id}/labels/runs")).json()["data"]
+        assert runs[0]["filters"] == {"reg_no": "adw1004"}

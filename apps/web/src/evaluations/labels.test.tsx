@@ -1,4 +1,4 @@
-import type { LabelSummaryOut, PrintRunOut, Role } from '@extraschool/api-client'
+import type { LabelStudentOut, LabelSummaryOut, PrintRunOut, Role } from '@extraschool/api-client'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
@@ -28,12 +28,34 @@ function aSummary(overrides: Partial<LabelSummaryOut> = {}): LabelSummaryOut {
   }
 }
 
+const QR = 'data:image/svg+xml,%3Csvg%3E%3C/svg%3E'
+
+function aCode(overrides: Partial<LabelStudentOut> = {}): LabelStudentOut {
+  return {
+    id: 's-1',
+    reg_no: 'ADW1001',
+    name: 'DHANISH A',
+    class_label: 'I - A1',
+    school: 'ACHYUTA PUBLIC SCHOOL, DINDIGUL',
+    state: 'TAMIL NADU',
+    coordinator: 'ARUNA DEVI',
+    qr: QR,
+    ...overrides,
+  }
+}
+
 function render({
   summary = aSummary(),
   runs = [] as PrintRunOut[],
   roles = ['admin'] as Role[],
   route = '/evaluations/e-1/barcodes',
+  codes = [aCode(), aCode({ id: 's-2', reg_no: 'ADW1002', name: 'NILA S' })],
+  total = 2,
 } = {}) {
+  const listSpy = vi.spyOn(api.evaluation, 'labelStudents').mockResolvedValue({
+    data: codes,
+    meta: { request_id: null, total, has_more: total > codes.length, next_cursor: null },
+  })
   signedInAs(aUser({ roles }))
   vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({
     data: {
@@ -66,7 +88,8 @@ function render({
     </Routes>,
     { route },
   )
-  return summarySpy
+  Object.assign(summarySpy, { list: listSpy })
+  return summarySpy as typeof summarySpy & { list: typeof listSpy }
 }
 
 function download() {
@@ -179,5 +202,54 @@ describe('QR labels', () => {
       'href',
       '/evaluations/e-1',
     )
+  })
+})
+
+describe('students and their codes', () => {
+  it('lists the selection with each code, and reprints one label', async () => {
+    render()
+    const nila = (await screen.findByText('NILA S')).closest('tr') as HTMLElement
+    expect(within(nila).getByRole('link', { name: "Print NILA S's label" })).toHaveAttribute(
+      'href',
+      '/api/evaluations/e-1/labels.pdf?reg_no=ADW1002',
+    )
+    const user = userEvent.setup()
+    await user.click(within(nila).getByRole('button', { name: "Show NILA S's code" }))
+    const panel = await screen.findByRole('dialog', { name: 'NILA S' })
+    expect(within(panel).getByRole('img', { name: 'QR code for ADW1002 NILA S' })).toHaveAttribute(
+      'src',
+      QR,
+    )
+    expect(within(panel).getByRole('link', { name: 'Print this label' })).toBeVisible()
+  })
+
+  it('searches, pages, and follows the selection above', async () => {
+    const codes = Array.from({ length: 24 }, (_, i) =>
+      aCode({ id: `s-${i}`, reg_no: `ADW${1000 + i}`, name: `CHILD ${i}` }),
+    )
+    const { list } = render({
+      codes,
+      total: 60,
+      route: '/evaluations/e-1/barcodes?state=KARNATAKA',
+    })
+    await screen.findByText('CHILD 0')
+    expect(list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: 'KARNATAKA', q: '', page: 1, pageSize: 24 }),
+    )
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: /next/i }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+
+    await user.type(screen.getByPlaceholderText('Name, REG NO or school'), 'ravi{Enter}')
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'ravi', page: 1 })),
+    )
+  })
+
+  it('shows codes to a viewer but no print link', async () => {
+    render({ roles: ['viewer'] })
+    expect(await screen.findByText('NILA S')).toBeVisible()
+    expect(screen.queryByRole('link', { name: /Print .* label/ })).toBeNull()
   })
 })

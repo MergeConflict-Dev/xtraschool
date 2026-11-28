@@ -8,6 +8,7 @@ import { useCurrentSession } from '../auth/session'
 import { SearchBox } from '../filters/SearchBox'
 import { ContestPage } from '../evaluations/ContestPage'
 import { UploadMaster } from '../evaluations/UploadMaster'
+import { UploadStudentSheets, type UploadFor } from '../evaluations/UploadStudentSheets'
 import {
   STATUSES,
   STATUS_LABEL,
@@ -32,6 +33,7 @@ export function EvaluationStudents() {
   const { evaluationId = '' } = useParams()
   const { role } = useCurrentSession()
   const [uploading, setUploading] = useState(false)
+  const [uploadFor, setUploadFor] = useState<UploadFor | null>(null)
   const { filters } = useStudentFilters()
   const mayUpload = role === 'admin' || role === 'organiser' || role === 'evaluator'
 
@@ -56,7 +58,18 @@ export function EvaluationStudents() {
     >
       {(contest) => (
         <>
-          <Body evaluationId={evaluationId} />
+          <Body
+            evaluationId={evaluationId}
+            onUpload={mayUpload && contest.status === 'open' ? setUploadFor : null}
+          />
+          {mayUpload && contest.status === 'open' && (
+            <UploadStudentSheets
+              evaluationId={evaluationId}
+              module={contest.module}
+              student={uploadFor}
+              onClose={() => setUploadFor(null)}
+            />
+          )}
           {mayUpload && contest.status === 'open' && (
             <UploadMaster
               evaluationId={evaluationId}
@@ -70,7 +83,14 @@ export function EvaluationStudents() {
   )
 }
 
-function Body({ evaluationId }: { evaluationId: string }) {
+function Body({
+  evaluationId,
+  onUpload,
+}: {
+  evaluationId: string
+  /** Null when this person, or this contest, takes no uploads. */
+  onUpload: ((student: UploadFor) => void) | null
+}) {
   const { filters, setFilter, reset } = useStudentFilters()
   const summary = useReconcile(evaluationId).data?.data
   const list = useStudents(evaluationId, filters)
@@ -208,11 +228,16 @@ function Body({ evaluationId }: { evaluationId: string }) {
                   <th scope="col">School</th>
                   <th scope="col">Coordinator</th>
                   <th scope="col">Sheet</th>
+                  {onUpload && (
+                    <th scope="col">
+                      <span className="es-sr-only">Upload</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <Row key={row.id} evaluationId={evaluationId} row={row} />
+                  <Row key={row.id} evaluationId={evaluationId} row={row} onUpload={onUpload} />
                 ))}
               </tbody>
             </table>
@@ -233,7 +258,15 @@ function Body({ evaluationId }: { evaluationId: string }) {
   )
 }
 
-function Row({ evaluationId, row }: { evaluationId: string; row: StudentRowOut }) {
+function Row({
+  evaluationId,
+  row,
+  onUpload,
+}: {
+  evaluationId: string
+  row: StudentRowOut
+  onUpload: ((student: UploadFor) => void) | null
+}) {
   const toEntries = `/evaluations/${evaluationId}/entries?q=${encodeURIComponent(row.reg_no)}`
   return (
     <tr>
@@ -263,6 +296,18 @@ function Row({ evaluationId, row }: { evaluationId: string; row: StudentRowOut }
           </Link>
         )}
       </td>
+      {onUpload && (
+        <td className="es-studentsTable__action">
+          <Button
+            size="sm"
+            variant={row.entries === 0 ? 'secondary' : 'ghost'}
+            aria-label={`Upload a sheet for ${row.name}`}
+            onClick={() => onUpload({ ...row, entries: row.entries })}
+          >
+            Upload
+          </Button>
+        </td>
+      )}
     </tr>
   )
 }

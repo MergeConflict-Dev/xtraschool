@@ -7,6 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { contestStepPath, contestSteps } from '../evaluations/contestSteps'
+import { LabelCodes } from '../evaluations/LabelCodes'
 import {
   LABELS_KEY,
   labelPdfUrl,
@@ -239,6 +240,10 @@ export function EvaluationLabels() {
           </>
         )}
       </Card>
+
+      {data && data.states.length > 0 && (
+        <LabelCodes evaluationId={evaluationId} choice={choice} mayPrint={mayPrint} />
+      )}
 
       <Card>
         <h2 className="es-panelHeading">Printed so far</h2>

@@ -186,3 +186,66 @@ export function labelPdfUrl(evaluationId: string, choice: LabelChoice, guides: b
   if (guides) params.set('guides', 'true')
   return `/api/evaluations/${encodeURIComponent(evaluationId)}/labels.pdf?${params.toString()}`
 }
+
+export const LABEL_STUDENT_PAGE_SIZE = 24
+
+/** One page of the selection's students with their codes, in print order. */
+export function useLabelStudents(
+  evaluationId: string,
+  choice: LabelChoice,
+  q: string,
+  page: number,
+) {
+  const { copies: _copies, ...where } = choiceParams(choice)
+  return useQuery({
+    queryKey: [...LABELS_KEY, 'students', evaluationId, where, q, page] as const,
+    queryFn: () =>
+      api.evaluation.labelStudents({
+        evaluationId,
+        ...where,
+        q,
+        page,
+        pageSize: LABEL_STUDENT_PAGE_SIZE,
+      }),
+    placeholderData: (previous) => previous,
+  })
+}
+
+/** One student's label again, for a lost or spoilt sticker. */
+export function labelReprintUrl(evaluationId: string, regNo: string, guides = false): string {
+  const params = new URLSearchParams({ reg_no: regNo })
+  if (guides) params.set('guides', 'true')
+  return `/api/evaluations/${encodeURIComponent(evaluationId)}/labels.pdf?${params.toString()}`
+}
+
+/**
+ * One student's sheets, from their row. With `override` false a label that
+ * disagrees comes back as a warning and nothing is kept; sending the same
+ * file with `override` true assigns it anyway.
+ */
+export function useUploadStudentSheets(evaluationId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      studentId,
+      file,
+      override,
+    }: {
+      studentId: string
+      file: File
+      override: boolean
+    }) =>
+      api.evaluation.uploadStudentSheets({
+        evaluationId,
+        studentId,
+        // Generated as `string`; the request builder appends a File as-is.
+        formData: { file: file as unknown as string },
+        override,
+      }),
+    onSuccess: async (result) => {
+      if (!result.data.saved) return
+      await queryClient.invalidateQueries({ queryKey: [...RECONCILE_KEY, evaluationId] })
+      await queryClient.invalidateQueries({ queryKey: [...ENTRIES_KEY, evaluationId] })
+    },
+  })
+}

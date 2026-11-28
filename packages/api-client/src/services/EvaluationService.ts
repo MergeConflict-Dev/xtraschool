@@ -6,6 +6,7 @@ import type { AcceptIn } from '../models/AcceptIn';
 import type { AssignIn } from '../models/AssignIn';
 import type { BatchIn } from '../models/BatchIn';
 import type { Body_upload_master } from '../models/Body_upload_master';
+import type { Body_upload_student_sheets } from '../models/Body_upload_student_sheets';
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_AssignedOut_ } from '../models/Envelope_AssignedOut_';
 import type { Envelope_BatchDetailOut_ } from '../models/Envelope_BatchDetailOut_';
@@ -37,6 +38,7 @@ import type { Envelope_RuleOut_ } from '../models/Envelope_RuleOut_';
 import type { Envelope_RunOut_ } from '../models/Envelope_RunOut_';
 import type { Envelope_ScoredOut_ } from '../models/Envelope_ScoredOut_';
 import type { Envelope_SheetDetailOut_ } from '../models/Envelope_SheetDetailOut_';
+import type { Envelope_StudentUploadOut_ } from '../models/Envelope_StudentUploadOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
 import type { EvaluationStatus } from '../models/EvaluationStatus';
@@ -48,6 +50,7 @@ import type { Module } from '../models/Module';
 import type { Page_CardOut_ } from '../models/Page_CardOut_';
 import type { Page_EntryScoreOut_ } from '../models/Page_EntryScoreOut_';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
+import type { Page_LabelStudentOut_ } from '../models/Page_LabelStudentOut_';
 import type { Page_StudentRowOut_ } from '../models/Page_StudentRowOut_';
 import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { PaperIn } from '../models/PaperIn';
@@ -999,6 +1002,7 @@ export class EvaluationService {
     school,
     coordinator,
     copies = 1,
+    regNo,
     guides = false,
   }: {
     evaluationId: string,
@@ -1006,6 +1010,10 @@ export class EvaluationService {
     school?: (string | null),
     coordinator?: (string | null),
     copies?: number,
+    /**
+     * One student's label, to reprint it.
+     */
+    regNo?: (string | null),
     /**
      * Outline each label, for a test print on plain paper.
      */
@@ -1022,6 +1030,7 @@ export class EvaluationService {
         'school': school,
         'coordinator': coordinator,
         'copies': copies,
+        'reg_no': regNo,
         'guides': guides,
       },
       errors: {
@@ -1044,6 +1053,51 @@ export class EvaluationService {
       url: '/api/evaluations/{evaluation_id}/labels/runs',
       path: {
         'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The students a selection would print, with their codes
+   * In print order: state, school, class, section, REG NO.
+   * @returns Page_LabelStudentOut_ Successful Response
+   * @throws ApiError
+   */
+  public labelStudents({
+    evaluationId,
+    state,
+    school,
+    coordinator,
+    q = '',
+    page = 1,
+    pageSize = 24,
+  }: {
+    evaluationId: string,
+    state?: (string | null),
+    school?: (string | null),
+    coordinator?: (string | null),
+    /**
+     * Name, REG NO or school.
+     */
+    q?: string,
+    page?: number,
+    pageSize?: number,
+  }): CancelablePromise<Page_LabelStudentOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/labels/students',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'state': state,
+        'school': school,
+        'coordinator': coordinator,
+        'q': q,
+        'page': page,
+        'page_size': pageSize,
       },
       errors: {
         422: `Validation Error`,
@@ -1742,6 +1796,47 @@ export class EvaluationService {
         'coordinator': coordinator,
         'status': status,
       },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Upload one student's sheets
+   * A late sheet, a phone photo, a re-scan, sent from the student's row.
+   *
+   * The QR is read as intake reads it. If it names someone else, or no page
+   * carries this student's label, nothing is saved and `warning` says what
+   * was read; `override=true` assigns it anyway.
+   * @returns Envelope_StudentUploadOut_ Successful Response
+   * @throws ApiError
+   */
+  public uploadStudentSheets({
+    evaluationId,
+    studentId,
+    formData,
+    override = false,
+  }: {
+    evaluationId: string,
+    studentId: string,
+    formData: Body_upload_student_sheets,
+    /**
+     * Assign it to this student even though the label disagrees.
+     */
+    override?: boolean,
+  }): CancelablePromise<Envelope_StudentUploadOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/students/{student_id}/sheets',
+      path: {
+        'evaluation_id': evaluationId,
+        'student_id': studentId,
+      },
+      query: {
+        'override': override,
+      },
+      formData: formData,
+      mediaType: 'multipart/form-data',
       errors: {
         422: `Validation Error`,
       },

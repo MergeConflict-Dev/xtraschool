@@ -21,16 +21,18 @@ from dataclasses import asdict
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from pydantic import BaseModel, ConfigDict
 
 from extraschool_api.api.deps import ObjectStoreDep, Principal, require
 from extraschool_api.api.envelope import Acknowledged, Envelope, Page, PageMeta, envelope
+from extraschool_api.api.uploads import read_upload
 from extraschool_api.db import SessionDep
 from extraschool_api.models.intake import Sheet
 from extraschool_api.models.student import Student
 from extraschool_api.security.permissions import Permission
 from extraschool_api.services import entries as service
+from extraschool_api.services import student_upload
 
 router = APIRouter(prefix="/evaluations/{evaluation_id}", tags=["evaluation"])
 
@@ -161,6 +163,26 @@ class AssignIn(BaseModel):
 
 class AssignedOut(BaseModel):
     entry_id: uuid.UUID
+
+
+class PageReadOut(BaseModel):
+    number: int
+    #: What the page's QR said, relative to the student it was sent for.
+    seen: student_upload.Seen
+    reg_no: str | None
+    #: The student the label names, when it is someone else in this contest.
+    other_name: str | None
+
+
+class StudentUploadOut(BaseModel):
+    #: False when the label disagreed and nothing was kept; send the same
+    #: file again with `override=true` to assign it anyway.
+    saved: bool
+    warning: str | None
+    pages: list[PageReadOut]
+    entry_id: uuid.UUID | None
+    #: The student already had a submission; Reconcile decides which to keep.
+    duplicate: bool
 
 
 # -------------------------------------------------------------------- list
@@ -332,3 +354,52 @@ async def delete_sheet(
 ) -> Envelope[Acknowledged]:
     await service.delete_sheet(session, evaluation_id, sheet_id)
     return envelope(Acknowledged(), _rid(request))
+
+
+@router.post(
+    "/students/{student_id}/sheets",
+    summary="Upload one student's sheets",
+    response_model=Envelope[StudentUploadOut],
+)
+async def upload_student_sheets(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    student_id: uuid.UUID,
+    session: SessionDep,
+    store: ObjectStoreDep,
+    principal: WriteDep,
+    file: Annotated[UploadFile, File(description="A PDF, or a photo as JPEG or PNG.")],
+    override: Annotated[
+        bool, Query(description="Assign it to this student even though the label disagrees.")
+    ] = False,
+) -> Envelope[StudentUploadOut]:
+    """A late sheet, a phone photo, a re-scan, sent from the student's row.
+
+    The QR is read as intake reads it. If it names someone else, or no page
+    carries this student's label, nothing is saved and `warning` says what
+    was read; `override=true` assigns it anyway.
+    """
+    data = await read_upload(file)
+    result = await student_upload.upload_for_student(
+        session,
+        store,
+        evaluation_id,
+        student_id,
+        filename=file.filename or "upload",
+        data=data,
+        uploaded_by=principal.user.id,
+        override=override,
+    )
+    return envelope(
+        StudentUploadOut(
+            saved=result.saved,
+            warning=result.warning,
+            pages=[
+                PageReadOut(number=p.number, seen=p.seen, reg_no=p.reg_no, other_name=p.other_name)
+                for p in result.pages
+            ],
+            entry_id=result.entry_id,
+            duplicate=result.duplicate,
+        ),
+        _rid(request),
+    )

@@ -7,6 +7,7 @@ import type {
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
+import { toast } from '@extraschool/ui'
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '../api/client'
@@ -254,5 +255,100 @@ describe('students (PT-007)', () => {
     render('/evaluations/e-1/students', { roles: ['viewer'] })
     await screen.findByText('RIYA K')
     expect(screen.queryByRole('button', { name: 'Upload student master' })).toBeNull()
+  })
+})
+
+describe('uploading one student’s sheets', () => {
+  function aFile(name = 'late.pdf', type = 'application/pdf') {
+    return new File(['%PDF-1.7'], name, { type })
+  }
+
+  it('saves a sheet whose label matches, from the student’s row', async () => {
+    const upload = vi.spyOn(api.evaluation, 'uploadStudentSheets').mockResolvedValue({
+      data: {
+        saved: true,
+        warning: null,
+        pages: [{ number: 1, seen: 'this_student', reg_no: 'ADW1003', other_name: null }],
+        entry_id: 'en-9',
+        duplicate: false,
+      },
+      meta: META,
+    })
+    const said = vi.spyOn(toast, 'success')
+    render('/evaluations/e-1/students')
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Upload a sheet for RIYA K' }))
+    const panel = await screen.findByRole('dialog', { name: 'Upload for RIYA K' })
+    await user.upload(within(panel).getByLabelText('Sheet to upload'), aFile())
+
+    await waitFor(() =>
+      expect(upload).toHaveBeenCalledWith(
+        expect.objectContaining({ evaluationId: 'e-1', studentId: 's-3', override: false }),
+      ),
+    )
+    await waitFor(() => expect(said).toHaveBeenCalledWith('1 page saved for RIYA K.'))
+  })
+
+  it('warns when the label is someone else’s, and can assign it anyway', async () => {
+    const upload = vi
+      .spyOn(api.evaluation, 'uploadStudentSheets')
+      .mockResolvedValueOnce({
+        data: {
+          saved: false,
+          warning: 'The label on page 1 is ADW1001 DHANISH A, not ADW1003 RIYA K.',
+          pages: [{ number: 1, seen: 'other_student', reg_no: 'ADW1001', other_name: 'DHANISH A' }],
+          entry_id: null,
+          duplicate: false,
+        },
+        meta: META,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          saved: true,
+          warning: null,
+          pages: [{ number: 1, seen: 'other_student', reg_no: 'ADW1001', other_name: 'DHANISH A' }],
+          entry_id: 'en-9',
+          duplicate: false,
+        },
+        meta: META,
+      })
+    const said = vi.spyOn(toast, 'success')
+    render('/evaluations/e-1/students')
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Upload a sheet for RIYA K' }))
+    const panel = await screen.findByRole('dialog', { name: 'Upload for RIYA K' })
+    await user.upload(within(panel).getByLabelText('Sheet to upload'), aFile())
+
+    const warning = await within(panel).findByRole('alert')
+    expect(warning).toHaveTextContent('The label does not match.')
+    expect(warning).toHaveTextContent('ADW1001 DHANISH A, not ADW1003 RIYA K')
+    expect(within(panel).getByText('Someone else’s label')).toBeVisible()
+
+    await user.click(within(panel).getByRole('button', { name: 'Assign to RIYA K anyway' }))
+    await waitFor(() =>
+      expect(upload).toHaveBeenLastCalledWith(
+        expect.objectContaining({ studentId: 's-3', override: true }),
+      ),
+    )
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith('1 page saved for RIYA K, assigned by hand.'),
+    )
+  })
+
+  it('says a second upload is kept for reconcile', async () => {
+    render('/evaluations/e-1/students')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Upload a sheet for DHANISH A' }))
+    expect(
+      await screen.findByText(/DHANISH A already has a sheet\. This one is kept as well/),
+    ).toBeVisible()
+  })
+
+  it('offers no upload to a viewer', async () => {
+    render('/evaluations/e-1/students', { roles: ['viewer'] })
+    expect(await screen.findByText('RIYA K')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Upload a sheet for/ })).toBeNull()
   })
 })
