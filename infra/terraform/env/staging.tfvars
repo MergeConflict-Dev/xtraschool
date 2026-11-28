@@ -35,3 +35,16 @@ cors_origins = [
   "https://xtraschool-513706-staging.web.app",
   "https://xtraschool-513706-staging.firebaseapp.com",
 ]
+
+# The real scorer (PT-020): Gemini on Vertex AI, called as the API's service
+# account -- no key. 3.5 Flash in Mumbai rather than 3.8 Flash, which Google
+# offers only on its global endpoint: these are children's sheets with their
+# names and schools, and asia-south1 keeps the processing in India.
+# Prices are Google's regional list prices (Cloud Billing catalog, 28 Nov
+# 2026), per million tokens; output includes thinking. Quotes use them until
+# the first marks, then the measured cost per page.
+scorer                    = "gemini"
+gemini_model              = "gemini-3.5-flash"
+vertex_location           = "asia-south1"
+gemini_price_input_per_m  = "1.65"
+gemini_price_output_per_m = "9.90"
