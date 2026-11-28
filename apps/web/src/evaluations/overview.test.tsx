@@ -88,7 +88,7 @@ describe('one contest', () => {
    * A real master is over a thousand students. Every school starts closed,
    * so the page is a row per school rather than a row per section.
    */
-  it('lists schools under their state, closed until opened', async () => {
+  it('lists schools under the first state, closed until opened', async () => {
     renderOverview({ tree: [TAMIL_NADU] })
 
     const school = await screen.findByRole('button', { name: /ACHYUTA PUBLIC SCHOOL/ })
@@ -100,7 +100,7 @@ describe('one contest', () => {
     const classes = screen.getByRole('list', { name: /Classes at ACHYUTA/ })
     const lkg = within(classes).getByText('LKG').closest('li') as HTMLElement
     expect(within(lkg).getByText('23')).toBeInTheDocument()
-    expect(lkg).toHaveTextContent('A1 7 · A2 4 · A3 12')
+    expect(lkg).toHaveAttribute('title', 'Sections: A1 7 · A2 4 · A3 12')
   })
 
   it('finds a school by any part of its name once there are many', async () => {
@@ -278,5 +278,44 @@ describe('the student master', () => {
     renderOverview({ roles: ['viewer'] })
     await screen.findByRole('heading', { name: 'Drawing 2026' })
     expect(screen.queryByRole('button', { name: 'Upload student master' })).toBeNull()
+  })
+})
+
+describe('students by school', () => {
+  const KERALA = folder('k-1', 'KERALA', 'state', 10, [
+    folder('k-2', 'GOVT SCHOOL, KOCHI', 'school', 10, [folder('k-3', 'Class 1', 'class', 10)]),
+  ])
+
+  it('shows each state’s share, opens the first, and totals the rest', async () => {
+    renderOverview({ tree: [TAMIL_NADU, KERALA] })
+
+    const tamil = await screen.findByRole('button', { name: /Tamil Nadu/ })
+    expect(tamil).toHaveAttribute('aria-expanded', 'true')
+    expect(tamil).toHaveTextContent('74%')
+    const kerala = screen.getByRole('button', { name: /Kerala/ })
+    expect(kerala).toHaveAttribute('aria-expanded', 'false')
+    expect(kerala).toHaveTextContent('26%')
+    expect(screen.queryByRole('button', { name: /GOVT SCHOOL/ })).toBeNull()
+    const totalRow = screen.getByText('All states', { selector: 'span' }).parentElement
+    expect(totalRow).toHaveTextContent('All states239100%')
+
+    await userEvent.setup().click(kerala)
+    expect(screen.getByRole('button', { name: /GOVT SCHOOL/ })).toBeVisible()
+  })
+
+  it('narrows to one state, and says how many more schools a long state has', async () => {
+    const schools = Array.from({ length: 8 }, (_, i) =>
+      folder(`s-${i}`, `SCHOOL ${i}, TOWN`, 'school', 10),
+    )
+    renderOverview({ tree: [folder('ka', 'KARNATAKA', 'state', 80, schools), KERALA] })
+    const user = userEvent.setup()
+
+    const more = await screen.findByRole('button', { name: '+ 3 more schools' })
+    await user.click(more)
+    expect(screen.getByRole('button', { name: /SCHOOL 7, TOWN/ })).toBeVisible()
+
+    await user.selectOptions(screen.getByLabelText('State'), 'k-1')
+    expect(screen.queryByRole('button', { name: /Karnataka/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /Kerala/ })).toBeVisible()
   })
 })

@@ -114,37 +114,27 @@ export function EvaluationOverview() {
 
   return (
     <div className="es-page">
-      <header className="es-hero es-hero--plain">
-        <div className="es-hero__top">
-          <div>
-            <h1>{contest.name}</h1>
-            <p className="es-hero__lede">
+      <header className="es-contestHead">
+        <div className="es-contestHead__top">
+          <span className="es-contestHead__icon" aria-hidden="true">
+            <ModuleIcon module={contest.module} />
+          </span>
+          <div className="es-contestHead__title">
+            <div className="es-contestHead__nameRow">
+              <h1>{contest.name}</h1>
               <Pill tone={STATUS_TONE[contest.status] ?? 'neutral'} dot>
                 {STATUS_LABEL[contest.status] ?? contest.status}
-              </Pill>{' '}
+              </Pill>
+            </div>
+            <p className="es-contestHead__sub">
               {MODULE_LABEL[contest.module] ?? contest.module} · {contest.year}
-              {contest.theme ? ` · ${contest.theme}` : ''}
-              <span className="es-muted"> · added {WHEN.format(new Date(contest.created_at))}</span>
+              {contest.theme ? ` · ${contest.theme}` : ''} · added{' '}
+              {WHEN.format(new Date(contest.created_at))}
             </p>
           </div>
-        </div>
-
-        <div className="es-hero__bar">
-          {/* DESIGN.md 3.6 opens the Overview on a row of figures. These are
-              the ones that exist before any sheet is scanned. */}
-          {totals.students > 0 ? (
-            <dl className="es-stats" role="group" aria-label="Students in this contest">
-              <Figure label="Students" value={totals.students} />
-              <Figure label={totals.states === 1 ? 'State' : 'States'} value={totals.states} />
-              <Figure label={totals.schools === 1 ? 'School' : 'Schools'} value={totals.schools} />
-              <Figure label={totals.classes === 1 ? 'Class' : 'Classes'} value={totals.classes} />
-            </dl>
-          ) : (
-            <span />
-          )}
 
           {mayEnd && (
-            <div className="es-hero__actions">
+            <div className="es-contestHead__actions">
               {contest.status === 'open' ? (
                 <>
                   <Button variant="secondary" onClick={() => setPending('archive')}>
@@ -169,11 +159,22 @@ export function EvaluationOverview() {
             </div>
           )}
         </div>
+
+        {/* DESIGN.md 3.6 opens the Overview on a row of figures, joined to
+            the header. These are the ones that exist before any sheet is
+            scanned. */}
+        {totals.students > 0 && (
+          <dl className="es-contestHead__stats" role="group" aria-label="Students in this contest">
+            <Figure label="Students" value={totals.students} />
+            <Figure label={totals.states === 1 ? 'State' : 'States'} value={totals.states} />
+            <Figure label={totals.schools === 1 ? 'School' : 'Schools'} value={totals.schools} />
+            <Figure label={totals.classes === 1 ? 'Class' : 'Classes'} value={totals.classes} />
+          </dl>
+        )}
       </header>
 
-      {/* The path every contest walks (DESIGN.md principle 2). Only the
-          first step exists, so the rest are shown and not reachable --
-          which is the honest picture of where the module is. */}
+      {/* The path every contest walks (DESIGN.md principle 2). Steps not
+          built yet are shown and not reachable. */}
       <StepStrip
         label="Steps of this contest"
         phases={EVALUATION_PHASES}
@@ -253,5 +254,32 @@ function Figure({ label, value }: { label: string; value: number }) {
       <dt>{label}</dt>
       <dd>{COUNT.format(value)}</dd>
     </div>
+  )
+}
+
+/** A pencil for drawing, a pen nib for handwriting, on the tile by the name. */
+function ModuleIcon({ module }: { module: string }) {
+  return module === 'handwriting' ? (
+    <svg viewBox="0 0 24 24" width="22" height="22">
+      <path
+        d="M12 3l5 5-3 9H10L7 8l5-5zM12 3v8m0 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM9 20h6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" width="22" height="22">
+      <path
+        d="M4 20l1-4L16 5a2.1 2.1 0 013 3L8 19l-4 1zM14 7l3 3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }

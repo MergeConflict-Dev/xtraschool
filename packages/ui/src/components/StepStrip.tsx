@@ -40,10 +40,12 @@ export interface StepStripProps {
  * what is behind me, what is left" at a glance, without being read.
  *
  * Eleven steps on one line broke into two ragged rows with connectors
- * hanging off their ends. Given `phases`, the steps sit under four headings
- * instead, and when the room runs out a whole phase moves down, never half
- * of one. On a phone it is one row that scrolls, with the current step
- * scrolled into view.
+ * hanging off their ends. Given `phases`, the steps sit in four columns,
+ * each under a heading bar, as circles joined by a line with the name
+ * beneath -- so the line never has to wrap. A column is as wide as its
+ * steps need. When the room runs out, on a phone, the strip scrolls
+ * sideways inside its card with the current step scrolled into view; the
+ * page itself never gets wider.
  *
  * Ordered lists rather than rows of divs: the order is the meaning. The
  * numbers run on across phases, so "Reconcile" is 6 wherever it is seen.
@@ -84,7 +86,7 @@ export function StepStrip({ steps, onStepClick, label, phases, className }: Step
         <span className="es-steps__marker" aria-hidden="true">
           {step.state === 'done' ? '✓' : steps.indexOf(step) + 1}
         </span>
-        {step.label}
+        <span className="es-steps__label">{step.label}</span>
         {step.count !== undefined && step.count > 0 ? (
           <span className="es-steps__count">{step.count}</span>
         ) : null}
@@ -117,11 +119,14 @@ export function StepStrip({ steps, onStepClick, label, phases, className }: Step
               key={phase.label}
               className="es-phases__phase"
               data-current={members.some((step) => step.key === current) || undefined}
+              // A phase is as wide as its steps need: Prepare's four take
+              // twice the room of Collect's two.
+              style={{ flexGrow: members.length }}
             >
               <span className="es-phases__label" id={headingId}>
                 {phase.label}
               </span>
-              <ol className="es-steps es-steps--chips" aria-labelledby={headingId}>
+              <ol className="es-steps es-steps--line" aria-labelledby={headingId}>
                 {members.map(item)}
               </ol>
             </li>

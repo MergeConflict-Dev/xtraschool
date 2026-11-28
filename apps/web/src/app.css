@@ -2207,131 +2207,6 @@ a.es-btn {
 /* Students by school (PT-006). States are headings, schools are rows in
    the table style of DESIGN.md 2.4 -- 44 px, rule lines, hover -- so a
    count reads across to its school however wide the screen is. */
-.es-schools {
-  display: grid;
-  gap: 18px;
-}
-
-.es-schools__search {
-  max-width: 420px;
-}
-
-.es-schools__input {
-  width: 100%;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-control);
-  background: var(--page);
-  color: var(--text);
-  font: inherit;
-}
-
-.es-schools__input:focus {
-  outline: none;
-  border-color: var(--acc);
-  background: var(--panel);
-  box-shadow: 0 0 0 3px var(--accs);
-}
-
-.es-schools__stateHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 0 0 8px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.es-schools__stateName {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.es-schools__meta {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.es-schools__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.es-schools__item {
-  border-bottom: 1px solid var(--rule);
-}
-
-/* Column labels: once per state, quiet, on the same grid as the rows so
-   they sit over what they name. */
-.es-schools__columns {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto 72px;
-  gap: 12px;
-  padding: 8px 8px 4px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--faint);
-}
-
-.es-schools__columns span:last-child {
-  text-align: right;
-}
-
-.es-schools__row {
-  display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto 72px;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 8px;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--dur-control) var(--ease-out);
-}
-
-.es-schools__row:hover,
-.es-schools__row[aria-expanded='true'] {
-  background: var(--hover);
-}
-
-.es-schools__name {
-  overflow: hidden;
-  font-size: 14px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.es-schools__range {
-  font-size: 13px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.es-schools__count {
-  font-family: var(--font-mono);
-  font-size: 13.5px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
 .es-chevron {
   color: var(--faint);
   transition: transform var(--dur-control) var(--ease-out);
@@ -2342,48 +2217,6 @@ a.es-btn {
 }
 
 /* A school's classes: a grid of cells, sections on one line inside each. */
-.es-classes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 4px 8px 14px 40px;
-  list-style: none;
-}
-
-.es-classes__cell {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 2px 8px;
-  padding: 9px 12px;
-  border: 1px solid var(--rule);
-  border-radius: var(--r-control);
-  background: var(--panel);
-}
-
-.es-classes__name {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.es-classes__count {
-  font-family: var(--font-mono);
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.es-classes__sections {
-  grid-column: 1 / -1;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.es-classes__n {
-  font-family: var(--font-mono);
-  color: var(--text);
-}
-
-/* Nothing uploaded yet: one sentence and the one thing to do. */
 .es-empty {
   display: grid;
   justify-items: start;
@@ -2398,32 +2231,6 @@ a.es-btn {
 
 .es-empty strong {
   color: var(--text);
-}
-
-@media (max-width: 640px) {
-  .es-schools__row {
-    grid-template-columns: 20px minmax(0, 1fr) 56px;
-  }
-
-  .es-schools__range,
-  .es-schools__columns span:nth-child(3) {
-    display: none;
-  }
-
-  .es-schools__columns {
-    grid-template-columns: 20px minmax(0, 1fr) 56px;
-  }
-
-  /* A school is told apart by the town after its comma, which is the part
-     an ellipsis cut off. On a phone the name wraps instead. */
-  .es-schools__name {
-    padding: 10px 0;
-    white-space: normal;
-  }
-
-  .es-classes {
-    padding-left: 8px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5050,5 +4857,481 @@ a.es-reconcile__figure:hover {
 @media (max-width: 640px) {
   .es-oneUpload__body:has(.es-oneUpload__preview) {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ------------------------------------------------ Overview: contest header */
+
+.es-contestHead {
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card, 16px);
+  background: var(--panel);
+  box-shadow: var(--shadow-tile, none);
+  overflow: hidden;
+}
+
+.es-contestHead__top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.es-contestHead__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--brands);
+  color: var(--brand);
+}
+
+.es-contestHead__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.es-contestHead__nameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.es-contestHead h1 {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.es-contestHead__sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.es-contestHead__actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.es-contestHead__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--border);
+  background: var(--sunk, var(--surface-muted));
+}
+
+.es-contestHead__stats .es-stat {
+  padding: 14px 22px 16px;
+  border-left: 1px solid var(--border);
+}
+
+.es-contestHead__stats .es-stat:first-child {
+  border-left: 0;
+}
+
+.es-contestHead__stats dt {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.es-contestHead__stats dd {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .es-contestHead__top {
+    flex-wrap: wrap;
+  }
+
+  .es-contestHead__actions {
+    width: 100%;
+  }
+
+  .es-contestHead__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .es-contestHead__stats .es-stat:nth-child(3) {
+    border-left: 0;
+  }
+
+  .es-contestHead__stats .es-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* --------------------------------------------- Overview: students by school */
+
+.es-schools {
+  display: grid;
+  gap: 14px;
+}
+
+.es-schools__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.es-schools__search {
+  position: relative;
+  flex: 0 1 380px;
+  min-width: 0;
+}
+
+.es-schools__icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.es-schools__input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--sunk, var(--surface-muted));
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.es-schools__input:focus,
+.es-schools__select:focus {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+
+.es-schools__select {
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line-input, var(--border));
+  border-radius: var(--r-control);
+  background: var(--panel);
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+/* Columns shared by the head, each state row and the total: chevron,
+ * name, schools, students, share. */
+.es-schools__table {
+  --cols: 22px minmax(0, 1fr) 90px 90px minmax(140px, 1.1fr);
+  margin: 0 -18px -16px;
+  border-top: 1px solid var(--border);
+}
+
+.es-schools__head,
+.es-schools__stateRow,
+.es-schools__total {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px;
+}
+
+.es-schools__head {
+  min-height: 36px;
+  background: var(--sunk, var(--surface-muted));
+  border-bottom: 1px solid var(--border);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.es-schools__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-schools__state + .es-schools__state {
+  border-top: 1px solid var(--border);
+}
+
+.es-schools__stateRow {
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-schools__stateRow:hover {
+    background: var(--hover);
+  }
+}
+
+.es-schools__stateRow:focus-visible,
+.es-schools__row:focus-visible,
+.es-schools__more:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+
+.es-schools__stateName {
+  font-weight: 600;
+}
+
+.es-schools__soft {
+  color: var(--muted);
+}
+
+.es-schools__strong {
+  font-weight: 700;
+}
+
+.es-schools__share {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.es-schools__bar {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--sunk, var(--surface-muted));
+  overflow: hidden;
+}
+
+.es-schools__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.es-schools__pct {
+  min-width: 36px;
+  font-size: 12.5px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.es-schools__totalPct {
+  text-align: left;
+}
+
+/* A state's schools: cards on a sunk panel, under their own small head. */
+.es-schools__inside {
+  padding: 4px 18px 16px 52px;
+  background: var(--sunk, var(--surface-muted));
+  border-top: 1px solid var(--border);
+}
+
+.es-schools__subhead,
+.es-schools__row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 110px 70px;
+  align-items: center;
+  gap: 12px;
+}
+
+.es-schools__subhead {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.es-schools__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-schools__item {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.es-schools__row {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-schools__row:hover {
+    background: var(--hover);
+  }
+}
+
+.es-schools__name {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-schools__range {
+  font-size: 13px;
+  text-align: right;
+  color: var(--acci, var(--acc));
+}
+
+.es-schools__count {
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-schools__more {
+  margin-top: 10px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--acci, var(--acc));
+  cursor: pointer;
+}
+
+.es-schools__total {
+  min-height: 46px;
+  border-top: 1px solid var(--border);
+  background: var(--sunk, var(--surface-muted));
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-schools__none {
+  padding: 16px 18px;
+}
+
+/* The table runs to the card's edges, so the card clips its corners. */
+.es-card:has(.es-schools__table) {
+  overflow: hidden;
+}
+
+/* A school's classes: one strip of tiles, label above, count below. */
+.es-classes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  margin: 0 14px 14px 48px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--sunk, var(--surface-muted));
+  list-style: none;
+  overflow: hidden;
+}
+
+.es-classes__cell {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border-left: 1px solid var(--border);
+  margin-left: -1px;
+}
+
+.es-classes__name {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.es-classes__count {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .es-schools__table {
+    --cols: 18px minmax(0, 1fr) 0 64px 64px;
+  }
+
+  .es-schools__head > :nth-child(3),
+  .es-schools__stateRow > :nth-child(3),
+  .es-schools__total > :nth-child(3) {
+    visibility: hidden;
+  }
+
+  .es-schools__share .es-schools__bar {
+    display: none;
+  }
+
+  .es-schools__shareHead {
+    font-size: 0;
+  }
+
+  .es-schools__inside {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .es-schools__subhead,
+  .es-schools__row {
+    grid-template-columns: 18px minmax(0, 1fr) 56px;
+  }
+
+  .es-schools__subhead > :nth-child(3),
+  .es-schools__range {
+    display: none;
+  }
+
+  .es-classes {
+    margin-left: 14px;
+  }
+}
+
+/* On a phone the heading took a third of the row and wrapped a word to a
+ * line; the buttons go under it instead. */
+@media (max-width: 720px) {
+  .es-panelHead {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .es-panelHead__actions {
+    flex-wrap: wrap;
   }
 }

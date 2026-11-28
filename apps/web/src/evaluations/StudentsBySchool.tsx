@@ -6,34 +6,39 @@ const N = new Intl.NumberFormat('en-IN')
 /**
  * The contest's students, by state and school (PT-006).
  *
- * The first version rendered the folder tree as it is stored -- every
- * state, school, class and section on its own full-width row, all expanded.
- * A real master of 1,295 students made that hundreds of rows, with each
- * count 1,700 px from the name it belonged to. This is the same tree read
- * the way people look for things in it:
+ * A table, because the question it answers first is "where are they?":
+ * one row per state with its schools, its students and its share as a bar,
+ * and a total row underneath. A state opens onto its schools as cards; a
+ * school opens onto its classes as a strip of tiles. The first state is
+ * open on arrival and the rest closed, so the page shows the shape of the
+ * contest before any detail.
  *
- * - **States are headings**, because there are two or three of them.
- * - **Schools are rows, collapsed.** A school is the unit a coordinator
- *   hands over, so it is what people look for; a class is found inside it.
- * - **A school opens onto its classes as a grid**, each with its sections
- *   on one line ("A 4 · B 3") rather than a row apiece.
- *
- * Generic over depth: whatever is at the second level is a row and the
- * third a cell, so a hand-made State → Class tree from before the importer
- * still reads.
+ * Long states show their first few schools and say how many more there
+ * are; a search shows every match. Generic over depth: whatever is at the
+ * second level is a card and the third a tile, so a hand-made State →
+ * Class tree from before the importer still reads.
  */
+const SCHOOLS_SHOWN = 5
+
 export function StudentsBySchool({ tree }: { tree: readonly FolderNode[] }) {
   const [query, setQuery] = useState('')
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
-  const [closedStates, setClosedStates] = useState<ReadonlySet<string>>(new Set())
+  const [onlyState, setOnlyState] = useState('')
+  const [openSchools, setOpenSchools] = useState<ReadonlySet<string>>(new Set())
+  const [openStates, setOpenStates] = useState<ReadonlySet<string>>(
+    () => new Set(tree[0] ? [tree[0].id] : []),
+  )
+  const [allSchools, setAllSchools] = useState<ReadonlySet<string>>(new Set())
   const searchId = useId()
+  const stateId = useId()
 
   const schoolCount = tree.reduce((sum, state) => sum + (state.children?.length ?? 0), 0)
+  const total = tree.reduce((sum, state) => sum + (state.students ?? 0), 0)
   const needle = query.trim().toLowerCase()
 
   const states = useMemo(
     () =>
       tree
+        .filter((state) => !onlyState || state.id === onlyState)
         .map((state) => ({
           state,
           schools: (state.children ?? []).filter(
@@ -41,7 +46,7 @@ export function StudentsBySchool({ tree }: { tree: readonly FolderNode[] }) {
           ),
         }))
         .filter(({ schools }) => !needle || schools.length > 0),
-    [tree, needle],
+    [tree, needle, onlyState],
   )
 
   function toggle(set: ReadonlySet<string>, id: string): Set<string> {
@@ -53,11 +58,12 @@ export function StudentsBySchool({ tree }: { tree: readonly FolderNode[] }) {
 
   return (
     <div className="es-schools">
-      {schoolCount > 6 && (
+      <div className="es-schools__tools">
         <div className="es-schools__search">
           <label htmlFor={searchId} className="es-sr-only">
             Find a school
           </label>
+          <SearchIcon />
           <input
             id={searchId}
             type="search"
@@ -67,85 +73,166 @@ export function StudentsBySchool({ tree }: { tree: readonly FolderNode[] }) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-      )}
-
-      {states.length === 0 && <p className="es-muted">No school matches “{query.trim()}”.</p>}
-
-      {states.map(({ state, schools }) => {
-        const collapsed = closedStates.has(state.id) && !needle
-        return (
-          <section key={state.id} className="es-schools__state">
-            <button
-              type="button"
-              className="es-schools__stateHead"
-              aria-expanded={!collapsed}
-              onClick={() => setClosedStates((set) => toggle(set, state.id))}
+        {tree.length > 1 && (
+          <>
+            <label htmlFor={stateId} className="es-sr-only">
+              State
+            </label>
+            <select
+              id={stateId}
+              className="es-schools__select"
+              value={onlyState}
+              onChange={(event) => setOnlyState(event.target.value)}
             >
-              <Chevron open={!collapsed} />
-              <span className="es-schools__stateName">{state.name}</span>
-              <span className="es-schools__meta">
-                {plural(state.children?.length ?? 0, 'school')} ·{' '}
-                {plural(state.students ?? 0, 'student')}
-              </span>
-            </button>
+              <option value="">All states</option>
+              {tree.map((state) => (
+                <option key={state.id} value={state.id}>
+                  {titleCase(state.name)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+      </div>
 
-            {!collapsed && (
-              <ul className="es-schools__list">
-                <li className="es-schools__columns" aria-hidden="true">
-                  <span />
-                  <span>School</span>
-                  <span>Classes</span>
-                  <span>Students</span>
-                </li>
-                {schools.map((school) => {
-                  const expanded = open.has(school.id)
-                  const classes = school.children ?? []
-                  return (
-                    <li key={school.id} className="es-schools__item">
-                      <button
-                        type="button"
-                        className="es-schools__row"
-                        aria-expanded={expanded}
-                        onClick={() => setOpen((set) => toggle(set, school.id))}
-                      >
-                        <Chevron open={expanded} />
-                        <span className="es-schools__name">{school.name}</span>
-                        <span className="es-schools__range">{classRange(classes)}</span>
-                        <span className="es-schools__count">{N.format(school.students ?? 0)}</span>
-                      </button>
+      <div className="es-schools__table">
+        <div className="es-schools__head" aria-hidden="true">
+          <span />
+          <span>State</span>
+          <span className="es-schools__num">Schools</span>
+          <span className="es-schools__num">Students</span>
+          <span className="es-schools__shareHead">Share of students</span>
+        </div>
 
-                      {expanded && (
-                        <ul className="es-classes" aria-label={`Classes at ${school.name}`}>
-                          {classes.map((klass) => (
-                            <li key={klass.id} className="es-classes__cell">
-                              <span className="es-classes__name">{klass.name}</span>
-                              <span className="es-classes__count">
-                                {N.format(klass.students ?? 0)}
-                              </span>
-                              {(klass.children?.length ?? 0) > 0 && (
-                                <span className="es-classes__sections">
-                                  {klass.children?.map((section, index) => (
-                                    <span key={section.id}>
-                                      {index > 0 && ' · '}
-                                      {section.name}{' '}
-                                      <span className="es-classes__n">{section.students ?? 0}</span>
-                                    </span>
-                                  ))}
-                                </span>
-                              )}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-        )
-      })}
+        {states.length === 0 && (
+          <p className="es-muted es-schools__none">No school matches “{query.trim()}”.</p>
+        )}
+
+        {states.map(({ state, schools }) => {
+          const open = needle !== '' || openStates.has(state.id)
+          const share = total > 0 ? ((state.students ?? 0) / total) * 100 : 0
+          const everyOne = needle !== '' || allSchools.has(state.id)
+          const shown = everyOne ? schools : schools.slice(0, SCHOOLS_SHOWN)
+          const hidden = schools.length - shown.length
+          return (
+            <section key={state.id} className="es-schools__state">
+              <button
+                type="button"
+                className="es-schools__stateRow"
+                aria-expanded={open}
+                onClick={() => setOpenStates((set) => toggle(set, state.id))}
+              >
+                <Chevron open={open} />
+                <span className="es-schools__stateName">{titleCase(state.name)}</span>
+                <span className="es-schools__num es-schools__soft">
+                  {N.format(state.children?.length ?? 0)}
+                </span>
+                <span className="es-schools__num es-schools__strong">
+                  {N.format(state.students ?? 0)}
+                </span>
+                <span className="es-schools__share">
+                  <span className="es-schools__bar" aria-hidden="true">
+                    <span style={{ width: `${share.toFixed(1)}%` }} />
+                  </span>
+                  <span className="es-schools__pct">{Math.round(share)}%</span>
+                </span>
+              </button>
+
+              {open && (
+                <div className="es-schools__inside">
+                  <div className="es-schools__subhead" aria-hidden="true">
+                    <span />
+                    <span>School</span>
+                    <span className="es-schools__num">Classes</span>
+                    <span className="es-schools__num">Students</span>
+                  </div>
+                  <ul className="es-schools__list">
+                    {shown.map((school) => {
+                      const expanded = openSchools.has(school.id)
+                      const classes = school.children ?? []
+                      return (
+                        <li key={school.id} className="es-schools__item">
+                          <button
+                            type="button"
+                            className="es-schools__row"
+                            aria-expanded={expanded}
+                            onClick={() => setOpenSchools((set) => toggle(set, school.id))}
+                          >
+                            <Chevron open={expanded} />
+                            <span className="es-schools__name">{school.name}</span>
+                            <span className="es-schools__range">{classRange(classes)}</span>
+                            <span className="es-schools__count">
+                              {N.format(school.students ?? 0)}
+                            </span>
+                          </button>
+
+                          {expanded && (
+                            <ul className="es-classes" aria-label={`Classes at ${school.name}`}>
+                              {classes.map((klass) => (
+                                <li
+                                  key={klass.id}
+                                  className="es-classes__cell"
+                                  title={sections(klass)}
+                                >
+                                  <span className="es-classes__name">{klass.name}</span>
+                                  <span className="es-classes__count">
+                                    {N.format(klass.students ?? 0)}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  {hidden > 0 && (
+                    <button
+                      type="button"
+                      className="es-schools__more"
+                      onClick={() => setAllSchools((set) => toggle(set, state.id))}
+                    >
+                      + {plural(hidden, 'more school')}
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )
+        })}
+
+        {!needle && !onlyState && tree.length > 1 && (
+          <div className="es-schools__total">
+            <span />
+            <span>All states</span>
+            <span className="es-schools__num">{N.format(schoolCount)}</span>
+            <span className="es-schools__num">{N.format(total)}</span>
+            <span className="es-schools__pct es-schools__totalPct">100%</span>
+          </div>
+        )}
+      </div>
     </div>
+  )
+}
+
+/** "TAMIL NADU" reads as "Tamil Nadu" in a heading row. */
+function titleCase(name: string): string {
+  return name.toLowerCase().replace(/(^|[\s(-])\p{L}/gu, (m) => m.toUpperCase())
+}
+
+/** "Sections: A1 7 · A2 4", for the tile's tooltip. */
+function sections(klass: FolderNode): string | undefined {
+  const parts = klass.children ?? []
+  if (parts.length === 0) return undefined
+  return `Sections: ${parts.map((s) => `${s.name} ${N.format(s.students ?? 0)}`).join(' · ')}`
+}
+
+function SearchIcon() {
+  return (
+    <svg className="es-schools__icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
   )
 }
 
