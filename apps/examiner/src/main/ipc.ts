@@ -44,6 +44,7 @@ import {
   pushCard,
   setOverlayVisible,
 } from './overlay'
+import { installUpdate, updateReady } from './updater'
 import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
 import { asOfferedVoice, asVoice } from '../shared/voice'
@@ -238,6 +239,14 @@ export function registerIpc({
     if (status === null) return null
     return { hasUpdates: status.has_updates, pending: status.pending }
   })
+
+  // --- app updates (EX-013)
+
+  ipcMain.handle(IpcChannel.updateReady, () => updateReady())
+  // No argument: what gets installed is whatever the updater downloaded,
+  // and letting the renderer name a version would be letting it ask for
+  // one that was never fetched.
+  ipcMain.handle(IpcChannel.updateInstall, () => installUpdate())
 
   // --- diagnostics (EX-014)
 

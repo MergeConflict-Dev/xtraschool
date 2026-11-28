@@ -16,6 +16,7 @@ import type {
   UploadState,
 } from '../shared/sync'
 import type { DisplaySummary, OverlayCard, OverlayState } from '../shared/overlay'
+import type { InstallResult, UpdateReady } from '../shared/update'
 import type { WordPage, WordQuery } from '../shared/words'
 import type { Voice } from '../shared/voice'
 import {
@@ -89,6 +90,21 @@ const api: ExaminerApi = {
     ipcRenderer.invoke(IpcChannel.sessionUpload, sessionId) as Promise<SyncOutcome>,
   getUploadState: (sessionId) =>
     ipcRenderer.invoke(IpcChannel.sessionUploadState, sessionId) as Promise<UploadState | null>,
+
+  getUpdateReady: () => ipcRenderer.invoke(IpcChannel.updateReady) as Promise<UpdateReady | null>,
+  installUpdate: () => ipcRenderer.invoke(IpcChannel.updateInstall) as Promise<InstallResult>,
+
+  onUpdateDownloaded: (listener) => {
+    // The event object is dropped rather than passed on; it carries
+    // `sender`, which is a live IpcRenderer handle.
+    const handler = (_event: unknown, update: UpdateReady) => {
+      listener(update)
+    }
+    ipcRenderer.on(IpcChannel.updateDownloaded, handler)
+    return () => {
+      ipcRenderer.removeListener(IpcChannel.updateDownloaded, handler)
+    }
+  },
 
   getLogInfo: () => ipcRenderer.invoke(IpcChannel.logsInfo) as Promise<LogInfo>,
   exportLogs: () => ipcRenderer.invoke(IpcChannel.logsExport) as Promise<LogExport>,

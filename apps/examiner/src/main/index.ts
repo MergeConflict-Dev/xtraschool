@@ -95,17 +95,26 @@ if (!app.requestSingleInstanceLock()) {
   let db: Database | null = null
 
   /**
-   * Tells every open window that the session changed.
+   * Says something to every open window.
    *
-   * Pushed rather than polled, because the change the renderer must not miss
-   * is the one it did not ask for: a refresh the portal rejected while sync
-   * was running. Finding out at its next render would leave an examiner
+   * Pushed rather than polled, because the changes the renderer must not
+   * miss are the ones it did not ask for: a refresh the portal rejected
+   * while sync was running, a sync's progress, an update finishing its
+   * download. Finding out at the next render would leave an examiner
    * typing into a stage that is no longer signed in.
+   *
+   * Destroyed windows are skipped rather than removed: windows come and go
+   * (the overlay especially), and a list kept here would be a second,
+   * staler copy of one Electron already maintains.
    */
-  const broadcastAuthState = (state: AuthState): void => {
+  const broadcast = (channel: IpcChannel, payload: unknown): void => {
     for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send(IpcChannel.authChanged, state)
+      if (!win.isDestroyed()) win.webContents.send(channel, payload)
     }
+  }
+
+  const broadcastAuthState = (state: AuthState): void => {
+    broadcast(IpcChannel.authChanged, state)
   }
 
   app.whenReady().then(
@@ -144,11 +153,7 @@ if (!app.requestSingleInstanceLock()) {
         // fails with an error nobody in the building can act on.
         fetch: (url, init) => net.fetch(url, init),
         now: () => new Date(),
-        onProgress: (progress) => {
-          for (const win of BrowserWindow.getAllWindows()) {
-            if (!win.isDestroyed()) win.webContents.send(IpcChannel.syncProgress, progress)
-          }
-        },
+        onProgress: (progress) => broadcast(IpcChannel.syncProgress, progress),
         // A sync landing mid-session cannot change what is being drawn -- the
         // pool is read once when the session starts -- but it can take the
         // disk and the network at the moment the examiner least wants either.
@@ -231,7 +236,13 @@ if (!app.requestSingleInstanceLock()) {
         })
         return response === 1
       })
-      startUpdater()
+      startUpdater({
+        // The banner is hidden during a session as well, but the renderer
+        // is not the authority on what the app may do: this is what
+        // actually refuses, because this is what would quit.
+        sessionRunning: () => exam.current() !== null,
+        onDownloaded: (update) => broadcast(IpcChannel.updateDownloaded, update),
+      })
 
       if (process.platform === 'win32' && !supportsContentProtection()) {
         // EX-017 turns this into a refusal to start a session. Logged from

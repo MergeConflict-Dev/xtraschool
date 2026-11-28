@@ -24,6 +24,7 @@ import type { AppInfo, StorageStatus } from '../shared/ipc'
 import { Diagnostics } from './components/Diagnostics'
 import { ProfileMenu } from './components/ProfileMenu'
 import { ThemeSwitch } from './components/ThemeSwitch'
+import { UpdateBanner } from './components/UpdateBanner'
 import logoUrl from '../../../../assets/logo-wordmark.png'
 import { PreFlight } from './screens/PreFlight'
 import { useNewWords } from './hooks/useNewWords'
@@ -350,6 +351,13 @@ export function App() {
           />
         </div>
       </header>
+
+      {/* Not while a session is running -- the stage replaces this whole
+          shell, so there is nowhere for it to appear -- and not on the
+          summary either. That screen is the gap between two children, when
+          an examiner's next move is "Next student"; a button that quits
+          the app does not belong beside it. */}
+      {!summary && <UpdateBanner />}
 
       {summary ? (
         <SessionDone

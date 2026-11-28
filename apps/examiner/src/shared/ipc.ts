@@ -13,6 +13,7 @@ import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
 import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
 import type { DisplaySummary, OverlayCard, OverlayState } from './overlay'
 import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState, UploadState } from './sync'
+import type { InstallResult, UpdateReady } from './update'
 import type { Voice } from './voice'
 import type { WordPage, WordQuery } from './words'
 
@@ -106,6 +107,14 @@ export const IpcChannel = {
   // --- session upload (EX-012)
   sessionUpload: 'session:upload',
   sessionUploadState: 'session:upload-state',
+
+  // --- app updates (EX-013)
+  /** What is downloaded and waiting, asked for. */
+  updateReady: 'update:ready',
+  /** main -> renderer, the moment a download finishes. */
+  updateDownloaded: 'update:downloaded',
+  /** Quit, install, reopen. Refused while a session is running. */
+  updateInstall: 'update:install',
 
   // --- diagnostics (EX-014)
   logsInfo: 'logs:info',
@@ -227,6 +236,28 @@ export interface ExaminerApi {
   // child twice.
   uploadSession: (sessionId: string) => Promise<SyncOutcome>
   getUploadState: (sessionId: string) => Promise<UploadState | null>
+
+  // --- app updates (EX-013). The download already happens on its own and
+  // installs on quit; these three only let the app say so and let an
+  // examiner choose the moment.
+  /**
+   * The update waiting, or null.
+   *
+   * Asked as well as pushed, because the download usually finishes before
+   * anyone has opened the screen that shows it -- and because a renderer
+   * that reloads would otherwise forget an update it had already been
+   * told about.
+   */
+  getUpdateReady: () => Promise<UpdateReady | null>
+  /** Fires when a download finishes while the app is open. */
+  onUpdateDownloaded: (listener: (update: UpdateReady) => void) => () => void
+  /**
+   * Quit, install, reopen — now.
+   *
+   * Refused while a session is running, in main, whatever the renderer
+   * shows: this closes the app, and a child is mid-word.
+   */
+  installUpdate: () => Promise<InstallResult>
 
   getLogInfo: () => Promise<LogInfo>
   exportLogs: () => Promise<LogExport>

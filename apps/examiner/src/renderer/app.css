@@ -2779,3 +2779,65 @@
     transition: none;
   }
 }
+
+/* ------------------------------------------------------- the update banner
+
+   Sits under the top bar, across the content. Deliberately quieter than a
+   toast and louder than a line of help text: it is not urgent -- the update
+   installs on quit whatever happens -- but an examiner who never notices it
+   runs an old build for a fortnight. */
+
+.updatebar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-wash);
+}
+
+.updatebar__dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.updatebar__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.updatebar__title {
+  font-size: 14px;
+}
+
+.updatebar__hint {
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.updatebar__actions {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+
+/* The bar wraps rather than squeezing the buttons: "Install now" losing its
+   second word is how a button becomes a thing nobody presses. */
+@media (max-width: 720px) {
+  .updatebar {
+    flex-wrap: wrap;
+  }
+
+  .updatebar__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
