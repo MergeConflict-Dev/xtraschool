@@ -114,16 +114,21 @@ describe('ExamSession', () => {
     })
 
     it('counts words asked, not turns taken', () => {
-      // An examiner who looks at Level 2 and comes back has still asked
-      // those Level 1 words. Counting `next` calls instead would let an
-      // eleventh word through after a detour.
+      // A replay is not another word. Counting plays instead of words
+      // would end the level early for any child who asked to hear one
+      // again -- which is most of them.
+      //
+      // This used to prove the same thing with a detour to Level 2 and
+      // back; a session no longer goes back, so it is shown with a replay
+      // instead.
       const session = start(1, 'state', first, makePool(), 2)
       session.play()
-      session.next()
-      session.switchLevel()
-      const back = session.switchLevel()
+      session.play()
 
-      expect(back.level).toBe(1)
+      expect(session.view().asked[1]).toHaveLength(1)
+      expect(session.view().asked[1][0]).toMatchObject({ plays: 2 })
+
+      session.next()
       session.play()
       expect(session.next().level).toBe(2)
     })
@@ -262,34 +267,34 @@ describe('ExamSession', () => {
     it('returns to the pool when the level changes under it', () => {
       // Nothing was wrong with the word; it simply never got its turn.
       const session = start()
-      session.switchLevel()
+      session.advanceLevel()
 
       expect(session.view().level).toBe(2)
       expect(session.view().asked[1]).toHaveLength(0)
+      // Three again: the word that never got its turn is back among them.
+      // It used to be proved by going back to Level 1 and seeing it drawn,
+      // which a session can no longer do.
       expect(session.view().remaining[1]).toBe(3)
-
-      session.switchLevel()
-      expect(session.view().current).toMatchObject({ word: 'alpha' })
     })
 
     it('is kept once it has been heard, even for a moment', () => {
       const session = start()
       session.play()
-      const view = session.switchLevel()
+      const view = session.advanceLevel()
 
       expect(view.asked[1]).toHaveLength(1)
       expect(view.asked[1][0]).toMatchObject({ word: 'alpha', plays: 1 })
     })
   })
 
-  describe('switching level', () => {
-    it('keeps the words already asked, on both sides of the switch', () => {
+  describe('advancing a level', () => {
+    it('keeps the words already asked when the level advances', () => {
       const session = start()
       session.play()
       session.next()
       session.play()
 
-      session.switchLevel()
+      session.advanceLevel()
       session.play()
 
       const view = session.view()
@@ -297,21 +302,27 @@ describe('ExamSession', () => {
       expect(view.asked[1].map((w) => w.word)).toEqual(['alpha', 'bravo'])
       expect(view.asked[2].map((w) => w.word)).toEqual(['delta'])
 
-      session.switchLevel()
-      const back = session.view()
-      expect(back.level).toBe(1)
-      // The two Level 1 words already asked are still asked and still out of
-      // the pool, so the only word left is what gets drawn -- and that newly
-      // drawn word joins the list immediately, which is the third entry.
-      expect(back.asked[1].map((w) => w.word)).toEqual(['alpha', 'bravo', 'charlie'])
-      expect(back.current).toMatchObject({ word: 'charlie', plays: 0 })
-      expect(back.remaining[1]).toBe(0)
+      // Level 1's list is closed, not cleared: the session carries both
+      // rounds to the end so the summary can report them.
+      expect(view.asked[1]).toHaveLength(2)
+    })
+
+    it('refuses to go back, because a contest does not', () => {
+      // The stage stops drawing the control at Level 2, and this is the
+      // main process not taking the renderer's word for it. A silent
+      // no-op would read as a dead button.
+      const session = start()
+      session.advanceLevel()
+
+      expect(session.level).toBe(2)
+      expect(() => session.advanceLevel()).toThrow(/does not go back/)
+      expect(session.level).toBe(2)
     })
 
     it('numbers words across the whole session, not per level', () => {
       const session = start()
       session.play()
-      session.switchLevel()
+      session.advanceLevel()
       session.play()
 
       expect(session.view().asked[1][0]?.seq).toBe(1)
@@ -322,7 +333,7 @@ describe('ExamSession', () => {
       const session = start(1, 'state', first, { 1: [word(1, 'alpha', 1)], 2: [] })
       session.play()
 
-      const view = session.switchLevel()
+      const view = session.advanceLevel()
       expect(view.level).toBe(2)
       expect(view.current).toBeNull()
       expect(view.asked[1]).toHaveLength(1)
@@ -336,7 +347,7 @@ describe('ExamSession', () => {
       // the next child, who then never sat Level 1 at all.
       const session = start()
       session.play()
-      session.switchLevel()
+      session.advanceLevel()
       session.play()
 
       const summary = session.end()
@@ -355,7 +366,7 @@ describe('ExamSession', () => {
       session.play() // one replay
       session.next()
       session.play()
-      session.switchLevel()
+      session.advanceLevel()
       session.play()
 
       clock = START + 7 * 60_000

@@ -131,8 +131,8 @@ const api: ExaminerApi = {
     ipcRenderer.invoke(IpcChannel.examStart, setup) as Promise<ExamResult<SessionView>>,
   playWord: () => ipcRenderer.invoke(IpcChannel.examPlay) as Promise<ExamResult<SessionView>>,
   nextWord: () => ipcRenderer.invoke(IpcChannel.examNext) as Promise<ExamResult<SessionView>>,
-  switchLevel: () =>
-    ipcRenderer.invoke(IpcChannel.examSwitchLevel) as Promise<ExamResult<SessionView>>,
+  advanceLevel: () =>
+    ipcRenderer.invoke(IpcChannel.examAdvanceLevel) as Promise<ExamResult<SessionView>>,
   endSession: () => ipcRenderer.invoke(IpcChannel.examEnd) as Promise<ExamResult<SessionSummary>>,
 
   // --- the examiner overlay (EX-010)

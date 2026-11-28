@@ -388,7 +388,7 @@ export function registerIpc({
   })
   ipcMain.handle(IpcChannel.examPlay, () => withCard(exam.play()))
   ipcMain.handle(IpcChannel.examNext, () => withCard(exam.next()))
-  ipcMain.handle(IpcChannel.examSwitchLevel, () => withCard(exam.switchLevel()))
+  ipcMain.handle(IpcChannel.examAdvanceLevel, () => withCard(exam.advanceLevel()))
   ipcMain.handle(IpcChannel.examEnd, () => {
     const result = exam.end()
     // The card goes with the session. A window left open after the summary

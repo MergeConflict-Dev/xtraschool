@@ -118,10 +118,10 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
     })
   }, [run, audio, onChange])
 
-  const switchLevel = useCallback(() => {
+  const advanceLevel = useCallback(() => {
     audio.cancel()
     void run(async () => {
-      const result = await window.examiner.switchLevel()
+      const result = await window.examiner.advanceLevel()
       if (result.ok) {
         onChange(result.value)
         if (!result.value.current) {
@@ -182,9 +182,19 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
             Next word <kbd className="stage__kbd">N</kbd>
           </Button>
         )}
-        <Button size="stage" disabled={busy} onClick={switchLevel}>
-          {session.level === 1 ? 'End Level 1 · start Level 2' : 'Back to Level 1'}
-        </Button>
+        {/* Only while there is a level left to go to. This offered "Back to
+            Level 1" on Level 2 and a session could return to a round it had
+            already finished -- not something to be one click away in front
+            of a room, by accident or otherwise.
+
+            Gone rather than disabled: a greyed-out control in a hall is a
+            question nobody can answer, and the only thing left to do on
+            Level 2 is end the session, which is the button beside it. */}
+        {session.level === 1 && (
+          <Button size="stage" disabled={busy} onClick={advanceLevel}>
+            End Level 1 · start Level 2
+          </Button>
+        )}
         <Button size="stage" disabled={busy} onClick={end}>
           End session
         </Button>

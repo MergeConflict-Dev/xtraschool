@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import type {
+  ExamErrorCode,
   ExamResult,
   PoolCounts,
   SessionSetup,
@@ -78,8 +79,15 @@ export class ExamService {
     return this.#running((session) => session.next())
   }
 
-  switchLevel(): ExamResult<SessionView> {
-    return this.#running((session) => session.switchLevel())
+  advanceLevel(): ExamResult<SessionView> {
+    // Checked before the call rather than catching what session throws: a
+    // refusal the renderer can read beats an exception crossing the IPC
+    // boundary, where it would arrive as an unhandled rejection.
+    const session = this.#session
+    if (session && session.level === 2) {
+      return failure('level_is_final', 'Level 2 is the last level of this session.')
+    }
+    return this.#running((s) => s.advanceLevel())
   }
 
   end(): ExamResult<SessionSummary> {
@@ -104,10 +112,7 @@ export class ExamService {
   }
 }
 
-function failure(
-  code: 'no_words' | 'already_running' | 'no_session',
-  message: string,
-): ExamResult<never> {
+function failure(code: ExamErrorCode, message: string): ExamResult<never> {
   return { ok: false, error: { code, message } }
 }
 

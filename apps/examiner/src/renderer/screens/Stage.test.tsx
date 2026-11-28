@@ -137,7 +137,7 @@ const examiner = {
   setVoice: vi.fn((voice: 'british' | 'indian') => Promise.resolve(voice)),
   playWord: vi.fn(),
   nextWord: vi.fn(),
-  switchLevel: vi.fn(),
+  advanceLevel: vi.fn(),
   endSession: vi.fn(),
 
   // EX-010. The stage asks after the examiner's card on mount; without
@@ -168,7 +168,7 @@ beforeEach(() => {
   installSpeech()
   vi.mocked(examiner.playWord).mockResolvedValue({ ok: true, value: view() })
   vi.mocked(examiner.nextWord).mockResolvedValue({ ok: true, value: view() })
-  vi.mocked(examiner.switchLevel).mockResolvedValue({ ok: true, value: view({ level: 2 }) })
+  vi.mocked(examiner.advanceLevel).mockResolvedValue({ ok: true, value: view({ level: 2 }) })
   // jsdom has no window.examiner; the preload is what provides it in the app.
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
@@ -465,7 +465,7 @@ describe('Stage', () => {
       const { onChange } = mount()
 
       await user.click(screen.getByRole('button', { name: /End Level 1/ }))
-      expect(examiner.switchLevel).toHaveBeenCalledOnce()
+      expect(examiner.advanceLevel).toHaveBeenCalledOnce()
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ level: 2 }))
     })
   })

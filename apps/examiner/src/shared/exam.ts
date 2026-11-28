@@ -161,7 +161,15 @@ export interface SessionSetup {
  * 19041 the examiner overlay captures as a black rectangle instead of
  * disappearing, which the examiner cannot see and the students can.
  */
-export type ExamErrorCode = 'no_words' | 'already_running' | 'no_session' | 'unsafe_display'
+export type ExamErrorCode =
+  | 'no_words'
+  | 'already_running'
+  | 'no_session'
+  | 'unsafe_display'
+  // Asked to advance past the last level. The stage stops offering the
+  // control at Level 2, so this is the main process refusing rather
+  // than trusting it -- a silent no-op would look like a dead button.
+  | 'level_is_final'
 
 export interface ExamError {
   code: ExamErrorCode

@@ -127,7 +127,7 @@ export const IpcChannel = {
   examStart: 'exam:start',
   examPlay: 'exam:play',
   examNext: 'exam:next',
-  examSwitchLevel: 'exam:switch-level',
+  examAdvanceLevel: 'exam:advance-level',
   examEnd: 'exam:end',
 
   // --- the examiner overlay (EX-010). The card the examiner reads from and
@@ -264,7 +264,8 @@ export interface ExaminerApi {
   startSession: (setup: SessionSetup) => Promise<ExamResult<SessionView>>
   playWord: () => Promise<ExamResult<SessionView>>
   nextWord: () => Promise<ExamResult<SessionView>>
-  switchLevel: () => Promise<ExamResult<SessionView>>
+  /** Level 1 to Level 2. One way: a session never goes back. */
+  advanceLevel: () => Promise<ExamResult<SessionView>>
   endSession: () => Promise<ExamResult<SessionSummary>>
 
   // --- the examiner overlay (EX-010). The stage drives it; the overlay

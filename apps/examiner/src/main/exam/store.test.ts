@@ -181,7 +181,7 @@ describe('a session on disk', () => {
     exam.play()
     exam.next()
     exam.play()
-    exam.switchLevel()
+    exam.advanceLevel()
     exam.play()
 
     const ended = exam.end()

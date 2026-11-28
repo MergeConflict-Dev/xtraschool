@@ -25,7 +25,7 @@ import type { Pool } from './pool'
  *   next()        it stays out of the pool. The examiner moved past it on
  *                 purpose, and offering it again a minute later would look
  *                 like the app ignored them.
- *   switchLevel() it returns to the pool. Nothing was wrong with the word;
+ *   advanceLevel() it returns to the pool. Nothing was wrong with the word;
  *                 the level changed under it, and it never had its turn.
  *   end()         moot, but it returns to the pool for consistency.
  */
@@ -151,10 +151,15 @@ export class ExamSession {
     // when the examiner says so, which is why only one direction is
     // automatic here.
     //
-    // Counted on `asked`, not on a tally that `next` increments: a word put
-    // back by `switchLevel` is still a word this child was asked, and a
-    // count that forgot it would let an examiner who looked at Level 2 and
-    // came back run an eleventh word at Level 1.
+    // Counted on `asked`, not on a tally that `play` or `next` increments.
+    // A child who asks to hear a word again has not been asked a second
+    // word, and counting plays would end the round early for exactly the
+    // children who most needed the repeat.
+    //
+    // This used to say the count had to survive an examiner looking at
+    // Level 2 and coming back. It no longer can -- advanceLevel is one
+    // way -- but the reason to count words rather than turns outlived the
+    // case that first showed it.
     if (this.#level === 1 && this.#asked[1].length >= this.#wordsPerLevel) {
       this.#level = 2
     }
@@ -168,10 +173,29 @@ export class ExamSession {
     return this.#level === 2 && this.#asked[2].length === 0 && this.#asked[1].length > 0
   }
 
-  /** Level 1 to 2 and back. Words already asked stay asked, and stay drawn. */
-  switchLevel(): SessionView {
+  /**
+   * Level 1 to Level 2. One way.
+   *
+   * This used to toggle, and the stage offered "Back to Level 1" once a
+   * session reached Level 2. A contest does not go backwards: the levels
+   * are rounds in order, and returning to one that has finished is not
+   * something an examiner should be able to do in front of a room, by
+   * accident or otherwise.
+   *
+   * Guarded here as well as hidden on the stage, because the renderer is
+   * not the authority on what a session may do -- the same reason voiceSet
+   * narrows what it is handed. Callers check the level first; reaching
+   * this at Level 2 is a bug, and it says so rather than quietly toggling
+   * back.
+   *
+   * Words already asked stay asked, and stay drawn.
+   */
+  advanceLevel(): SessionView {
+    if (this.#level === 2) {
+      throw new Error('advanceLevel: Level 2 is the last level; a session does not go back')
+    }
     this.#release({ returnToPool: true })
-    this.#level = this.#level === 1 ? 2 : 1
+    this.#level = 2
     this.#draw()
     return this.view()
   }
