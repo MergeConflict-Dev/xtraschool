@@ -130,6 +130,19 @@ resource "google_service_account_iam_member" "deploy_acts_as_api" {
   member             = "serviceAccount:${google_service_account.deploy.email}"
 }
 
+# Terraform changing the service or the migration job -- an environment
+# variable, a secret, a limit -- is also "acting as" the account they run as,
+# and Google checks it on every update, not only on create. The first applies
+# ran from a laptop as an owner, so nothing missed this until CI's apply tried
+# to add the Gemini settings and Cloud Run refused it (iam.serviceAccounts.
+# actAs denied on es-staging-api). Same narrowing as the deploy account: this
+# one account, not project-wide. es-terraform is created in platform/.
+resource "google_service_account_iam_member" "terraform_acts_as_api" {
+  service_account_id = google_service_account.api.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:es-terraform@${var.project_id}.iam.gserviceaccount.com"
+}
+
 # Signing GCS URLs from Cloud Run without a key: the runtime account signs
 # blobs as itself through the IAM Credentials API. This grant is what makes
 # "no service-account keys" possible for presigned uploads and downloads.

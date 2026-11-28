@@ -48,6 +48,9 @@ resource "google_cloud_tasks_queue" "default" {
 resource "google_cloud_run_v2_service" "api" {
   count = var.enable_runtime ? 1 : 0
 
+  # Acting as the api account is checked on every update; see main.tf.
+  depends_on = [google_service_account_iam_member.terraform_acts_as_api]
+
   project  = var.project_id
   name     = "${local.prefix}-api"
   location = var.region
@@ -349,6 +352,9 @@ resource "google_cloud_run_v2_service" "api" {
 # that expects it.
 resource "google_cloud_run_v2_job" "migrate" {
   count = var.enable_runtime && var.enable_data ? 1 : 0
+
+  # Acting as the api account is checked on every update; see main.tf.
+  depends_on = [google_service_account_iam_member.terraform_acts_as_api]
 
   project  = var.project_id
   name     = "${local.prefix}-migrate"
