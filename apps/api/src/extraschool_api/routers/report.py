@@ -23,6 +23,7 @@ from extraschool_api.api.deps import Principal, require
 from extraschool_api.api.envelope import Envelope, envelope
 from extraschool_api.db import SessionDep
 from extraschool_api.security.permissions import Permission
+from extraschool_api.services import audit
 from extraschool_api.services import report as service
 from extraschool_api.services.results import STATUS_WORDS
 from extraschool_api.services.rubrics import class_label
@@ -188,6 +189,14 @@ async def report_xlsx(
     name, data = await service.report_xlsx(
         session, evaluation_id, the_filters, describe=describe(the_filters)
     )
+    audit.note(
+        session,
+        "export.report",
+        evaluation_id=evaluation_id,
+        target=name,
+        filters=describe(the_filters) or None,
+    )
+    await session.commit()
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

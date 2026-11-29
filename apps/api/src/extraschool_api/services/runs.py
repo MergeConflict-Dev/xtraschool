@@ -47,6 +47,7 @@ from sqlalchemy import (
     Uuid,
     and_,
     case,
+    cast,
     exists,
     func,
     literal,
@@ -73,7 +74,7 @@ from extraschool_api.models.scoring_run import (
 )
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
-from extraschool_api.services import intake, scoring
+from extraschool_api.services import audit, intake, scoring
 from extraschool_api.services.rubrics import class_key, class_label
 from extraschool_api.services.scorer import ScorerProvider, ScorerReplyInvalid, build_scorer
 from extraschool_api.services.storage import ObjectStore
@@ -162,7 +163,9 @@ def _states(
             else_=null(),
         )
     else:
-        current = null()
+        # Typed, or Postgres reads a bare NULL as text and the human check's
+        # join on it fails for a contest that has sheets but no papers yet.
+        current = cast(null(), Uuid)
 
     other = aliased(Entry)
     duplicate = (
@@ -494,6 +497,17 @@ async def start(
         ScoringRunItem(run_id=run.id, entry_id=entry_id, status=ItemStatus.PENDING.value)
         for entry_id in entry_ids
     )
+    audit.note(
+        db,
+        "run.started",
+        evaluation_id=evaluation_id,
+        target=folder.name if folder else None,
+        kind=kind.value,
+        submissions=run.total,
+        sheets=pages,
+        quoted_usd=run.quoted_usd,
+        model=scorer.model,
+    )
     await db.commit()
     log.info("scoring_run_started", run_id=str(run.id), kind=kind.value, total=run.total)
 
@@ -515,6 +529,14 @@ async def stop(
             finished_at=datetime.now(UTC),
         )
     )
+    if stopped.rowcount:  # type: ignore[attr-defined]
+        audit.note(
+            db,
+            "run.stopped",
+            evaluation_id=evaluation_id,
+            marked=run.scored,
+            of=run.total,
+        )
     await db.commit()
     if stopped.rowcount:  # type: ignore[attr-defined]
         log.info("scoring_run_stopped", run_id=str(run.id))

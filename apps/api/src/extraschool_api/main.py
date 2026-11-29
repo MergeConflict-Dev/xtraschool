@@ -21,8 +21,10 @@ from extraschool_api.api.middleware import RequestContextMiddleware, configure_l
 from extraschool_api.api.security_headers import SecurityHeadersMiddleware
 from extraschool_api.db import dispose_engine, init_engine
 from extraschool_api.routers import (
+    audit,
     auth,
     batches,
+    dashboard,
     entries,
     evaluate,
     evaluations,
@@ -195,6 +197,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(human_check.router, prefix=settings.api_prefix)
     app.include_router(results.router, prefix=settings.api_prefix)
     app.include_router(report.router, prefix=settings.api_prefix)
+    app.include_router(audit.router, prefix=settings.api_prefix)
+    app.include_router(dashboard.router, prefix=settings.api_prefix)
     app.include_router(users.router, prefix=settings.api_prefix)
     app.include_router(words.router, prefix=settings.api_prefix)
     # Not in the OpenAPI schema: Cloud Tasks calls this, never a browser.

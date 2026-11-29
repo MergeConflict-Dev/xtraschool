@@ -47,6 +47,7 @@ from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
 from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.student import Student
+from extraschool_api.services import audit
 from extraschool_api.services.labels import parse_payload
 from extraschool_api.services.storage import (
     ObjectStore,
@@ -198,6 +199,13 @@ async def mark_uploaded(
 
     batch.size_bytes = size
     batch.status = BatchStatus.QUEUED.value
+    audit.note(
+        db,
+        "bundle.uploaded",
+        evaluation_id=evaluation_id,
+        target=batch.filename,
+        megabytes=round(size / 1048576, 1),
+    )
     await db.commit()
     await queue.enqueue(
         "read_batch", {"batch_id": str(batch_id), "start": 1}, key=f"read_batch:{batch_id}:1"

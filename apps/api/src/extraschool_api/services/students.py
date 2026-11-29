@@ -30,7 +30,7 @@ from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus
 from extraschool_api.models.folder import Folder, FolderKind
 from extraschool_api.models.student import Student
-from extraschool_api.services import reconcile
+from extraschool_api.services import audit, reconcile
 from extraschool_api.services import student_sheets as sheets
 
 log = structlog.get_logger()
@@ -280,6 +280,17 @@ async def import_master(
         if dry_run:
             await db.rollback()
         else:
+            audit.note(
+                db,
+                "master.uploaded",
+                evaluation_id=evaluation_id,
+                target=parsed.sheet,
+                added=report.added,
+                updated=report.updated,
+                rejected=report.rejected,
+                folders_added=report.folders_added,
+                rematched=report.rematched,
+            )
             await db.commit()
     except BaseException:
         await db.rollback()

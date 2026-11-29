@@ -69,7 +69,7 @@ from extraschool_api.models.review import (
 from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
-from extraschool_api.services import runs
+from extraschool_api.services import audit, runs
 from extraschool_api.services.rubrics import class_key, class_label
 from extraschool_core.handwriting import round3, total
 
@@ -134,6 +134,15 @@ async def set_rule(
     found.include_flagged = include_flagged
     found.sample_pct = sample_pct
     found.updated_by = by
+    audit.note(
+        db,
+        "check_rule.changed",
+        evaluation_id=evaluation_id,
+        top_n=top_n,
+        within=top_scope.value,
+        include_flagged=include_flagged,
+        sample_pct=sample_pct,
+    )
     await db.commit()
     log.info("human_check_rule_set", evaluation_id=str(evaluation_id), top_n=top_n)
     return found
@@ -607,6 +616,12 @@ async def accept(
 ) -> None:
     await _current(db, evaluation_id, entry_id, ai_result_id)
     _add(db, evaluation_id, entry_id, ai_result_id, ReviewAction.ACCEPTED, by=by)
+    audit.note(
+        db,
+        "mark.accepted",
+        evaluation_id=evaluation_id,
+        target=await audit.student_of(db, entry_id),
+    )
     await db.commit()
 
 
@@ -654,6 +669,15 @@ async def change(
                 by_id=by,
             )
         )
+    audit.note(
+        db,
+        "mark.accepted" if same else "mark.changed",
+        evaluation_id=evaluation_id,
+        target=await audit.student_of(db, entry_id),
+        ai_total=None if same else result.total,
+        total=None if same else total(list(given.values())),
+        reason=why,
+    )
     await db.commit()
     log.info("marks_reviewed", entry_id=str(entry_id), changed=not same)
 
@@ -672,6 +696,13 @@ async def flag(
     if why is None:
         raise _unprocessable("Say what the organiser should look at.")
     _add(db, evaluation_id, entry_id, ai_result_id, ReviewAction.FLAGGED, by=by, reason=why)
+    audit.note(
+        db,
+        "mark.flagged",
+        evaluation_id=evaluation_id,
+        target=await audit.student_of(db, entry_id),
+        reason=why,
+    )
     await db.commit()
 
 
@@ -761,6 +792,16 @@ async def _bulk(
     )
     # Counted from what came back: asyncpg reports no rowcount for INSERT ... SELECT.
     count = len(done.all())
+    if count:
+        audit.note(
+            db,
+            "marks.accepted_in_bulk"
+            if action is ReviewAction.ACCEPTED
+            else "marks.confirmed_in_bulk",
+            evaluation_id=evaluation_id,
+            target=folder.name if folder else None,
+            count=count,
+        )
     await db.commit()
     log.info("marks_bulk_reviewed", action=action.value, count=count, bulk_id=str(bulk_id))
     return count

@@ -27,6 +27,95 @@
         "title": "Acknowledged",
         "type": "object"
       },
+      "ActionOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "ActionOut",
+        "type": "object"
+      },
+      "ActivityOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "title": "Detail",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor_name",
+          "action",
+          "what",
+          "target",
+          "detail"
+        ],
+        "title": "ActivityOut",
+        "type": "object"
+      },
+      "ActorOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ActorOut",
+        "type": "object"
+      },
       "AssignIn": {
         "additionalProperties": false,
         "properties": {
@@ -54,6 +143,54 @@
           "entry_id"
         ],
         "title": "AssignedOut",
+        "type": "object"
+      },
+      "AttentionOut": {
+        "properties": {
+          "duplicates": {
+            "title": "Duplicates",
+            "type": "integer"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "integer"
+          },
+          "missing": {
+            "title": "Missing",
+            "type": "integer"
+          },
+          "no_code": {
+            "title": "No Code",
+            "type": "integer"
+          },
+          "no_paper": {
+            "title": "No Paper",
+            "type": "integer"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "integer"
+          },
+          "to_check": {
+            "title": "To Check",
+            "type": "integer"
+          },
+          "unknown": {
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "missing",
+          "duplicates",
+          "unknown",
+          "no_code",
+          "no_paper",
+          "stale",
+          "to_check",
+          "flagged"
+        ],
+        "title": "AttentionOut",
         "type": "object"
       },
       "AudioProgressOut": {
@@ -88,6 +225,95 @@
           "done"
         ],
         "title": "AudioProgressOut",
+        "type": "object"
+      },
+      "AuditLineOut": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "actor_name": {
+            "title": "Actor Name",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "title": "Detail",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor_id",
+          "actor_name",
+          "action",
+          "what",
+          "target",
+          "detail"
+        ],
+        "title": "AuditLineOut",
+        "type": "object"
+      },
+      "AuditOptionsOut": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "actors": {
+            "items": {
+              "$ref": "#/components/schemas/ActorOut"
+            },
+            "title": "Actors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "actors",
+          "actions"
+        ],
+        "title": "AuditOptionsOut",
         "type": "object"
       },
       "BatchDetailOut": {
@@ -448,6 +674,39 @@
         "title": "ClassOut",
         "type": "object"
       },
+      "ClassProgressOut": {
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "marked": {
+            "title": "Marked",
+            "type": "integer"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "students",
+          "received",
+          "marked",
+          "checked"
+        ],
+        "title": "ClassProgressOut",
+        "type": "object"
+      },
       "CoordinatorTallyOut": {
         "properties": {
           "coordinator": {
@@ -591,6 +850,70 @@
           "guide"
         ],
         "title": "CriterionOut",
+        "type": "object"
+      },
+      "DashboardOut": {
+        "properties": {
+          "attention": {
+            "$ref": "#/components/schemas/AttentionOut"
+          },
+          "by_class": {
+            "items": {
+              "$ref": "#/components/schemas/ClassProgressOut"
+            },
+            "title": "By Class",
+            "type": "array"
+          },
+          "checked": {
+            "title": "Checked",
+            "type": "integer"
+          },
+          "in_check": {
+            "title": "In Check",
+            "type": "integer"
+          },
+          "marked": {
+            "title": "Marked",
+            "type": "integer"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "recent": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ActivityOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recent"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/RuleOut"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "students",
+          "received",
+          "marked",
+          "checked",
+          "by_class",
+          "attention",
+          "rule",
+          "in_check",
+          "recent"
+        ],
+        "title": "DashboardOut",
         "type": "object"
       },
       "DeviceDetail": {
@@ -931,6 +1254,21 @@
         "title": "Envelope[AudioProgressOut]",
         "type": "object"
       },
+      "Envelope_AuditOptionsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AuditOptionsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[AuditOptionsOut]",
+        "type": "object"
+      },
       "Envelope_BatchDetailOut_": {
         "properties": {
           "data": {
@@ -974,6 +1312,21 @@
           "data"
         ],
         "title": "Envelope[BulkOut]",
+        "type": "object"
+      },
+      "Envelope_DashboardOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/DashboardOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[DashboardOut]",
         "type": "object"
       },
       "Envelope_DeviceDetail_": {
@@ -3322,6 +3675,25 @@
           "other_name"
         ],
         "title": "PageReadOut",
+        "type": "object"
+      },
+      "Page_AuditLineOut_": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AuditLineOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Page[AuditLineOut]",
         "type": "object"
       },
       "Page_CardOut_": {
@@ -7143,6 +7515,332 @@
         ]
       }
     },
+    "/api/evaluations/{evaluation_id}/audit": {
+      "get": {
+        "operationId": "audit_lines",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "One person's lines.",
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One person's lines.",
+              "title": "Actor"
+            }
+          },
+          {
+            "description": "An action, or a family of them: \"mark\".",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An action, or a family of them: \"mark\".",
+              "title": "Action"
+            }
+          },
+          {
+            "description": "From this day.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From this day.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "To this day, inclusive.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "To this day, inclusive.",
+              "title": "To"
+            }
+          },
+          {
+            "description": "Who or what it was about.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Who or what it was about.",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AuditLineOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "What was done to this contest",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/audit.csv": {
+      "get": {
+        "operationId": "audit_csv",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "One person's lines.",
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One person's lines.",
+              "title": "Actor"
+            }
+          },
+          {
+            "description": "An action, or a family of them: \"mark\".",
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 60,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An action, or a family of them: \"mark\".",
+              "title": "Action"
+            }
+          },
+          {
+            "description": "From this day.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "From this day.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "To this day, inclusive.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "To this day, inclusive.",
+              "title": "To"
+            }
+          },
+          {
+            "description": "Who or what it was about.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "Who or what it was about.",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The audit log as CSV",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/audit/options": {
+      "get": {
+        "operationId": "audit_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_AuditOptionsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Who and what the audit log can be filtered by",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
     "/api/evaluations/{evaluation_id}/batches": {
       "get": {
         "operationId": "list_batches",
@@ -9360,6 +10058,49 @@
           }
         },
         "summary": "Upload the student master",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/overview": {
+      "get": {
+        "operationId": "contest_overview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_DashboardOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The contest's Overview",
         "tags": [
           "evaluation"
         ]

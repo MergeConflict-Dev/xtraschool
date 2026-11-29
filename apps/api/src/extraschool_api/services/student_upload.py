@@ -39,6 +39,7 @@ from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Module
 from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.student import Student
+from extraschool_api.services import audit
 from extraschool_api.services.intake import (
     RENDER_LONG_SIDE,
     THUMB_PX,
@@ -361,6 +362,17 @@ async def _save(
     db.add(entry)
     await db.flush()
 
+    audit.note(
+        db,
+        "sheets.assigned_against_label" if overridden else "sheets.uploaded",
+        evaluation_id=evaluation_id,
+        target=f"{student.name} ({student.reg_no})",
+        file=filename,
+        pages=len(pages),
+        labels=[f"page {p.number}: {p.reg_no or p.seen}" for p in pages if p.seen != "this_student"]
+        or None,
+        duplicate=duplicate or None,
+    )
     for page in pages:
         db.add(
             Sheet(

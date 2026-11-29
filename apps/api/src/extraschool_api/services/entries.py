@@ -58,6 +58,7 @@ from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
 from extraschool_api.models.intake import Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.student import Student
+from extraschool_api.services import audit
 from extraschool_api.services.storage import ObjectStore
 
 log = structlog.get_logger()
@@ -316,6 +317,13 @@ async def delete_entry(db: AsyncSession, evaluation_id: uuid.UUID, entry_id: uui
     await _open(db, evaluation_id)
     entry = await _entry(db, evaluation_id, entry_id)
     await _lock(db, entry.student_id)
+    audit.note(
+        db,
+        "submission.removed",
+        evaluation_id=evaluation_id,
+        target=await audit.student_of(db, entry.id),
+        pages=entry.sheet_count,
+    )
     await _drop(db, entry)
     await _settle(db, evaluation_id, entry.student_id)
     await db.commit()
@@ -341,6 +349,13 @@ async def keep_entry(db: AsyncSession, evaluation_id: uuid.UUID, entry_id: uuid.
         await _drop(db, other)
         removed += 1
     entry.duplicate = False
+    audit.note(
+        db,
+        "submission.kept",
+        evaluation_id=evaluation_id,
+        target=await audit.student_of(db, entry.id),
+        removed=removed,
+    )
     await db.commit()
     log.info("entry_kept", entry_id=str(entry_id), removed=removed)
     return entry
@@ -356,6 +371,14 @@ async def delete_sheet(db: AsyncSession, evaluation_id: uuid.UUID, sheet_id: uui
             ErrorCode.CONFLICT,
             "That page is part of a student's submission. Remove the submission instead.",
         )
+    audit.note(
+        db,
+        "page.removed",
+        evaluation_id=evaluation_id,
+        target=f"page {sheet.page_number}",
+        reading=sheet.reading,
+        reg_no=sheet.reg_no,
+    )
     await db.delete(sheet)
     await db.commit()
     log.info("sheet_removed", sheet_id=str(sheet_id))
@@ -408,6 +431,14 @@ async def assign_sheet(
     sheet.entry_id = entry.id
     sheet.student_id = student.id
     sheet.joined_by = "person"
+    audit.note(
+        db,
+        "page.assigned",
+        evaluation_id=evaluation_id,
+        target=f"{student.name} ({student.reg_no})",
+        page=sheet.page_number,
+        label=sheet.reg_no or sheet.reading,
+    )
     await db.commit()
     log.info("sheet_assigned", sheet_id=str(sheet_id), entry_id=str(entry.id))
     return entry

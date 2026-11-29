@@ -1,4 +1,10 @@
-import type { EvaluationOut, FolderNode, MasterReportOut, Role } from '@extraschool/api-client'
+import type {
+  DashboardOut,
+  EvaluationOut,
+  FolderNode,
+  MasterReportOut,
+  Role,
+} from '@extraschool/api-client'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
@@ -48,17 +54,51 @@ const TAMIL_NADU = folder('f-1', 'TAMIL NADU', 'state', 29, [
   ]),
 ])
 
+function aDashboard(overrides: Partial<DashboardOut> = {}): DashboardOut {
+  return {
+    students: 0,
+    received: 0,
+    marked: 0,
+    checked: 0,
+    by_class: [],
+    attention: {
+      missing: 0,
+      duplicates: 0,
+      unknown: 0,
+      no_code: 0,
+      no_paper: 0,
+      stale: 0,
+      to_check: 0,
+      flagged: 0,
+    },
+    rule: { top_n: 10, top_scope: 'class', include_flagged: true, sample_pct: 5 },
+    in_check: 0,
+    recent: null,
+    ...overrides,
+  }
+}
+
 function renderOverview({
   contest = aContest(),
   tree = [] as FolderNode[],
   roles = ['admin'],
-}: { contest?: EvaluationOut; tree?: FolderNode[]; roles?: Role[] } = {}) {
+  dashboard = aDashboard(),
+}: {
+  contest?: EvaluationOut
+  tree?: FolderNode[]
+  roles?: Role[]
+  dashboard?: DashboardOut
+} = {}) {
   signedInAs(aUser({ roles }))
   vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({
     data: contest,
     meta: { request_id: null },
   })
   vi.spyOn(api.evaluation, 'getTree').mockResolvedValue({ data: tree, meta: { request_id: null } })
+  vi.spyOn(api.evaluation, 'contestOverview').mockResolvedValue({
+    data: dashboard,
+    meta: { request_id: null },
+  })
   return renderApp(
     <Routes>
       <Route element={<RequireAuth />}>
@@ -317,5 +357,83 @@ describe('students by school', () => {
     await user.selectOptions(screen.getByLabelText('State'), 'k-1')
     expect(screen.queryByRole('button', { name: /Karnataka/ })).toBeNull()
     expect(screen.getByRole('button', { name: /Kerala/ })).toBeVisible()
+  })
+})
+
+describe('overview progress (PT-037)', () => {
+  const BUSY = aDashboard({
+    students: 30,
+    received: 5,
+    marked: 2,
+    checked: 1,
+    by_class: [
+      { label: 'LKG', students: 23, received: 4, marked: 1, checked: 0 },
+      { label: 'Class V', students: 7, received: 1, marked: 1, checked: 1 },
+    ],
+    attention: {
+      missing: 25,
+      duplicates: 2,
+      unknown: 0,
+      no_code: 1,
+      no_paper: 0,
+      stale: 0,
+      to_check: 1,
+      flagged: 0,
+    },
+    in_check: 2,
+    recent: [
+      {
+        id: 7,
+        at: '2026-11-28T10:30:00Z',
+        actor_name: 'Asha Organiser',
+        action: 'mark.changed',
+        what: 'Mark changed',
+        target: 'NILA S (ADW1002)',
+        detail: {},
+      },
+    ],
+  })
+
+  it('lists only what needs attention, each with the way to fix it', async () => {
+    renderOverview({ tree: [TAMIL_NADU], dashboard: BUSY })
+    const section = await screen.findByRole('region', { name: /Needs attention/ })
+    const cards = within(section).getAllByRole('listitem')
+    expect(cards).toHaveLength(4)
+    expect(within(section).getByText('students have no sheet').closest('li')).toHaveTextContent(
+      '25',
+    )
+    expect(within(section).getByRole('link', { name: 'See who →' })).toHaveAttribute(
+      'href',
+      '/evaluations/e-1/students?status=missing',
+    )
+    expect(within(section).getByRole('link', { name: 'Resolve →' })).toHaveAttribute(
+      'href',
+      '/evaluations/e-1/entries?kind=duplicate',
+    )
+    expect(within(section).queryByText(/unknown label/)).toBeNull()
+  })
+
+  it('shows progress overall and by class, the check rule and recent activity', async () => {
+    renderOverview({ tree: [TAMIL_NADU], dashboard: BUSY })
+    const figures = await screen.findByRole('group', { name: 'Progress of the contest' })
+    expect(figures).toHaveTextContent('Sheets received5 · 17% of students')
+    expect(figures).toHaveTextContent('Checked by a person1 · 50% of marked')
+    expect(screen.getByRole('meter', { name: 'LKG received' })).toHaveAttribute(
+      'aria-valuenow',
+      '4',
+    )
+    expect(screen.getByText(/A person checks the top 10 per class/)).toBeVisible()
+    expect(screen.getByText(/NILA S \(ADW1002\)/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'See all in Audit' })).toBeVisible()
+  })
+
+  it('says when nothing needs attention, and hides activity from non-admins', async () => {
+    renderOverview({
+      tree: [TAMIL_NADU],
+      roles: ['organiser'],
+      dashboard: aDashboard({ students: 30, received: 30, recent: null }),
+    })
+    expect(await screen.findByText(/Nothing needs attention/)).toBeVisible()
+    expect(screen.queryByText('Recent activity')).toBeNull()
   })
 })

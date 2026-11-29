@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.folder import Folder, FolderKind
 from extraschool_api.models.student import Student
+from extraschool_api.services import audit
 from extraschool_api.services import evaluations as evaluation_service
 from extraschool_api.services.students import count_in_folder
 
@@ -228,6 +229,7 @@ async def create_folder(
     db.add(folder)
     await db.flush()
     folder.path = parent.child_path(folder.id) if parent else f"/{folder.id}/"
+    audit.note(db, "folder.added", evaluation_id=evaluation_id, target=name, kind=folder.kind)
     await db.commit()
     await db.refresh(folder)
     log.info("folder_created", folder_id=str(folder.id), depth=depth)
@@ -251,6 +253,15 @@ async def rename_folder(
     ):
         raise _conflict(name)
 
+    if folder.name != name:
+        audit.note(
+            db,
+            "folder.renamed",
+            evaluation_id=evaluation_id,
+            target=name,
+            was=folder.name,
+            kind=folder.kind,
+        )
     folder.name = name
     # Students carry their state and school as text, for labels and QR
     # codes, so renaming those folders renames them too -- or a label would
@@ -305,6 +316,9 @@ async def delete_folder(db: AsyncSession, evaluation_id: uuid.UUID, folder_id: u
             f"{folder.name} still holds {students} student(s) from the master.",
         )
 
+    audit.note(
+        db, "folder.removed", evaluation_id=evaluation_id, target=folder.name, kind=folder.kind
+    )
     await db.delete(folder)
     await db.commit()
     log.info("folder_deleted", folder_id=str(folder_id))

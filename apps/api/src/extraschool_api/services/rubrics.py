@@ -39,6 +39,7 @@ from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Modu
 from extraschool_api.models.intake import Entry
 from extraschool_api.models.rubric import MAX_PAPER_NAME, AiResult, Rubric, RubricVersion
 from extraschool_api.models.student import Student
+from extraschool_api.services import audit
 from extraschool_api.services.student_sheets import read_class
 
 MAX_CRITERIA = 12
@@ -266,6 +267,7 @@ async def create(
 ) -> PaperState:
     await _open_locked(db, evaluation_id)
     rubric_id = await _create(db, evaluation_id, given, saved_by)
+    audit.note(db, "paper.added", evaluation_id=evaluation_id, target=given.name)
     await db.commit()
     return await paper(db, evaluation_id, rubric_id)
 
@@ -302,12 +304,14 @@ async def update(
     await _open_locked(db, evaluation_id)
     rubric = await _rubric(db, evaluation_id, rubric_id)
     name, classes, criteria = await _validate(db, evaluation_id, given, rubric_id=rubric.id)
+    was_name, was_classes = rubric.name, list(rubric.classes)
     rubric.name = name
     rubric.classes = classes
 
     made = False
     version = await _current(db, rubric.id)
-    if version.criteria != criteria:
+    criteria_changed = version.criteria != criteria
+    if criteria_changed:
         if await _scored(db, version.id) == 0:
             version.criteria = criteria
             version.saved_by = saved_by
@@ -323,6 +327,20 @@ async def update(
                 )
             )
             made = True
+    changed = {
+        "name": [was_name, name] if was_name != name else None,
+        "classes": [was_classes, list(classes)] if was_classes != list(classes) else None,
+        "criteria": True if criteria_changed else None,
+    }
+    if any(value is not None for value in changed.values()):
+        audit.note(
+            db,
+            "paper.changed",
+            evaluation_id=evaluation_id,
+            target=name,
+            changed={key: value for key, value in changed.items() if value is not None},
+            new_version=made or None,
+        )
     await db.commit()
     return await paper(db, evaluation_id, rubric.id), made
 
@@ -343,6 +361,7 @@ async def remove(db: AsyncSession, evaluation_id: uuid.UUID, rubric_id: uuid.UUI
             f"Sheets have been marked on “{rubric.name}”, so it cannot be removed. "
             "Change its criteria instead."
         )
+    audit.note(db, "paper.removed", evaluation_id=evaluation_id, target=rubric.name)
     await db.execute(delete(Rubric).where(Rubric.id == rubric.id))
     await db.commit()
 
@@ -358,6 +377,12 @@ async def load_standard(
         raise conflict("This contest already has papers. Add or change them one at a time.")
     for given in standard:
         await _create(db, evaluation_id, given, saved_by)
+    audit.note(
+        db,
+        "paper.standard_loaded",
+        evaluation_id=evaluation_id,
+        papers=[given.name for given in standard],
+    )
     await db.commit()
     return await overview(db, evaluation_id)
 

@@ -39,6 +39,7 @@ from extraschool_api.api.pagination import (
 )
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
 from extraschool_api.repositories import evaluations as repo
+from extraschool_api.services import audit
 
 log = structlog.get_logger()
 
@@ -183,6 +184,15 @@ async def create_evaluation(
         created_by_id=created_by,
     )
     db.add(evaluation)
+    await db.flush()
+    audit.note(
+        db,
+        "contest.created",
+        evaluation_id=evaluation.id,
+        target=f"{name} {year}",
+        module=module.value,
+        theme=theme,
+    )
     await db.commit()
     await db.refresh(evaluation)
     log.info("evaluation_created", evaluation_id=str(evaluation.id), module=module.value)
@@ -214,6 +224,12 @@ async def update_evaluation(
             f"{evaluation.name} is archived. Reopen it before changing anything.",
         )
 
+    before = {
+        "name": evaluation.name,
+        "year": evaluation.year,
+        "theme": evaluation.theme,
+        "description": evaluation.description,
+    }
     next_name = " ".join(name.split()) if name is not None else evaluation.name
     next_year = year if year is not None else evaluation.year
     renamed = (next_name, next_year) != (evaluation.name, evaluation.year)
@@ -236,6 +252,21 @@ async def update_evaluation(
             )
         evaluation.theme = theme
 
+    after = {
+        "name": evaluation.name,
+        "year": evaluation.year,
+        "theme": evaluation.theme,
+        "description": evaluation.description,
+    }
+    changed = {key: [before[key], after[key]] for key in before if before[key] != after[key]}
+    if changed:
+        audit.note(
+            db,
+            "contest.edited",
+            evaluation_id=evaluation.id,
+            target=f"{evaluation.name} {evaluation.year}",
+            changed=changed,
+        )
     await db.commit()
     await db.refresh(evaluation)
     return evaluation
@@ -254,6 +285,7 @@ async def finalise(db: AsyncSession, evaluation_id: uuid.UUID) -> Evaluation:
 
     evaluation.status = EvaluationStatus.FINALISED.value
     evaluation.finalised_at = datetime.now(UTC)
+    audit.note(db, "contest.finalised", evaluation_id=evaluation.id, target=evaluation.name)
     await db.commit()
     await db.refresh(evaluation)
     log.info("evaluation_finalised", evaluation_id=str(evaluation.id))
@@ -272,9 +304,11 @@ async def archive(db: AsyncSession, evaluation_id: uuid.UUID) -> Evaluation:
     if evaluation.status == EvaluationStatus.ARCHIVED.value:
         return evaluation
 
+    was = evaluation.status
     evaluation.status = EvaluationStatus.ARCHIVED.value
     evaluation.archived_at = datetime.now(UTC)
     evaluation.finalised_at = None
+    audit.note(db, "contest.archived", evaluation_id=evaluation.id, target=evaluation.name, was=was)
     await db.commit()
     await db.refresh(evaluation)
     log.info("evaluation_archived", evaluation_id=str(evaluation.id))
@@ -300,9 +334,11 @@ async def reopen(db: AsyncSession, evaluation_id: uuid.UUID) -> Evaluation:
         if clash is not None:
             raise _conflict(evaluation.name, evaluation.year)
 
+    was = evaluation.status
     evaluation.status = EvaluationStatus.OPEN.value
     evaluation.finalised_at = None
     evaluation.archived_at = None
+    audit.note(db, "contest.reopened", evaluation_id=evaluation.id, target=evaluation.name, was=was)
     await db.commit()
     await db.refresh(evaluation)
     log.info("evaluation_reopened", evaluation_id=str(evaluation.id))

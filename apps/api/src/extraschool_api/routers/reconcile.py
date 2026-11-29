@@ -23,6 +23,7 @@ from extraschool_api.api.envelope import Envelope, Page, PageMeta, envelope
 from extraschool_api.db import SessionDep
 from extraschool_api.models.student import Student
 from extraschool_api.security.permissions import Permission
+from extraschool_api.services import audit
 from extraschool_api.services import reconcile as service
 
 router = APIRouter(prefix="/evaluations/{evaluation_id}", tags=["evaluation"])
@@ -195,6 +196,14 @@ async def students_csv(
         filters,
         with_mobile=principal.can(Permission.STUDENTS_WRITE),
     )
+    audit.note(
+        session,
+        "export.students",
+        evaluation_id=evaluation_id,
+        target=name,
+        with_mobiles=principal.can(Permission.STUDENTS_WRITE) or None,
+    )
+    await session.commit()
     return Response(
         data,
         media_type="text/csv; charset=utf-8",

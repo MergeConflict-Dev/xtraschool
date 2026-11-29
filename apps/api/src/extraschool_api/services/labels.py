@@ -50,6 +50,7 @@ from extraschool_api.models.evaluation import Evaluation
 from extraschool_api.models.print_run import PrintRun
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
+from extraschool_api.services import audit
 from extraschool_api.services.student_sheets import read_class
 
 log = structlog.get_logger()
@@ -477,6 +478,15 @@ async def print_labels(
             copies=copies,
             pages=pages,
         )
+    )
+    audit.note(
+        db,
+        "labels.printed",
+        evaluation_id=evaluation_id,
+        target=" · ".join(chosen.as_dict().values()) or "Everyone",
+        students=len(students),
+        copies=copies,
+        sheets=pages,
     )
     await db.commit()
     log.info(

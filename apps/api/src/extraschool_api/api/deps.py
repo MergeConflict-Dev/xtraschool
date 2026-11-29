@@ -34,6 +34,7 @@ from extraschool_api.security.authorize import (
 )
 from extraschool_api.security.permissions import Permission, allows, permissions_for
 from extraschool_api.security.tokens import tokens_equal
+from extraschool_api.services import audit
 from extraschool_api.services import auth as auth_service
 from extraschool_api.services.mail import Mailer, get_mailer
 from extraschool_api.services.storage import ObjectStore, build_object_store
@@ -271,6 +272,14 @@ def require(permission: Permission) -> Callable[..., Awaitable[Principal]]:
             )
 
         structlog.contextvars.bind_contextvars(roles=sorted(role.value for role in roles))
+        # Whatever this request changes is written to the audit log as this
+        # person's doing (SH-015); services say what, not who.
+        audit.bind(
+            db,
+            user_id=user.id,
+            name=user.name,
+            request_id=getattr(request.state, "request_id", None),
+        )
         return principal
 
     return dependency

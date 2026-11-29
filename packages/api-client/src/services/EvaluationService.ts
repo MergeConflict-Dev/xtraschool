@@ -9,9 +9,11 @@ import type { Body_upload_master } from '../models/Body_upload_master';
 import type { Body_upload_student_sheets } from '../models/Body_upload_student_sheets';
 import type { Envelope_Acknowledged_ } from '../models/Envelope_Acknowledged_';
 import type { Envelope_AssignedOut_ } from '../models/Envelope_AssignedOut_';
+import type { Envelope_AuditOptionsOut_ } from '../models/Envelope_AuditOptionsOut_';
 import type { Envelope_BatchDetailOut_ } from '../models/Envelope_BatchDetailOut_';
 import type { Envelope_BatchOut_ } from '../models/Envelope_BatchOut_';
 import type { Envelope_BulkOut_ } from '../models/Envelope_BulkOut_';
+import type { Envelope_DashboardOut_ } from '../models/Envelope_DashboardOut_';
 import type { Envelope_EntryCountsOut_ } from '../models/Envelope_EntryCountsOut_';
 import type { Envelope_EntryOut_ } from '../models/Envelope_EntryOut_';
 import type { Envelope_EvaluateOut_ } from '../models/Envelope_EvaluateOut_';
@@ -47,6 +49,7 @@ import type { FolderIn } from '../models/FolderIn';
 import type { FolderPatch } from '../models/FolderPatch';
 import type { MarksIn } from '../models/MarksIn';
 import type { Module } from '../models/Module';
+import type { Page_AuditLineOut_ } from '../models/Page_AuditLineOut_';
 import type { Page_CardOut_ } from '../models/Page_CardOut_';
 import type { Page_EntryScoreOut_ } from '../models/Page_EntryScoreOut_';
 import type { Page_EvaluationOut_ } from '../models/Page_EvaluationOut_';
@@ -236,6 +239,139 @@ export class EvaluationService {
     return this.httpRequest.request({
       method: 'POST',
       url: '/api/evaluations/{evaluation_id}/archive',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * What was done to this contest
+   * @returns Page_AuditLineOut_ Successful Response
+   * @throws ApiError
+   */
+  public auditLines({
+    evaluationId,
+    page = 1,
+    pageSize = 50,
+    actor,
+    action,
+    from,
+    to,
+    q = '',
+  }: {
+    evaluationId: string,
+    page?: number,
+    pageSize?: number,
+    /**
+     * One person's lines.
+     */
+    actor?: (string | null),
+    /**
+     * An action, or a family of them: "mark".
+     */
+    action?: (string | null),
+    /**
+     * From this day.
+     */
+    from?: (string | null),
+    /**
+     * To this day, inclusive.
+     */
+    to?: (string | null),
+    /**
+     * Who or what it was about.
+     */
+    q?: string,
+  }): CancelablePromise<Page_AuditLineOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/audit',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'page': page,
+        'page_size': pageSize,
+        'actor': actor,
+        'action': action,
+        'from': from,
+        'to': to,
+        'q': q,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The audit log as CSV
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public auditCsv({
+    evaluationId,
+    actor,
+    action,
+    from,
+    to,
+    q = '',
+  }: {
+    evaluationId: string,
+    /**
+     * One person's lines.
+     */
+    actor?: (string | null),
+    /**
+     * An action, or a family of them: "mark".
+     */
+    action?: (string | null),
+    /**
+     * From this day.
+     */
+    from?: (string | null),
+    /**
+     * To this day, inclusive.
+     */
+    to?: (string | null),
+    /**
+     * Who or what it was about.
+     */
+    q?: string,
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/audit.csv',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'actor': actor,
+        'action': action,
+        'from': from,
+        'to': to,
+        'q': q,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Who and what the audit log can be filtered by
+   * @returns Envelope_AuditOptionsOut_ Successful Response
+   * @throws ApiError
+   */
+  public auditOptions({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_AuditOptionsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/audit/options',
       path: {
         'evaluation_id': evaluationId,
       },
@@ -1179,6 +1315,27 @@ export class EvaluationService {
       },
       formData: formData,
       mediaType: 'multipart/form-data',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The contest's Overview
+   * @returns Envelope_DashboardOut_ Successful Response
+   * @throws ApiError
+   */
+  public contestOverview({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_DashboardOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/overview',
+      path: {
+        'evaluation_id': evaluationId,
+      },
       errors: {
         422: `Validation Error`,
       },

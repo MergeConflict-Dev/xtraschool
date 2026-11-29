@@ -22,6 +22,7 @@ from extraschool_api.api.deps import Principal, require
 from extraschool_api.api.envelope import Envelope, envelope
 from extraschool_api.db import SessionDep
 from extraschool_api.security.permissions import Permission
+from extraschool_api.services import audit
 from extraschool_api.services import results as service
 
 router = APIRouter(prefix="/evaluations/{evaluation_id}", tags=["evaluation"])
@@ -143,6 +144,8 @@ async def results_xlsx(
     name, data = await service.results_xlsx(
         session, evaluation_id, rank_by=rank_by, folder_id=folder
     )
+    audit.note(session, "export.results", evaluation_id=evaluation_id, target=name)
+    await session.commit()
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

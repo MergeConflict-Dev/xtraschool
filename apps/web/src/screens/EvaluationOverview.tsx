@@ -14,6 +14,7 @@ import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { contestStepPath, contestSteps } from '../evaluations/contestSteps'
 import { MODULE_LABEL, STATUS_LABEL, STATUS_TONE } from '../evaluations/EvaluationTable'
+import { OverviewPanels } from '../evaluations/OverviewPanels'
 import { StudentsBySchool, studentTotals } from '../evaluations/StudentsBySchool'
 import { UploadMaster } from '../evaluations/UploadMaster'
 import {
@@ -184,6 +185,8 @@ export function EvaluationOverview() {
           if (path) void navigate(path)
         }}
       />
+
+      <OverviewPanels evaluationId={evaluationId} />
 
       <Card>
         <div className="es-panelHead">
