@@ -33,6 +33,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { api, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { ContestPage } from '../evaluations/ContestPage'
+import { Compare, type Pair, type Slot } from '../evaluations/HumanCheckCompare'
 import { ENTRIES_KEY, useEntry } from '../evaluations/useEntries'
 import {
   type QueueQuery,
@@ -89,6 +90,7 @@ const ACTIONS: Record<string, string> = {
  * sample -- and the screen walks through it: the queue on the left, the
  * sheet in the middle, the marks on the right. Accept the AI's marks, change
  * them with a reason, or flag the sheet for the organiser; keys A, N, P, F.
+ * Compare (PT-029) puts two side by side for the close calls.
  */
 export function EvaluationHumanCheck() {
   const { evaluationId = '' } = useParams()
@@ -396,6 +398,9 @@ function Workspace({
   const cards = useMemo(() => queue.data?.data ?? [], [queue.data])
   const total = queue.data?.meta?.total ?? 0
   const [picked, setSelected] = useState<string | null>(asked)
+  const [view, setView] = useState<'one' | 'compare'>('one')
+  const [pair, setPair] = useState<Pair>([null, null])
+  const [slot, setSlot] = useState<Slot>(1)
   const [acceptingAll, setAcceptingAll] = useState(false)
   const { acceptAll } = useHumanCheckActions(evaluationId)
   const flagRef = useRef<HTMLTextAreaElement>(null)
@@ -442,6 +447,7 @@ function Workspace({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (view === 'compare') return
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return
       const key = event.key.toLowerCase()
       if (key === 'n') step(1)
@@ -461,137 +467,200 @@ function Workspace({
     setSelected(null)
   }
 
+  /** Into Compare with the open submission and the one after it. */
+  const startCompare = () => {
+    const next = cards[index + 1] ?? cards[index - 1]
+    setPair([selected, next?.entry_id ?? null])
+    setSlot(1)
+    setView('compare')
+  }
+  /** A card from the queue fills the chosen side; on the other side already, the two swap. */
+  const pick = (entryId: string) => {
+    if (view === 'one') {
+      setSelected(entryId)
+      return
+    }
+    setPair((current) => {
+      const next: Pair = [...current]
+      const other = slot === 0 ? 1 : 0
+      if (next[other] === entryId) next[other] = next[slot]
+      next[slot] = entryId
+      return next
+    })
+  }
+  const openOne = (entryId: string) => {
+    setSelected(entryId)
+    setView('one')
+  }
+
   return (
-    <div className="es-hc">
-      <Card flush className="es-hc__queue">
-        <div className="es-hc__queueTools">
-          <div className="es-people__search es-hc__search">
-            {' '}
-            <SearchBox
-              value={query.q}
-              onSearch={(q) => set({ q })}
-              placeholder="Name, REG NO or school"
-            />
-          </div>
-          <div className="es-viewSwitch es-hc__shows" role="tablist" aria-label="Show">
-            {SHOWS.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                role="tab"
-                aria-selected={query.show === s.key}
-                onClick={() => set({ show: s.key })}
+    <>
+      <div className="es-viewSwitch es-hc__modes" role="tablist" aria-label="View">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'one'}
+          onClick={() => setView('one')}
+        >
+          One at a time
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'compare'}
+          onClick={() => {
+            if (view !== 'compare') startCompare()
+          }}
+        >
+          Compare two
+        </button>
+      </div>
+      <div className="es-hc" data-view={view}>
+        <Card flush className="es-hc__queue">
+          <div className="es-hc__queueTools">
+            <div className="es-people__search es-hc__search">
+              {' '}
+              <SearchBox
+                value={query.q}
+                onSearch={(q) => set({ q })}
+                placeholder="Name, REG NO or school"
+              />
+            </div>
+            <div className="es-viewSwitch es-hc__shows" role="tablist" aria-label="Show">
+              {SHOWS.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={query.show === s.key}
+                  onClick={() => set({ show: s.key })}
+                >
+                  {s.label} <span className="es-hc__count">{N.format(s.count(data.summary))}</span>
+                </button>
+              ))}
+            </div>
+            <div className="es-hc__selects">
+              <Select
+                label="Why"
+                value={query.why ?? ''}
+                onChange={(event) => set({ why: (event.target.value || null) as Why | null })}
               >
-                {s.label} <span className="es-hc__count">{N.format(s.count(data.summary))}</span>
-              </button>
-            ))}
+                <option value="">Any reason</option>
+                <option value="top">Top of {SCOPE[data.rule.top_scope]}</option>
+                <option value="ai_flag">Flagged by the AI</option>
+                <option value="sample">Sample</option>
+              </Select>
+              <Select
+                label="Sort"
+                value={query.sort}
+                onChange={(event) => set({ sort: event.target.value as Sort })}
+              >
+                <option value="score">Highest marks first</option>
+                <option value="name">Name</option>
+                <option value="school">School</option>
+              </Select>
+            </div>
+            {mayCheck && data.summary.acceptable > 0 && (
+              <Button size="sm" variant="soft" onClick={() => setAcceptingAll(true)}>
+                Accept all AI marks · {N.format(data.summary.acceptable)}
+              </Button>
+            )}
           </div>
-          <div className="es-hc__selects">
-            <Select
-              label="Why"
-              value={query.why ?? ''}
-              onChange={(event) => set({ why: (event.target.value || null) as Why | null })}
-            >
-              <option value="">Any reason</option>
-              <option value="top">Top of {SCOPE[data.rule.top_scope]}</option>
-              <option value="ai_flag">Flagged by the AI</option>
-              <option value="sample">Sample</option>
-            </Select>
-            <Select
-              label="Sort"
-              value={query.sort}
-              onChange={(event) => set({ sort: event.target.value as Sort })}
-            >
-              <option value="score">Highest marks first</option>
-              <option value="name">Name</option>
-              <option value="school">School</option>
-            </Select>
-          </div>
-          {mayCheck && data.summary.acceptable > 0 && (
-            <Button size="sm" variant="soft" onClick={() => setAcceptingAll(true)}>
-              Accept all AI marks · {N.format(data.summary.acceptable)}
-            </Button>
+
+          {queue.isError ? (
+            <p className="es-notice" role="alert">
+              {errorMessage(queue.error, 'The queue could not be loaded.')}
+            </p>
+          ) : cards.length === 0 ? (
+            <p className="es-tiles__empty es-muted">
+              {queue.isPending
+                ? 'Loading…'
+                : query.show === 'to_check' && !query.q && !query.why
+                  ? 'Nothing left to check.'
+                  : 'No submission matches.'}
+            </p>
+          ) : (
+            <ol className="es-hc__cards" aria-label="Submissions to check">
+              {cards.map((card) => (
+                <li key={card.entry_id}>
+                  <QueueCard
+                    card={card}
+                    selected={
+                      view === 'one' ? card.entry_id === selected : pair.includes(card.entry_id)
+                    }
+                    {...(view === 'compare' && pair.includes(card.entry_id)
+                      ? { letter: pair[0] === card.entry_id ? 'A' : 'B' }
+                      : {})}
+                    onSelect={() => pick(card.entry_id)}
+                  />
+                </li>
+              ))}
+            </ol>
           )}
-        </div>
-
-        {queue.isError ? (
-          <p className="es-notice" role="alert">
-            {errorMessage(queue.error, 'The queue could not be loaded.')}
-          </p>
-        ) : cards.length === 0 ? (
-          <p className="es-tiles__empty es-muted">
-            {queue.isPending
-              ? 'Loading…'
-              : query.show === 'to_check' && !query.q && !query.why
-                ? 'Nothing left to check.'
-                : 'No submission matches.'}
-          </p>
-        ) : (
-          <ol className="es-hc__cards" aria-label="Submissions to check">
-            {cards.map((card) => (
-              <li key={card.entry_id}>
-                <QueueCard
-                  card={card}
-                  selected={card.entry_id === selected}
-                  onSelect={() => setSelected(card.entry_id)}
-                />
-              </li>
-            ))}
-          </ol>
-        )}
-        {total > PAGE_SIZE && (
-          <Pager
-            page={query.page}
-            pageSize={PAGE_SIZE}
-            total={total}
-            itemLabel="submissions"
-            onPageChange={(page) => {
-              setQuery((q) => ({ ...q, page }))
-              setSelected(null)
-            }}
-          />
-        )}
-      </Card>
-
-      {selected ? (
-        <Opened
-          key={selected}
-          evaluationId={evaluationId}
-          entryId={selected}
-          mayCheck={mayCheck}
-          flagRef={flagRef}
-          acceptRef={acceptRef}
-          onDecided={advance}
-          onStep={step}
-        />
-      ) : (
-        <Card className="es-hc__nothing">
-          <p className="es-muted">Pick a submission from the list.</p>
+          {total > PAGE_SIZE && (
+            <Pager
+              page={query.page}
+              pageSize={PAGE_SIZE}
+              total={total}
+              itemLabel="submissions"
+              onPageChange={(page) => {
+                setQuery((q) => ({ ...q, page }))
+                setSelected(null)
+              }}
+            />
+          )}
         </Card>
-      )}
 
-      <ConfirmModal
-        open={acceptingAll}
-        title={`Accept the AI's marks on ${plural(data.summary.acceptable, 'submission', 'submissions')}?`}
-        message="These are the ones left to check that the AI did not flag. The flagged ones stay for a person to look at. The history records this as one decision."
-        confirmLabel={`Accept ${N.format(data.summary.acceptable)}`}
-        loading={acceptAll.isPending}
-        onCancel={() => setAcceptingAll(false)}
-        onConfirm={() =>
-          acceptAll.mutate(undefined, {
-            onSuccess: (response) => {
-              setAcceptingAll(false)
-              setSelected(null)
-              toast.success(`Accepted ${plural(response.data.count, 'submission', 'submissions')}.`)
-            },
-            onError: (error) => {
-              setAcceptingAll(false)
-              toast.error(errorMessage(error, 'The marks could not be accepted.'))
-            },
-          })
-        }
-      />
-    </div>
+        {view === 'compare' ? (
+          <Compare
+            evaluationId={evaluationId}
+            pair={pair}
+            slot={slot}
+            onSlot={setSlot}
+            onOpen={openOne}
+          />
+        ) : selected ? (
+          <Opened
+            key={selected}
+            evaluationId={evaluationId}
+            entryId={selected}
+            mayCheck={mayCheck}
+            flagRef={flagRef}
+            acceptRef={acceptRef}
+            onDecided={advance}
+            onStep={step}
+          />
+        ) : (
+          <Card className="es-hc__nothing">
+            <p className="es-muted">Pick a submission from the list.</p>
+          </Card>
+        )}
+
+        <ConfirmModal
+          open={acceptingAll}
+          title={`Accept the AI's marks on ${plural(data.summary.acceptable, 'submission', 'submissions')}?`}
+          message="These are the ones left to check that the AI did not flag. The flagged ones stay for a person to look at. The history records this as one decision."
+          confirmLabel={`Accept ${N.format(data.summary.acceptable)}`}
+          loading={acceptAll.isPending}
+          onCancel={() => setAcceptingAll(false)}
+          onConfirm={() =>
+            acceptAll.mutate(undefined, {
+              onSuccess: (response) => {
+                setAcceptingAll(false)
+                setSelected(null)
+                toast.success(
+                  `Accepted ${plural(response.data.count, 'submission', 'submissions')}.`,
+                )
+              },
+              onError: (error) => {
+                setAcceptingAll(false)
+                toast.error(errorMessage(error, 'The marks could not be accepted.'))
+              },
+            })
+          }
+        />
+      </div>
+    </>
   )
 }
 
@@ -621,10 +690,13 @@ function WhyChips({ card }: { card: CardOut }) {
 function QueueCard({
   card,
   selected,
+  letter,
   onSelect,
 }: {
   card: CardOut
   selected: boolean
+  /** In Compare, which side the card is on. */
+  letter?: 'A' | 'B'
   onSelect: () => void
 }) {
   const status = STATUS[card.status]
@@ -637,7 +709,15 @@ function QueueCard({
       onClick={onSelect}
     >
       <span className="es-hc__cardTop">
-        <span className="es-hc__name">{card.student}</span>
+        <span className="es-hc__name">
+          {letter && (
+            <span className="es-hcCmp__letter es-hcCmp__letter--sm">
+              <span className="es-sr-only">Compared as </span>
+              {letter}
+            </span>
+          )}
+          {card.student}
+        </span>
         <span className="es-hc__marks">
           {mark(card.final_total)}
           <span className="es-muted"> / {card.out_of}</span>

@@ -271,3 +271,108 @@ describe('human check (PT-025)', () => {
     )
   })
 })
+
+describe('compare two (PT-029)', () => {
+  const NILA: CardOut = {
+    ...CARD,
+    entry_id: 'en-2',
+    student: 'NILA S',
+    reg_no: 'ADW1002',
+    ai_total: '3.000',
+    final_total: '3.000',
+    rank: 2,
+  }
+  const RIYA: CardOut = {
+    ...CARD,
+    entry_id: 'en-3',
+    student: 'RIYA K',
+    reg_no: 'ADW1003',
+    ai_total: '2.000',
+    final_total: '2.000',
+    rank: 3,
+  }
+  const reviewOf = (card: CardOut, colouring: string, paper = 'Classes I-III'): ReviewOut => ({
+    ...REVIEW,
+    card,
+    paper,
+    ai_result_id: `ai-${card.entry_id}`,
+    criteria: [
+      { ...REVIEW.criteria[0]!, final_mark: '2.000' },
+      { ...REVIEW.criteria[1]!, final_mark: colouring },
+    ],
+  })
+
+  function renderCompare(reviews: Record<string, ReviewOut>) {
+    render(aSummary(), { cards: [CARD, NILA, RIYA] })
+    vi.spyOn(api.evaluation, 'getReview').mockImplementation(
+      ({ entryId }) => Promise.resolve({ data: reviews[entryId]!, meta: META }) as never,
+    )
+  }
+
+  const REVIEWS = {
+    'en-1': reviewOf(CARD, '1.500'),
+    'en-2': reviewOf(NILA, '1.000'),
+    'en-3': reviewOf(RIYA, '0.000'),
+  }
+
+  it('puts the open submission and the next one side by side', async () => {
+    renderCompare(REVIEWS)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'DHANISH A' })
+    await user.click(screen.getByRole('tab', { name: 'Compare two' }))
+
+    const compare = await screen.findByRole('region', { name: 'Compare two submissions' })
+    expect(await within(compare).findByRole('heading', { name: 'DHANISH A' })).toBeVisible()
+    expect(await within(compare).findByRole('heading', { name: 'NILA S' })).toBeVisible()
+    expect(await within(compare).findByText('DHANISH A is ahead by 0.5.')).toBeVisible()
+    const colouring = within(compare).getByRole('row', { name: /Colouring without gaps/ })
+    expect(within(colouring).getByText('1.5')).toHaveAttribute('data-lead', 'true')
+    expect(within(colouring).getByText('1')).not.toHaveAttribute('data-lead')
+    // Nothing is decided here.
+    expect(screen.queryByRole('button', { name: /Accept AI marks/ })).toBeNull()
+  })
+
+  it('fills the chosen side from the list, and swaps when it is the other side', async () => {
+    renderCompare(REVIEWS)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'DHANISH A' })
+    await user.click(screen.getByRole('tab', { name: 'Compare two' }))
+    const compare = await screen.findByRole('region', { name: 'Compare two submissions' })
+    const list = screen.getByRole('list', { name: 'Submissions to check' })
+
+    // B is chosen first: RIYA replaces NILA.
+    await user.click(within(list).getByRole('button', { name: /RIYA K/ }))
+    expect(await within(compare).findByRole('heading', { name: 'RIYA K' })).toBeVisible()
+    expect(within(compare).queryByRole('heading', { name: 'NILA S' })).toBeNull()
+
+    // Choose A, then pick B's submission: the two change sides.
+    await user.click(within(compare).getByRole('button', { name: 'Pick another for A' }))
+    await user.click(within(list).getByRole('button', { name: /RIYA K/ }))
+    expect(await within(compare).findByRole('group', { name: 'A: RIYA K' })).toBeVisible()
+    expect(await within(compare).findByRole('group', { name: 'B: DHANISH A' })).toBeVisible()
+  })
+
+  it('opens one of the two to decide', async () => {
+    renderCompare(REVIEWS)
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'DHANISH A' })
+    await user.click(screen.getByRole('tab', { name: 'Compare two' }))
+    const pane = await screen.findByRole('group', { name: 'B: NILA S' })
+    await user.click(within(pane).getByRole('button', { name: 'Open to decide' }))
+    expect(screen.queryByRole('region', { name: 'Compare two submissions' })).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'NILA S' })).toBeVisible()
+    expect(screen.getByRole('button', { name: /Accept AI marks/ })).toBeVisible()
+  })
+
+  it('compares by share when the two are on different papers', async () => {
+    renderCompare({ ...REVIEWS, 'en-2': reviewOf(NILA, '1.000', 'Classes IV-VI') })
+    const user = userEvent.setup()
+    await screen.findByRole('heading', { name: 'DHANISH A' })
+    await user.click(screen.getByRole('tab', { name: 'Compare two' }))
+    expect(
+      await screen.findByText(
+        'A and B are on different papers (Classes I-III; Classes IV-VI), so their criteria differ. As a share of the marks, A has 88% and B has 75%.',
+      ),
+    ).toBeVisible()
+  })
+})
