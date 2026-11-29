@@ -19,15 +19,15 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "26.6.6",
-    "eslint": "10.14.0",
+    "@types/node": "26.6.11",
+    "eslint": "10.15.0",
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
     "openapi-typescript-codegen": "0.31.0",
-    "prettier": "3.9.10",
+    "prettier": "3.10.1",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.1"
+    "typescript-eslint": "8.74.0"
   },
   "comments": {
     "typescript": "Held at 6.x deliberately. TypeScript 7 (the native port) is released, but typescript-eslint 8.x declares `typescript: >=4.8.4 <6.1.0`, so moving to 7 silently drops type-aware linting \u2014 including no-floating-promises and no-misused-promises, which are the rules that catch real bugs in async code. Move to 7 when typescript-eslint supports it."
