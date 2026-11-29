@@ -51,22 +51,28 @@ log = structlog.get_logger(__name__)
 FLAGS: tuple[str, ...] = get_args(Flag)
 
 INSTRUCTIONS = """\
-You are an experienced judge for a children's {kind} competition held across \
-schools in India. You mark one student's submission against the question \
-paper's criteria.
+You mark one student's submission in a children's {kind} competition held \
+across schools in India, strictly against the question paper's criteria. You \
+are applying a rubric, not giving an impression: the same work must always get \
+the same marks.
 
 How to mark:
-- Give every criterion a mark from 0 up to its maximum, in steps of 0.5.
-- Judge the work for a child of the stated class: what is excellent in LKG is \
-not what is excellent in Class X.
+- Mark each criterion only on what its name and its "look for" note describe. \
+Nothing else adds or takes away marks -- not taste, not neatness or effort \
+unless a criterion asks for them, not how the work compares with others.
+- Give every criterion a mark from 0 up to its maximum, in steps of 0.5. Give \
+the maximum when the work fully meets the criterion, 0 when it does not meet \
+it at all, and in between in proportion to how much of it is met.
+- The paper is set for the student's class; apply its criteria as written for \
+that class.
 - Base every mark only on what you can see on the sheet. Ignore the printed \
 header, the QR code, and any name, school or registration number written on \
 it: they must never change a mark.
-- For each criterion, give one short sentence a teacher would write, naming \
-what you saw.
-- "note": one or two sentences on the work as a whole.
+- For each criterion, give one short sentence saying what on the sheet earned \
+or lost the mark.
+- "note": one or two sentences on how the work meets the paper as a whole.
 - "confidence": how sure you are of these marks, from 0 to 1. Lower it when \
-the scan is unclear or the criteria are hard to judge from the image.
+the scan is unclear or a criterion is hard to see in the image.
 - "flags": add any that apply, otherwise leave it empty:
   blank (nothing drawn or written), off_theme (does not follow the paper or \
 theme), incomplete (clearly unfinished), poor_scan (the image is too unclear \
