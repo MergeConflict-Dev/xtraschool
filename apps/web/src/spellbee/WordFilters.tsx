@@ -3,7 +3,7 @@ import { Card, Select } from '@extraschool/ui'
 import { Pick } from '../filters/Pick'
 import { SearchBox } from '../filters/SearchBox'
 import { SORTS, type SortValue, type WordFilters } from './filters'
-import type { Speaker } from './useSpeak'
+import { RECORDING, type Speaker } from './useSpeak'
 
 interface Props {
   filters: WordFilters
@@ -60,27 +60,33 @@ export function WordFilterBar({
             </svg>
           </span>
 
-          {speaker.supported ? (
-            <Select
-              label="Voice"
-              labelHidden
-              value={speaker.voiceName ?? ''}
-              onChange={(event) => speaker.setVoiceName(event.target.value)}
-              disabled={speaker.voices.length === 0}
-              fieldClassName="es-voice__select"
-            >
-              {speaker.voices.length === 0 ? (
-                <option value="">No voices installed</option>
-              ) : (
-                speaker.voices.map((voice) => (
-                  <option key={voice.name} value={voice.name}>
-                    {voice.name} ({voice.lang})
-                  </option>
-                ))
-              )}
-            </Select>
-          ) : (
-            <p className="es-filters__note">This browser cannot read words aloud.</p>
+          {/* Always rendered, and always offering the recording. It used to
+              be replaced by a note wherever speechSynthesis was missing,
+              which was right while the synthesiser was the only thing that
+              ever spoke -- a recording needs nothing from it. */}
+          <Select
+            label="Voice"
+            labelHidden
+            value={speaker.voiceName}
+            onChange={(event) => speaker.setVoiceName(event.target.value)}
+            fieldClassName="es-voice__select"
+          >
+            {/* First and default: the voice a child actually hears. Picking
+                a named voice below reads the word with the browser instead,
+                recording or no recording, which is how the two get
+                compared. */}
+            <option value={RECORDING}>Recording (Indian)</option>
+            {speaker.voices.map((voice) => (
+              <option key={voice.name} value={voice.name}>
+                {voice.name} ({voice.lang})
+              </option>
+            ))}
+          </Select>
+
+          {!speaker.supported && (
+            <p className="es-filters__note">
+              This browser cannot read words aloud, so only recorded words will play.
+            </p>
           )}
 
           <label className="es-check">

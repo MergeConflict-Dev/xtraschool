@@ -8,7 +8,7 @@ import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
 import { SpellBee, exportHref } from '../screens/SpellBee'
 import { anApiError, renderApp, signedInAs } from '../test-utils'
-import { spokenText } from './useSpeak'
+import { RECORDING, spokenText } from './useSpeak'
 
 function aWord(overrides: Partial<WordOut> = {}): WordOut {
   return {
@@ -451,6 +451,46 @@ describe('what gets spoken', () => {
 
   it('does not trail off when the word has no meaning', () => {
     expect(spokenText('cat', null, true)).toBe('cat')
+  })
+})
+
+describe('the voice control', () => {
+  // speechSynthesis is stubbed away for this whole file, which is also the
+  // case these tests care about: a browser with no synthesiser can still
+  // play every word that has a recording.
+
+  it('offers the recording, and offers it first', async () => {
+    listReturns([aWord()])
+    renderSpellBee()
+
+    const voice = await screen.findByRole('combobox', { name: /voice/i })
+    const options = within(voice).getAllByRole('option')
+
+    expect(options[0]).toHaveTextContent('Recording (Indian)')
+    expect(voice).toHaveValue(RECORDING)
+  })
+
+  it('says what a browser without a synthesiser can still do', async () => {
+    listReturns([aWord()])
+    renderSpellBee()
+
+    // Not "cannot read words aloud" full stop, which was true only while
+    // the synthesiser was the only thing that ever spoke.
+    expect(await screen.findByText(/only recorded words will play/i)).toBeInTheDocument()
+  })
+
+  it('leaves play usable on a recorded word with no synthesiser', async () => {
+    listReturns([aWord({ has_audio: true, audio_url: 'https://words/atlas.mp3' })])
+    renderSpellBee()
+
+    expect(await screen.findByRole('button', { name: 'Play atlas' })).toBeEnabled()
+  })
+
+  it('disables play where nothing at all could sound', async () => {
+    listReturns([aWord({ has_audio: false, audio_url: null })])
+    renderSpellBee()
+
+    expect(await screen.findByRole('button', { name: 'Play atlas' })).toBeDisabled()
   })
 })
 
