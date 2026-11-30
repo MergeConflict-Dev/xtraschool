@@ -127,6 +127,7 @@ export function openOverlay(stage: BrowserWindow | null): BrowserWindow {
 
 export function closeOverlay(): void {
   lastCard = null
+  fallbackWordId = null
   if (overlay && !overlay.isDestroyed()) overlay.close()
   overlay = null
 }
@@ -155,8 +156,49 @@ export function pushCard(session: SessionView | null): void {
     seq: session.current?.seq ?? session.asked[session.level].length,
     asked: { 1: session.asked[1].length, 2: session.asked[2].length },
     remaining: session.remaining[session.level],
+    // Derived, never carried: see `fallbackWordId`.
+    fellBack: session.current?.wordId === fallbackWordId,
   }
 
+  send()
+}
+
+/**
+ * Which word was read in the fallback voice, if any.
+ *
+ * Held as a word id rather than as a flag on the card, because the card is
+ * rebuilt and pushed on every play, next and level change -- and a flag
+ * would be wiped by the very play that set it. That was the bug: the note
+ * appeared when the audio was served, then `playWord` pushed a fresh card a
+ * moment later and took it away, and a replay never brought it back because
+ * the renderer serves the second play from its own cache without asking
+ * main again.
+ *
+ * Keyed to the word, the note simply belongs to that word: it survives
+ * replays and play counts, and goes by itself when the next word is drawn.
+ */
+let fallbackWordId: string | null = null
+
+/**
+ * Says that a word was read in the fallback voice.
+ *
+ * Called when the audio is served rather than when the word is drawn,
+ * because that is the moment it is known -- the file is looked for on this
+ * machine and either found or synthesised.
+ */
+export function noteFallbackVoice(wordId: string, fellBack: boolean): void {
+  if (fellBack) fallbackWordId = wordId
+  else if (fallbackWordId === wordId) fallbackWordId = null
+  else return
+
+  if (!lastCard) return
+  const next = lastCard.current?.wordId === fallbackWordId
+  if (lastCard.fellBack === next) return
+  lastCard = { ...lastCard, fellBack: next }
+  send()
+}
+
+function send(): void {
   if (overlay && !overlay.isDestroyed()) {
     overlay.webContents.send(IpcChannel.overlayCard, lastCard)
   }

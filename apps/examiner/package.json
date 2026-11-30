@@ -2,7 +2,7 @@
   "name": "@extraschool/examiner",
   "version": "0.0.0",
   "author": "Merge Conflict Studios",
-  "description": "Spell Bee examiner desktop app \u2014 Windows only",
+  "description": "Spell Bee examiner desktop app — Windows only",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
@@ -23,6 +23,7 @@
   "dependencies": {
     "@extraschool/api-client": "workspace:*",
     "@extraschool/ui": "workspace:*",
+    "@fontsource-variable/nunito": "^5.3.0",
     "@sentry/electron": "8.3.0",
     "better-sqlite3": "13.0.3",
     "electron-updater": "6.8.11"

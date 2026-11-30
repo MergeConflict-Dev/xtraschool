@@ -115,6 +115,15 @@ function Card() {
           <p className="card__plays">
             {word.plays === 1 ? 'Played once' : `Played ${word.plays} times`}
           </p>
+          {/* Here rather than on the stage, where it used to be: a room told
+              the app is missing a recording learns nothing it can act on,
+              and the examiner is the one who may have to explain afterwards
+              why that word sounded different. */}
+          {card.fellBack && (
+            <p className="card__note">
+              No Indian recording for this word on this computer — it was read in British.
+            </p>
+          )}
         </div>
       ) : (
         <div className="card__body">

@@ -35,6 +35,7 @@ import { stageWindow } from './windows'
 import {
   beginOverlayDrag,
   closeOverlay,
+  noteFallbackVoice,
   dragOverlayBy,
   endOverlayDrag,
   listDisplays,
@@ -191,11 +192,15 @@ export function registerIpc({
   // `preload`, for the next one -- so prefetching the next word's audio is
   // the prefetch that already existed, now warming a synthesis instead of a
   // download.
-  ipcMain.handle(IpcChannel.audioGet, async (_event, wordId: unknown, voice: unknown) =>
-    typeof wordId === 'string'
-      ? await readOrSpeak(db, piper, sync.audioDir, wordId, asVoice(voice))
-      : null,
-  )
+  ipcMain.handle(IpcChannel.audioGet, async (_event, wordId: unknown, voice: unknown) => {
+    if (typeof wordId !== 'string') return null
+    const spoken = await readOrSpeak(db, piper, sync.audioDir, wordId, asVoice(voice))
+    // Told to the examiner's card, not to the stage. Which voice read a word
+    // is something the examiner may have to explain afterwards; it is not
+    // something the room needs on screen while the child is spelling.
+    noteFallbackVoice(wordId, spoken?.fellBack === true)
+    return spoken
+  })
 
   // The pre-flight's sound check. It cannot go through audio:get, which
   // takes a word id and looks it up: there is no row for a phrase that

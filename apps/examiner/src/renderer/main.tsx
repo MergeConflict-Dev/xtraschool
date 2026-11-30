@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 
 import '@extraschool/ui/styles.css'
 import './app.css'
+import './stage.css'
 
 import { App } from './App'
 import { installErrorReporting, reactErrorHandlers } from './report-errors'

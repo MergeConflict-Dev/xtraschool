@@ -1,0 +1,726 @@
+/*
+ * The stage (EX-009), styled to the Spell Bee artwork.
+ *
+ * **Everything here is measured against a 1600x900 frame.** `--px` is one
+ * pixel of that frame, so a rule can say `calc(62 * var(--px))` and mean
+ * "62px at the reference size". The frame itself is letterboxed into
+ * whatever window the app is in, which is the one thing this layout cannot
+ * compromise on: the screen is being shared to a room, and a control that
+ * lands somewhere different on the examiner's laptop than on the projector
+ * is a control they cannot be told how to find over a phone.
+ *
+ * Kept apart from app.css because it is the only screen built this way.
+ * Everything else in this app is an ordinary flow layout in the design
+ * system's tokens; mixing the two in one file made it unclear which rules
+ * answered to which.
+ */
+
+/* Bundled, not fetched: the CSP is font-src 'self' and the app runs from
+   file://, so a Google Fonts link would be blocked -- and a school hall is
+   the wrong place to discover a missing typeface. */
+@import '@fontsource-variable/nunito';
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fdfeff 0%, #eef5fe 100%);
+  font-family: 'Nunito Variable', Nunito, var(--font-sans);
+}
+
+/*
+ * The frame fills the window; only the *content* keeps the proportions.
+ *
+ * `--px` is one pixel of the 1600x900 artwork, taken from whichever of the
+ * two dimensions runs out first -- so a column laid out in these units
+ * always fits, whatever shape the window is, and never needs a scrollbar.
+ * The sky, the glow and the banner are sized to the window instead, which
+ * is what stops a letterbox bar appearing above the top bar.
+ */
+.stage__frame {
+  --px: min(calc(100vw / 1600), calc(100vh / 900));
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fdfeff 0%, #eef5fe 100%);
+  color: #1f3a7a;
+}
+
+/* ------------------------------------------------------------ backdrop */
+
+/* The wordmark, faded. Three images rather than one, because Level 2 drops
+   the tagline -- the meaning card stands where it was, and the two
+   overlapping would be unreadable. */
+.stage__mark {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  /* Faint. It is the room's backdrop, not something anybody reads: at 0.2
+     the script competed with the heading sitting on top of it. */
+  opacity: 0.12;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Sized in artwork pixels rather than per cent, so the lock-up scales with
+   the heading it sits behind instead of stretching with the window. */
+.stage__mark--line {
+  top: calc(8 * var(--px));
+  width: calc(560 * var(--px));
+}
+
+/*
+ * The *script* is centred on the circle -- not the image.
+ *
+ * The circle's middle sits at about 439: the column starts at 120, the two
+ * heading lines take 136, the countdown and its two gaps another 67, and
+ * half the circle is 116 more. The image is 324 tall at the width below, so
+ * centring the file itself would mean 277.
+ *
+ * But the bee occupies the top of this asset and the lettering only its
+ * lower two thirds -- measured, the script's own middle is 61.6% down, not
+ * 50% -- so centring the file hangs the words 38px below the circle. That
+ * is the "too low" this number is corrected for.
+ */
+.stage__mark--script {
+  top: calc(239 * var(--px));
+  width: calc(860 * var(--px));
+}
+
+.stage__mark--tagline {
+  top: calc(612 * var(--px));
+  width: calc(540 * var(--px));
+}
+
+/* Warmth under the banner, so the blue does not start out of nowhere. */
+.stage__glow {
+  position: absolute;
+  left: 50%;
+  bottom: calc(70 * var(--px));
+  width: calc(900 * var(--px));
+  height: calc(320 * var(--px));
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgba(255, 205, 70, 0.6) 0%, rgba(255, 205, 70, 0) 100%);
+  pointer-events: none;
+}
+
+.stage__wave {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: calc(200 * var(--px));
+  display: block;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------- top bar */
+
+.stage__bar {
+  position: absolute;
+  left: calc(26 * var(--px));
+  right: calc(26 * var(--px));
+  top: calc(22 * var(--px));
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--px));
+  z-index: 3;
+}
+
+.stage__chip {
+  display: inline-flex;
+  align-items: center;
+  height: calc(40 * var(--px));
+  padding: 0 calc(18 * var(--px));
+  border-radius: 999px;
+  background: #fff;
+  border: calc(1 * var(--px)) solid #e5e2d8;
+  font-size: calc(16 * var(--px));
+  font-weight: 800;
+  color: #1f3a7a;
+  white-space: nowrap;
+}
+
+.stage__chip--level {
+  background: #1c1917;
+  border-color: #1c1917;
+  color: #f5c543;
+  font-weight: 900;
+}
+
+/* One dot per word asked at this level. Small, because it answers "how far
+   in are we" at a glance and the Word chip beside it answers it exactly. */
+.stage__dots {
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--px));
+  margin-left: calc(4 * var(--px));
+}
+
+.stage__dots i {
+  width: calc(8 * var(--px));
+  height: calc(8 * var(--px));
+  border-radius: 50%;
+  background: rgba(31, 58, 122, 0.25);
+}
+
+.stage__dots i.is-current {
+  background: #f7b500;
+  transform: scale(1.35);
+}
+
+.stage__card {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--px));
+}
+
+.stage__cardState {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--px));
+  height: calc(40 * var(--px));
+  padding: 0 calc(16 * var(--px));
+  border-radius: 999px;
+  background: #e4f1eb;
+  color: #0b5d45;
+  font-size: calc(13 * var(--px));
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The one state worth shouting about. An examiner who cannot see this is
+   about to share the answers with the room. */
+.stage__cardState:not([data-protected]) {
+  background: #fde8e8;
+  color: #a51c1c;
+}
+
+.stage__cardBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(8 * var(--px));
+  height: calc(40 * var(--px));
+  padding: 0 calc(16 * var(--px));
+  border-radius: 999px;
+  background: #fff;
+  border: calc(1 * var(--px)) solid #e5e2d8;
+  font-family: inherit;
+  font-size: calc(15 * var(--px));
+  font-weight: 800;
+  color: #1f3a7a;
+  cursor: pointer;
+}
+
+.stage__cardBtn:hover {
+  border-color: #cfe0fa;
+}
+
+.stage__kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: calc(22 * var(--px));
+  height: calc(22 * var(--px));
+  padding: 0 calc(6 * var(--px));
+  border-radius: calc(6 * var(--px));
+  background: #f1f5fd;
+  border: calc(1 * var(--px)) solid #d9e3f6;
+  font-family: var(--font-mono);
+  font-size: calc(12 * var(--px));
+  font-weight: 700;
+  color: #41568c;
+}
+
+/* ------------------------------------------------------------- centre */
+
+/*
+ * The column everything reads down.
+ *
+ * Positioned from the top rather than centred in what is left over, so the
+ * heading and the circle sit at the same height on both levels. Centring
+ * would let Level 2's meaning card push them up, and a circle that moves
+ * when the level changes is a circle the examiner has to find again.
+ */
+.stage__centre {
+  position: absolute;
+  left: 50%;
+  top: calc(120 * var(--px));
+  transform: translateX(-50%);
+  width: calc(1200 * var(--px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(20 * var(--px));
+  text-align: center;
+  z-index: 2;
+}
+
+.stage__instruction {
+  margin: 0;
+  font-size: calc(62 * var(--px));
+  font-weight: 900;
+  line-height: 1.1;
+  color: #1f3a7a;
+}
+
+.stage__instruction span {
+  display: block;
+}
+
+.stage__instruction em {
+  font-style: italic;
+  color: #e2001a;
+}
+
+/* Said only while it is counting, and holding its space when it is not:
+   a line that appears and disappears shifts the circle under the pointer. */
+.stage__countdown {
+  margin: 0;
+  font-size: calc(20 * var(--px));
+  font-weight: 800;
+  color: #41568c;
+}
+
+.stage__countdown[data-hidden] {
+  visibility: hidden;
+}
+
+.stage__orb {
+  width: calc(232 * var(--px));
+  height: calc(232 * var(--px));
+  border-radius: 50%;
+  background: #f5c543;
+  border: calc(6 * var(--px)) solid #111;
+  box-shadow: 0 calc(24 * var(--px)) calc(48 * var(--px)) rgba(46, 32, 4, 0.18);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 140ms ease;
+}
+
+.stage__orb:hover {
+  transform: scale(1.02);
+}
+
+.stage__orb:active {
+  transform: scale(0.98);
+}
+
+.stage__orb:focus-visible {
+  outline: calc(4 * var(--px)) solid #2a6fe0;
+  outline-offset: calc(4 * var(--px));
+}
+
+/* Not dimmed while the countdown runs.
+ *
+ * It used to drop to 55% opacity, which read as the button being disabled
+ * -- and it is not: pressing it cuts the countdown short and plays the word
+ * now, which is the control an examiner wants most in the three seconds
+ * before a word. The countdown line above says what is about to happen; the
+ * circle does not need to look switched off to repeat it. */
+
+.stage__bars {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--px));
+}
+
+.stage__bars i {
+  width: calc(14 * var(--px));
+  height: calc(14 * var(--px));
+  border-radius: 50%;
+  background: #2e2004;
+}
+
+.stage__hint {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--px));
+  font-size: calc(16 * var(--px));
+  font-weight: 700;
+  color: #41568c;
+}
+
+.stage__plays {
+  display: inline-flex;
+  align-items: center;
+  height: calc(24 * var(--px));
+  padding: 0 calc(10 * var(--px));
+  border-radius: calc(8 * var(--px));
+  background: #fdedbe;
+  font-size: calc(13 * var(--px));
+  font-weight: 900;
+  color: #6b4e00;
+}
+
+/* The transcription for the national reading round. Not in the artwork --
+   that round has no circle and no audio -- so it takes the circle's place
+   and its weight. */
+/*
+ * The transcription, standing where the circle stands.
+ *
+ * This round has no countdown and no circle, so left alone the box floated
+ * up the screen and sat above the script instead of inside it. Rather than
+ * fake a countdown -- which would put "Word will be played in" into a round
+ * that plays nothing, where a screen reader would read it out -- the box
+ * simply takes the space the two of them would have occupied:
+ *
+ *   47  the countdown line (27) and one 20 gap
+ *   28  half the difference between this box (176) and the circle (232)
+ *
+ * The box is smaller than the circle, so matching the top would leave it
+ * riding high; the extra 28 drops its *centre* onto the script's centre,
+ * where the circle's sits. Change the height and that 28 changes with it.
+ */
+.stage__phonetic {
+  margin: calc(75 * var(--px)) 0 0;
+  min-height: calc(176 * var(--px));
+  display: grid;
+  place-items: center;
+  padding: calc(14 * var(--px)) calc(42 * var(--px));
+  border-radius: calc(28 * var(--px));
+  background: #fff;
+  border: calc(5 * var(--px)) solid #f5c543;
+  box-shadow: 0 calc(10 * var(--px)) calc(24 * var(--px)) rgba(46, 32, 4, 0.16);
+  font-family: var(--font-mono);
+  font-size: calc(78 * var(--px));
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: #1f3a7a;
+}
+
+.stage__meaning {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--px));
+  margin: 0;
+  max-width: calc(1040 * var(--px));
+  min-height: calc(76 * var(--px));
+  padding: calc(14 * var(--px)) calc(26 * var(--px));
+  border-radius: calc(24 * var(--px));
+  background: #fff4d6;
+  border: calc(3 * var(--px)) solid #fff;
+  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
+  font-size: calc(27 * var(--px));
+  font-weight: 800;
+  line-height: 1.25;
+  color: #1f3a7a;
+  text-align: left;
+}
+
+.stage__meaningTag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: calc(32 * var(--px));
+  padding: 0 calc(14 * var(--px));
+  border-radius: 999px;
+  background: #f7b500;
+  font-size: calc(15 * var(--px));
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-style: normal;
+  color: #1f3a7a;
+}
+
+/* Said plainly, because a word that sounds different for no visible reason
+   is the kind of thing that gets queried after the contest. */
+.stage__voiceNote {
+  margin: 0;
+  font-size: calc(15 * var(--px));
+  font-weight: 800;
+  color: #a35b00;
+}
+
+.stage__notice {
+  margin: 0;
+  font-size: calc(22 * var(--px));
+  font-weight: 800;
+  color: #41568c;
+}
+
+/* ------------------------------------------------------------- bottom */
+
+.stage__foot {
+  position: absolute;
+  left: calc(32 * var(--px));
+  right: calc(32 * var(--px));
+  bottom: calc(26 * var(--px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(16 * var(--px));
+  z-index: 3;
+}
+
+.stage__score {
+  display: flex;
+  align-items: stretch;
+  border-radius: calc(24 * var(--px));
+  background: #fff4d6;
+  border: calc(3 * var(--px)) solid #fff;
+  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
+  overflow: hidden;
+}
+
+.stage__scoreBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2 * var(--px));
+  padding: calc(10 * var(--px)) calc(22 * var(--px));
+}
+
+.stage__scoreBox + .stage__scoreBox {
+  border-left: calc(2 * var(--px)) solid #f2c34b;
+}
+
+.stage__scoreLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(6 * var(--px));
+  font-size: calc(15 * var(--px));
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #1f3a7a;
+}
+
+.stage__scoreValue {
+  font-size: calc(36 * var(--px));
+  font-weight: 900;
+  line-height: 1;
+  color: #1f3a7a;
+}
+
+.stage__scoreUnit {
+  font-size: calc(14 * var(--px));
+  font-weight: 700;
+  color: #41568c;
+}
+
+/* The live level, marked without moving anything: a box that grew when the
+   level changed would shove the buttons across mid-session. */
+.stage__scoreBox[data-live] {
+  background: rgba(247, 181, 0, 0.22);
+}
+
+.stage__controls {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--px));
+}
+
+.stagebtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(12 * var(--px));
+  height: calc(72 * var(--px));
+  padding: 0 calc(26 * var(--px));
+  border-radius: 999px;
+  background: #fff;
+  border: calc(3 * var(--px)) solid #cfe0fa;
+  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
+  font-family: inherit;
+  font-size: calc(18 * var(--px));
+  font-weight: 900;
+  line-height: 1.1;
+  color: #1f3a7a;
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    filter 140ms ease;
+}
+
+.stagebtn:hover:not(:disabled) {
+  transform: translateY(calc(-2 * var(--px)));
+}
+
+.stagebtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.stagebtn:focus-visible {
+  outline: calc(4 * var(--px)) solid #2a6fe0;
+  outline-offset: calc(3 * var(--px));
+}
+
+.stagebtn__lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.stagebtn--primary {
+  background: linear-gradient(180deg, #ffcb3d 0%, #f7a300 100%);
+  border: calc(4 * var(--px)) solid #fff;
+  padding: 0 calc(16 * var(--px)) 0 calc(30 * var(--px));
+  font-size: calc(26 * var(--px));
+}
+
+.stagebtn--primary:hover:not(:disabled) {
+  filter: brightness(1.04);
+}
+
+.stagebtn__go {
+  display: grid;
+  place-items: center;
+  width: calc(40 * var(--px));
+  height: calc(40 * var(--px));
+  border-radius: 50%;
+  background: #1f3a7a;
+  color: #fff;
+}
+
+.stagebtn__icon {
+  flex: none;
+  display: block;
+}
+
+.stage__speed {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(12 * var(--px));
+  height: calc(72 * var(--px));
+  padding: 0 calc(24 * var(--px));
+  border-radius: 999px;
+  background: #fff;
+  border: calc(3 * var(--px)) solid #cfe0fa;
+  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
+  font-size: calc(18 * var(--px));
+  font-weight: 900;
+  color: #1f3a7a;
+}
+
+.stage__speed input[type='range'] {
+  width: calc(150 * var(--px));
+  accent-color: #2a6fe0;
+}
+
+.stage__speed output {
+  min-width: calc(62 * var(--px));
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Always rendered, hidden when there is nothing to reset. Mounting and
+   unmounting it changed the row's width on every drag of the slider, on a
+   screen somebody is sharing to a room. */
+.stage__reset {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  font-size: calc(15 * var(--px));
+  font-weight: 800;
+  color: #2a6fe0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.stage__reset[data-idle] {
+  visibility: hidden;
+}
+
+/* --------------------------------------------------------------- voice */
+
+/* Drawn only if a second voice is ever offered again. Kept beside the rest
+   so adding British back to SELECTABLE_VOICES needs no styling work. */
+.stage__voice {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--px));
+  font-size: calc(16 * var(--px));
+  font-weight: 800;
+}
+
+.stage__voice button {
+  height: calc(38 * var(--px));
+  padding: 0 calc(18 * var(--px));
+  border-radius: 999px;
+  background: #fff;
+  border: calc(2 * var(--px)) solid #cfe0fa;
+  font-family: inherit;
+  font-size: calc(16 * var(--px));
+  font-weight: 800;
+  color: #1f3a7a;
+  cursor: pointer;
+}
+
+.stage__voice button[data-selected] {
+  background: #f7b500;
+  border-color: #f7b500;
+}
+
+/* ------------------------------------------------------------- playing */
+
+/*
+ * The dots pulse while a word is audible.
+ *
+ * The bee used to carry this, and taking it out left the stage with no sign
+ * that anything was happening -- an examiner watching a silent circle
+ * cannot tell a word that is playing from one that failed to. Driven by
+ * `data-speaking`, which is set when the audio element actually starts and
+ * cleared on its `ended` event, so it lasts exactly as long as the sound.
+ *
+ * Staggered left to right, which reads as a word being spoken rather than
+ * five things blinking at once.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .stage__orb[data-speaking] .stage__bars i {
+    animation: orb-pulse 900ms ease-in-out infinite;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(2) {
+    animation-delay: 90ms;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(3) {
+    animation-delay: 180ms;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(4) {
+    animation-delay: 270ms;
+  }
+
+  .stage__orb[data-speaking] .stage__bars i:nth-child(5) {
+    animation-delay: 360ms;
+  }
+}
+
+@keyframes orb-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+
+  50% {
+    transform: scale(1.5);
+    opacity: 1;
+  }
+}
+
+/* The countdown, in the circle. Sized to be read from the back of a hall,
+   which is the whole reason it moved off the 20px line above. */
+.stage__tick {
+  font-size: calc(120 * var(--px));
+  font-weight: 900;
+  line-height: 1;
+  color: #2e2004;
+  font-variant-numeric: tabular-nums;
+}

@@ -20,6 +20,19 @@ export interface OverlayCard {
   asked: { 1: number; 2: number }
   /** Left to draw at this level, not counting the current word. */
   remaining: number
+  /**
+   * The word just played had no Indian recording on this machine, so it was
+   * read in the fallback voice.
+   *
+   * On the card rather than on the stage, which is where it used to be. It
+   * is a note to the examiner about their own machine -- a room full of
+   * children being told the app is missing a file learns nothing it can
+   * act on, and the sentence sat under the word for everyone to read.
+   *
+   * Reset by `pushCard`, so it describes the word in front of the examiner
+   * now and not one two words ago.
+   */
+  fellBack: boolean
 }
 
 /** Where the card is, so the stage can tell the examiner. */

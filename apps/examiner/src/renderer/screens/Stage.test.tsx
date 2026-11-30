@@ -198,18 +198,22 @@ describe('Stage', () => {
     it('counts three, two, one and then plays', async () => {
       mount()
 
-      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('3')
+      // The count is inside the circle; the line above only names what is
+      // about to happen.
+      expect(screen.getByText(/Word will be played in/)).toBeInTheDocument()
+
+      expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('3')
       expect(spokenWords).toHaveLength(0)
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000)
       })
-      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('2')
+      expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('2')
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000)
       })
-      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('1')
+      expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('1')
       expect(spokenWords).toHaveLength(0)
 
       await act(async () => {
@@ -241,6 +245,27 @@ describe('Stage', () => {
       expect(examiner.playWord).toHaveBeenCalledOnce()
     })
 
+    it('starts again when a word is skipped before it ever played', async () => {
+      // The engine gives the number back when a word is moved past unplayed
+      // -- `#release` decrements `#seq` -- so the next word arrives wearing
+      // the same one. Keyed on `seq` alone the turn stayed mounted, the
+      // clock kept running, and the new word was spoken part way through a
+      // count that belonged to the word before it.
+      const { rerender } = render(<Stage session={view()} onChange={vi.fn()} onEnded={vi.fn()} />)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000)
+      })
+      expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('2')
+
+      // Same seq, different word: exactly what `next()` produces here.
+      const skipped = word({ seq: 1, wordId: 'w11', word: 'bravo' })
+      rerender(<Stage session={view({ current: skipped })} onChange={vi.fn()} onEnded={vi.fn()} />)
+
+      expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('3')
+      expect(spokenWords).toHaveLength(0)
+    })
+
     it('starts again from three for the next word', async () => {
       const { rerender } = render(<Stage session={view()} onChange={vi.fn()} onEnded={vi.fn()} />)
       await runCountdown()
@@ -250,7 +275,7 @@ describe('Stage', () => {
       // puts the countdown back to three without anything resetting it.
       const next = word({ seq: 2, wordId: 'w11', word: 'bravo' })
       rerender(<Stage session={view({ current: next })} onChange={vi.fn()} onEnded={vi.fn()} />)
-      expect(screen.getByText(/Word will be played in/)).toHaveTextContent('3')
+      expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('3')
 
       await runCountdown()
       expect(spokenWords).toHaveLength(2)
@@ -338,7 +363,7 @@ describe('Stage', () => {
 
       await user.keyboard(' ')
       expect(screen.queryByText(/the first one/)).not.toBeInTheDocument()
-      expect(screen.getByText(/Listen carefully, then spell the word/)).toBeInTheDocument()
+      expect(screen.getByText('Listen carefully,')).toBeInTheDocument()
     })
 
     it('shows the Level 2 meaning only after the word has played', () => {
@@ -350,7 +375,7 @@ describe('Stage', () => {
         />,
       )
       expect(screen.queryByText(/the first one/)).not.toBeInTheDocument()
-      expect(screen.getByText(/Listen, read the meaning/)).toBeInTheDocument()
+      expect(screen.getByText('Listen, read the meaning,')).toBeInTheDocument()
 
       rerender(
         <Stage
@@ -378,6 +403,15 @@ describe('Stage', () => {
     it('shows the transcription', () => {
       mount(reading())
       expect(screen.getByText('ˈæt.ləs')).toBeInTheDocument()
+    })
+
+    it('asks main for no audio at all, not even to warm the cache', () => {
+      // Preloading one of these words made main look for a recording, fail,
+      // and synthesise the whole thing with Piper -- for a round that plays
+      // nothing. It also put "no Indian recording for this word" on the
+      // examiner's card, about a voice that was never going to speak.
+      mount(reading())
+      expect(vi.mocked(examiner.getWordAudio)).not.toHaveBeenCalled()
     })
 
     it('never shows the word itself', () => {
@@ -439,7 +473,7 @@ describe('Stage', () => {
       expect(screen.getByText(/No more Level 1 words for this scope/)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /next word/i })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: /End Level 1/ })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'End session' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /End Session/ })).toBeInTheDocument()
     })
   })
 
@@ -453,7 +487,7 @@ describe('Stage', () => {
       })
 
       const { onEnded } = mount()
-      await user.click(screen.getByRole('button', { name: 'End session' }))
+      await user.click(screen.getByRole('button', { name: /End Session/ }))
 
       expect(onEnded).toHaveBeenCalledWith(summary)
       // Nothing should still be talking over the summary screen.
@@ -518,10 +552,9 @@ describe('choosing a voice', () => {
     )
   })
 
-  it('says so when a word had to be read in the other voice', async () => {
-    // Silence here would leave the examiner with a word that sounded
-    // different for no visible reason -- the kind of thing that gets
-    // queried after the contest and cannot be answered.
+  // The note itself now lives on the examiner's card, which the room cannot
+  // see; main puts it there when it serves the audio. See main/overlay.ts.
+  it('keeps the fallback off the stage, where the room would read it', async () => {
     vi.mocked(examiner.getVoice).mockResolvedValueOnce('indian')
     vi.mocked(examiner.getWordAudio).mockResolvedValue(spoken({ fellBack: true }))
 
@@ -529,7 +562,9 @@ describe('choosing a voice', () => {
     mount()
     await user.click(screen.getByRole('button', { name: /play the word/i }))
 
-    expect(await screen.findByText(/no indian recording for that word/i)).toBeInTheDocument()
+    await waitFor(() => expect(vi.mocked(examiner.getWordAudio)).toHaveBeenCalled())
+    expect(screen.queryByText(/no indian recording/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/read in british/i)).not.toBeInTheDocument()
   })
 
   it('says nothing when the voice asked for is the voice that spoke', async () => {

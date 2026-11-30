@@ -113,6 +113,19 @@ body {
   color: #8b93a7;
 }
 
+/* Amber, not red: a word read in the other voice is a thing to know about,
+   not a fault to act on mid-session. */
+.card__note {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border-left: 3px solid #f59e0b;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #f0b24a;
+}
+
 .card__hint {
   margin: 0;
   font-size: 13px;

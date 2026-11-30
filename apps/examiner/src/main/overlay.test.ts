@@ -103,9 +103,20 @@ const {
   moveOverlayToDisplay,
   openOverlay,
   overlayState,
+  noteFallbackVoice,
   pushCard,
   setOverlayVisible,
 } = await import('./overlay')
+
+/** The word `session()` is holding, so a test can vary one field of it. */
+const WORD = {
+  seq: 3,
+  wordId: 'w3',
+  word: 'atlas',
+  meaning: 'a book of maps',
+  level: 1 as const,
+  plays: 2,
+}
 
 function session(overrides: Record<string, unknown> = {}) {
   return {
@@ -113,14 +124,7 @@ function session(overrides: Record<string, unknown> = {}) {
     scope: 'both' as const,
     level: 1 as const,
     startedAt: '2026-11-12T09:00:00Z',
-    current: {
-      seq: 3,
-      wordId: 'w3',
-      word: 'atlas',
-      meaning: 'a book of maps',
-      level: 1 as const,
-      plays: 2,
-    },
+    current: WORD,
     asked: { 1: [{}, {}, {}], 2: [] },
     remaining: { 1: 17, 2: 40 },
     ...overrides,
@@ -242,6 +246,82 @@ describe('the card contents', () => {
     expect(card.seq).toBe(3)
     expect(card.remaining).toBe(17)
     expect(card.asked['1']).toBe(3)
+  })
+
+  /**
+   * The fallback note (moved here from the stage).
+   *
+   * It says the word just played had no Indian recording on this machine.
+   * On the stage, the room read it too -- and a hall being told the app is
+   * missing a file learns nothing it can act on, while the examiner is the
+   * one who may have to explain the accent afterwards.
+   */
+  describe('the fallback-voice note', () => {
+    it('is off until a word actually falls back', () => {
+      const win = openOverlay(null) as unknown as FakeWindow
+      win.emit('ready-to-show')
+      pushCard(session())
+
+      const [, card] = win.send.mock.calls.at(-1) as [string, { fellBack: boolean }]
+      expect(card.fellBack).toBe(false)
+    })
+
+    it('reaches the card when one does', () => {
+      const win = openOverlay(null) as unknown as FakeWindow
+      win.emit('ready-to-show')
+      pushCard(session())
+      noteFallbackVoice('w3', true)
+
+      const [, card] = win.send.mock.calls.at(-1) as [string, { fellBack: boolean }]
+      expect(card.fellBack).toBe(true)
+    })
+
+    it('survives the play that caused it', () => {
+      // The bug this pins: `playWord` pushes a fresh card the instant the
+      // sound starts -- the same instant the fallback becomes known -- so a
+      // note carried on the card was wiped by the play that set it.
+      const win = openOverlay(null) as unknown as FakeWindow
+      win.emit('ready-to-show')
+      pushCard(session())
+      noteFallbackVoice('w3', true)
+      pushCard(session({ current: { ...WORD, plays: 3 } }))
+
+      const [, card] = win.send.mock.calls.at(-1) as [string, { fellBack: boolean }]
+      expect(card.fellBack).toBe(true)
+    })
+
+    it('clears on the next word, rather than standing over it', () => {
+      // A warning left up would have the examiner distrusting audio that is
+      // perfectly fine, two words later.
+      const win = openOverlay(null) as unknown as FakeWindow
+      win.emit('ready-to-show')
+      pushCard(session())
+      noteFallbackVoice('w3', true)
+      pushCard(session({ current: { ...WORD, seq: 4, wordId: 'w4' } }))
+
+      const [, card] = win.send.mock.calls.at(-1) as [string, { fellBack: boolean }]
+      expect(card.fellBack).toBe(false)
+    })
+
+    it('is forgotten with the session, not left for the next child', () => {
+      openOverlay(null)
+      pushCard(session())
+      noteFallbackVoice('w3', true)
+      closeOverlay()
+
+      const win = openOverlay(null) as unknown as FakeWindow
+      win.emit('ready-to-show')
+      pushCard(session())
+
+      const [, card] = win.send.mock.calls.at(-1) as [string, { fellBack: boolean }]
+      expect(card.fellBack).toBe(false)
+    })
+
+    it('does nothing before a card exists, which is the pre-flight', () => {
+      // speakPhrase goes through the same audio path with no session behind
+      // it, so this is called with no card to annotate.
+      expect(() => noteFallbackVoice('w3', true)).not.toThrow()
+    })
   })
 
   it('arrives at a window that opened after the word was drawn', () => {
