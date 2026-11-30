@@ -171,7 +171,7 @@ Users: `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/disable|enable`
 
 Evaluations: `GET /evaluations` (search, year, module, status, state; cursor), `POST`, `GET /evaluations/{id}`, `PATCH`, `POST /{id}/archive`, `POST /{id}/finalise`, `POST /{id}/reopen`, `POST /{id}/master` (Excel/CSV upload, `?sheet=` and `?dry_run=` → per-row report → students matched on the client's REG NO + State › School › Class › Section folders), `GET /{id}/folders` (tree with counts), `GET /{id}/students` (paged, filters, `q`).
 
-Question papers and rubrics (PT-017): a contest has several papers, each covering a set of classes (LKG -2, UKG -1, Class I 1 … XII 12; a class sits one paper) with its own criteria and total, so a student's sheet is marked on the paper of their class. `GET /evaluations/{id}/rubrics` (papers, and which class sits which), `POST /rubrics` (add), `POST /rubrics/standard` (load the Doodles Derby set on a new drawing contest), `PUT /rubrics/{rubric_id}` (save; edits the current version in place until it has marked a sheet, then makes the next version and the old one's sheets count as `stale`), `DELETE /rubrics/{rubric_id}` (only when nothing was marked on it), `GET /rubrics/{rubric_id}/versions`. Handwriting passages and drawing reference images come later: `GET/PUT /{id}/passages`, `GET/POST/DELETE /{id}/references?class=`.
+Question papers and rubrics (PT-017): a contest has several papers, each covering a set of classes (LKG -2, UKG -1, Class I 1 … XII 12; a class sits one paper) with its own criteria and total, so a student's sheet is marked on the paper of their class. `GET /evaluations/{id}/rubrics` (papers, and which class sits which), `POST /rubrics` (add), `POST /rubrics/standard` (load the Doodles Derby set on a new drawing contest), `PUT /rubrics/{rubric_id}` (save; edits the current version in place until it has marked a sheet, then makes the next version and the old one's sheets count as `stale`), `DELETE /rubrics/{rubric_id}` (only when nothing was marked on it), `GET /rubrics/{rubric_id}/versions`. Handwriting passages come later: `GET/PUT /{id}/passages`. Drawing reference images are not planned -- dropped on 29 Nov 2026 with the rest of calibration (PT-028, PT-030).
 
 Barcodes: `POST /{id}/barcodes/print` → job → PDF in GCS, `GET /{id}/barcodes/runs`.
 
@@ -273,7 +273,7 @@ Core tables (all with `created_at`, `updated_at`; soft delete where noted):
 
 - `users`, `role_grants`, `sessions`, `devices`, `otp_codes`
 - `evaluations`, `folders` (self-referencing; `path` ltree or materialised text), `students` (unique `(evaluation_id, lower(reg_no))`; REG NO is the client's own number and what the QR carries), `print_runs`
-- `rubrics` (one question paper: name, classes), `rubric_versions` (its criteria; immutable once used), later `passages`, `reference_images`
+- `rubrics` (one question paper: name, classes), `rubric_versions` (its criteria; immutable once used), later `passages`
 - `entries`, `ai_results` (one per pass per rubric version), `final_scores` (append-only), `human_check_rules`, `human_check_queue`
 - `runs`, `exports`, `audit_log` (built, SH-015, migration 0025: append-only by trigger -- UPDATE and DELETE raise, except the foreign keys' own SET NULL; `services/audit.note()` adds a line in the same transaction as the change, the actor taken from `session.info`, which `require()` sets; actions listed in `audit.ACTIONS`)
 - `words` (soft delete, `version` bigint from a sequence for sync), `word_audio`, `exam_sessions`, `exam_session_words`
@@ -400,7 +400,7 @@ No macOS leg — the app ships for Windows only. `electron-updater` reads that s
 | 3 Spell Bee release | 12–14 | E2E tests, content-protection verification on Teams and Zoom, backup restore drill, security review, runbook and training, production release | **Spell Bee v1 live.** Five real sessions run by examiners; the overlay provably never appears in a share |
 | 4 Evaluation foundation | 15–18 | Evaluations list/create, student master upload, folders and codes, barcode PDF, presigned intake, reconcile | A master uploads; labels print; scans reconcile |
 | 5 Handwriting | 19–22 | Rubric versions, Gemini scorer, transcription + accuracy, scoring runs, human-check slice, marks with reasons, results + Excel | 500 booklets marked in staging |
-| 6 Drawing | 23–24 | Class-wise references, flag + score passes, judge screen, compare | Judges clear a test folder |
+| 6 Drawing | 23–24 | Drawing marked by the rubric in the one Gemini call that also flags, Doodles Derby standard papers, Compare view in Human check | A test folder of drawings is marked and cleared through Human check |
 | 7 Reports | 25–26 | Merged report, top-N buckets, PDF, saved views, global search, audit screen, overview | Report equals folder exports row for row |
 | 8 Evaluation pilot | 27–28 | Live evaluation per module, load test, golden sets, security sign-off | Acceptance criteria met |
 
