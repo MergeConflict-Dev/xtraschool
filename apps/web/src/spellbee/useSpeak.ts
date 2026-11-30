@@ -25,10 +25,26 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const RATE = 0.82
 const LANG = 'en-GB'
 
+/**
+ * What `voiceName` holds when a word should play from its own recording.
+ *
+ * A sentinel in the same field as the browser voices rather than a second
+ * flag beside it, because the two are one choice: a word is read by the
+ * recording or by a named voice, never by both. Two pieces of state would
+ * allow a fourth combination that means nothing.
+ *
+ * The colon is what keeps it from colliding with a real voice: browsers
+ * name theirs 'Google UK English Female', 'Microsoft Ravi - English
+ * (India)' and so on, and none of them is punctuated like a URL scheme.
+ */
+export const RECORDING = 'recording:indian'
+
 export interface Speaker {
+  /** Whether this browser can synthesise at all. Recordings play regardless. */
   supported: boolean
   voices: SpeechSynthesisVoice[]
-  voiceName: string | null
+  /** A voice's name, or RECORDING. Never null: something always speaks. */
+  voiceName: string
   setVoiceName: (name: string) => void
   /** Which word is sounding, so the row can show it. */
   speakingId: string | null
@@ -66,7 +82,14 @@ export function useSpeaker(): Speaker {
   const supported =
     typeof window !== 'undefined' && typeof window.speechSynthesis?.getVoices === 'function'
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
-  const [voiceName, setVoiceName] = useState<string | null>(null)
+  // The recording by default. It is the voice a child will actually hear,
+  // so it is the one an organiser checking the list should hear first.
+  const [voiceName, setVoiceName] = useState<string>(RECORDING)
+  // Which browser voice speaks when the recording is chosen and the word
+  // has none. Kept apart from `voiceName` so that choosing the recording
+  // does not throw away the best available accent for the words that fall
+  // through to the synthesiser anyway.
+  const [fallbackVoice, setFallbackVoice] = useState<string | null>(null)
   const [speakingId, setSpeakingId] = useState<string | null>(null)
   const audio = useRef<HTMLAudioElement | null>(null)
 
@@ -79,7 +102,7 @@ export function useSpeaker(): Speaker {
     const load = () => {
       const all = window.speechSynthesis.getVoices().filter(isEnglish)
       setVoices(all)
-      setVoiceName(
+      setFallbackVoice(
         (current) =>
           current ?? all.find((v) => /en[-_]GB/i.test(v.lang))?.name ?? all[0]?.name ?? null,
       )
@@ -108,7 +131,10 @@ export function useSpeaker(): Speaker {
       const utterance = new SpeechSynthesisUtterance(text)
       utterance.rate = RATE
       utterance.lang = LANG
-      const voice = voices.find((v) => v.name === voiceName)
+      // On RECORDING this is a word with no recording of its own, so it
+      // falls through to whichever voice the browser was going to use.
+      const wanted = voiceName === RECORDING ? fallbackVoice : voiceName
+      const voice = voices.find((v) => v.name === wanted)
       if (voice) utterance.voice = voice
 
       utterance.onstart = () => setSpeakingId(id)
@@ -117,7 +143,7 @@ export function useSpeaker(): Speaker {
 
       window.speechSynthesis.speak(utterance)
     },
-    [supported, voices, voiceName],
+    [supported, voices, voiceName, fallbackVoice],
   )
 
   const speak = useCallback(
@@ -128,7 +154,10 @@ export function useSpeaker(): Speaker {
       if (supported) window.speechSynthesis.cancel()
       audio.current?.pause()
 
-      if (!src) {
+      // A named voice is an instruction to synthesise, and it is the only
+      // way to hear a recorded word read any other way -- which is how you
+      // compare the two, or check a recording you suspect is wrong.
+      if (!src || voiceName !== RECORDING) {
         speakAloud(id, text)
         return
       }
@@ -157,7 +186,7 @@ export function useSpeaker(): Speaker {
       element.onerror = () => speakAloud(id, text)
       void element.play().catch(() => speakAloud(id, text))
     },
-    [supported, speakAloud],
+    [supported, speakAloud, voiceName],
   )
 
   return { supported, voices, voiceName, setVoiceName, speakingId, speak, cancel }

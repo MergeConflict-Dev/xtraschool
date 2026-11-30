@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useSpeaker } from './useSpeak'
+import { RECORDING, useSpeaker } from './useSpeak'
 
 /**
  * Which voice an organiser actually hears.
@@ -43,9 +43,16 @@ class FakeAudio {
 }
 
 const spoken: string[] = []
+/** Which SpeechSynthesisVoice each utterance was given, in order. */
+const spokenBy: (string | null)[] = []
+const VOICES = [
+  { name: 'Microsoft Ravi', lang: 'en-IN' },
+  { name: 'Google UK English Female', lang: 'en-GB' },
+]
 
 beforeEach(() => {
   spoken.length = 0
+  spokenBy.length = 0
   FakeAudio.last = null
   vi.stubGlobal('Audio', FakeAudio)
   vi.stubGlobal(
@@ -61,12 +68,17 @@ beforeEach(() => {
     },
   )
   vi.stubGlobal('speechSynthesis', {
-    getVoices: () => [],
+    getVoices: () => VOICES,
     addEventListener: () => {},
     removeEventListener: () => {},
     cancel: () => {},
-    speak: (utterance: { text: string; onstart?: (() => void) | null }) => {
+    speak: (utterance: {
+      text: string
+      voice?: { name: string } | null
+      onstart?: (() => void) | null
+    }) => {
       spoken.push(utterance.text)
+      spokenBy.push(utterance.voice?.name ?? null)
       utterance.onstart?.()
     },
   })
@@ -158,5 +170,59 @@ describe('playing a word', () => {
     // The full text, not the word alone: a silent recording must not also
     // cost the organiser the meaning they asked to hear.
     expect(spoken).toEqual(['atlas. a book of maps'])
+  })
+})
+
+describe('choosing the voice', () => {
+  it('plays the recording by default', () => {
+    const { result } = renderHook(() => useSpeaker())
+    expect(result.current.voiceName).toBe(RECORDING)
+  })
+
+  it('synthesises a recorded word when a named voice is chosen', () => {
+    // The only way to hear a recorded word read any other way, and the
+    // reason this control exists: an organiser who suspects a recording is
+    // wrong can hear the same word read by the browser and compare.
+    const { result } = renderHook(() => useSpeaker())
+
+    act(() => {
+      result.current.setVoiceName('Microsoft Ravi')
+    })
+    act(() => {
+      result.current.speak('w1', { text: 'atlas', src: 'https://words/atlas.mp3' })
+    })
+
+    expect(FakeAudio.last).toBeNull()
+    expect(spoken).toEqual(['atlas'])
+    expect(spokenBy).toEqual(['Microsoft Ravi'])
+  })
+
+  it('still prefers an en-GB voice for a word the recording cannot cover', () => {
+    // Choosing the recording must not throw away the best available accent
+    // for the words that fall through to the synthesiser anyway.
+    const { result } = renderHook(() => useSpeaker())
+
+    act(() => {
+      result.current.speak('w1', { text: 'atlas', src: null })
+    })
+
+    expect(spokenBy).toEqual(['Google UK English Female'])
+  })
+
+  it('goes back to the recording when it is chosen again', () => {
+    const { result } = renderHook(() => useSpeaker())
+
+    act(() => {
+      result.current.setVoiceName('Microsoft Ravi')
+    })
+    act(() => {
+      result.current.setVoiceName(RECORDING)
+    })
+    act(() => {
+      result.current.speak('w1', { text: 'atlas', src: 'https://words/atlas.mp3' })
+    })
+
+    expect(FakeAudio.last?.src).toBe('https://words/atlas.mp3')
+    expect(spoken).toEqual([])
   })
 })

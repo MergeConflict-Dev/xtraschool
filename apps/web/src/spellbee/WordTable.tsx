@@ -50,7 +50,10 @@ export function WordTable({ words, speaker, withMeaning, onEdit, onRemove, empty
           className="es-play"
           aria-label={`Play ${word.word}`}
           aria-pressed={speaker.speakingId === word.id}
-          disabled={!speaker.supported}
+          // A recording needs no synthesiser, so a browser without one can
+          // still play most of this list. Disabled only where nothing at
+          // all could sound.
+          disabled={!speaker.supported && !word.audio_url}
           onClick={(event) => {
             event.stopPropagation()
             if (speaker.speakingId === word.id) {
