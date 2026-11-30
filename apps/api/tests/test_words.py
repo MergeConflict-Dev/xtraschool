@@ -17,6 +17,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
@@ -27,6 +28,7 @@ from extraschool_api.api import pagination
 from extraschool_api.models.user import User
 from extraschool_api.models.word import Word
 from extraschool_api.services import words as service
+from extraschool_api.settings import Settings
 
 WORDS = "/api/words"
 
@@ -808,29 +810,67 @@ class TestAudio:
         assert row["has_audio"] is True
         assert row["audio_hash"] == "a" * 64
 
-    async def test_url_stays_null_until_there_is_a_signer(
+    async def test_hands_the_portal_a_url_it_can_play(
+        self,
+        app: FastAPI,
+        client: AsyncClient,
+        settings: Settings,
+        signed_in: User,
+        make_word: Callable[..., Word],
+    ) -> None:
+        """The portal plays the recording and only synthesises without one.
+
+        For most of this field's life it was null for every row: it was
+        written as a `signer` seam and nothing ever passed a signer, so the
+        word table fell back to the browser's voice even where a recording
+        existed. The seam is gone; this is what replaced it.
+        """
+        app.state.settings = settings.model_copy(update={"gcs_words_bucket": "es-words"})
+        make_word("atlas", audio_key="words/x/abc.mp3", audio_hash="a" * 64)
+
+        row = (await client.get(WORDS)).json()["data"][0]
+
+        assert row["audio_url"] == "https://storage.googleapis.com/es-words/words/x/abc.mp3"
+
+    async def test_says_null_where_the_environment_serves_no_recordings(
         self, client: AsyncClient, signed_in: User, make_word: Callable[..., Word]
     ) -> None:
-        """SH-017 builds the presigned-URL service; there is nothing to sign
-        with yet, and a guessed URL would 404 on the desktop app."""
+        """GCS_WORDS_BUCKET unset, which is the default in this suite.
+
+        Not a failure: an environment can hold words before its bucket is
+        provisioned, and the portal reads a null as "use the browser voice"
+        rather than as a broken row.
+        """
         make_word("atlas", audio_key="words/x/abc.mp3", audio_hash="a" * 64)
         row = (await client.get(WORDS)).json()["data"][0]
         assert row["audio_url"] is None
 
-    def test_the_signer_seam_is_what_sh_017_fills(self) -> None:
+    def test_builds_the_same_url_the_examiner_syncs_from(self) -> None:
         from extraschool_api.services.words import audio_url_for
 
+        settings = Settings(
+            environment="local",
+            secret_key="x" * 32,
+            database_url="postgresql+asyncpg://u@localhost/d",  # type: ignore[arg-type]
+            gcs_words_bucket="es-words",
+        )
         row = Word(word="atlas", level=1, scope="state", audio_key="words/x/abc.mp3")
-        assert audio_url_for(row) is None
-        assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") == (
-            "https://signed/words/x/abc.mp3"
+
+        assert audio_url_for(row, settings) == (
+            "https://storage.googleapis.com/es-words/words/x/abc.mp3"
         )
 
-    def test_a_row_with_no_audio_is_never_signed(self) -> None:
+    def test_a_row_with_no_recording_has_no_url(self) -> None:
         from extraschool_api.services.words import audio_url_for
 
+        settings = Settings(
+            environment="local",
+            secret_key="x" * 32,
+            database_url="postgresql+asyncpg://u@localhost/d",  # type: ignore[arg-type]
+            gcs_words_bucket="es-words",
+        )
         row = Word(word="atlas", level=1, scope="state")
-        assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") is None
+        assert audio_url_for(row, settings) is None
 
 
 class TestQueueingTheRecording:

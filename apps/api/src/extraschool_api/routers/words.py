@@ -38,7 +38,7 @@ from extraschool_api.api.pagination import (
     PageParamsDep,
 )
 from extraschool_api.api.uploads import read_upload
-from extraschool_api.db import SessionDep
+from extraschool_api.db import SessionDep, SettingsDep
 from extraschool_api.models.word import (
     MAX_CLASS,
     MAX_MEANING_LENGTH,
@@ -52,6 +52,7 @@ from extraschool_api.security.permissions import Permission
 from extraschool_api.services import word_audio
 from extraschool_api.services import word_sheets as sheets
 from extraschool_api.services import words as service
+from extraschool_api.settings import Settings
 
 router = APIRouter(prefix="/words", tags=["spellbee"])
 
@@ -78,11 +79,10 @@ class WordOut(BaseModel):
     #: `?since=<version>`; a human reads it to see what sync will deliver.
     version: int
     has_audio: bool
-    #: Null until PT-039 generates the audio and SH-017 can sign a URL for
-    #: it. Present in the schema now because this response is the contract
-    #: the generated TypeScript client and the desktop app are both written
-    #: against, and adding a field later costs a client regeneration and a
-    #: desktop release.
+    #: Where the portal plays this word from, or null when there is no
+    #: recording -- or when this environment serves none, which is what an
+    #: unset GCS_WORDS_BUCKET means. Either way the portal falls back to the
+    #: browser's own voice rather than going silent.
     audio_url: str | None = None
     #: SHA-256 of the MP3, for the desktop app to verify its download
     #: against. A half-written file plays as silence in front of a room.
@@ -91,9 +91,9 @@ class WordOut(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def of(cls, row: Word) -> WordOut:
+    def of(cls, row: Word, settings: Settings) -> WordOut:
         out = cls.model_validate(row)
-        return out.model_copy(update={"audio_url": service.audio_url_for(row)})
+        return out.model_copy(update={"audio_url": service.audio_url_for(row, settings)})
 
 
 class WordIn(BaseModel):
@@ -136,6 +136,7 @@ async def list_words(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
+    settings: SettingsDep,
     params: PageParamsDep,
     q: Annotated[
         str | None,
@@ -183,7 +184,7 @@ async def list_words(
             updated_since=updated_since,
         )
         meta = numbered.meta.model_copy(update={"request_id": _rid(request)})
-        return Page[WordOut](data=[WordOut.of(row) for row in numbered.rows], meta=meta)
+        return Page[WordOut](data=[WordOut.of(row, settings) for row in numbered.rows], meta=meta)
 
     result = await service.list_words(
         session,
@@ -195,7 +196,7 @@ async def list_words(
         updated_since=updated_since,
     )
     meta = result.meta.model_copy(update={"request_id": _rid(request)})
-    return Page[WordOut](data=[WordOut.of(row) for row in result.rows], meta=meta)
+    return Page[WordOut](data=[WordOut.of(row, settings) for row in result.rows], meta=meta)
 
 
 # --- Excel (PT-048). The word list is maintained in a spreadsheet by the
@@ -424,10 +425,11 @@ async def get_word(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_READ))],
+    settings: SettingsDep,
     word_id: uuid.UUID,
 ) -> Envelope[WordOut]:
     row = await service.get_word(session, word_id)
-    return envelope(WordOut.of(row), _rid(request))
+    return envelope(WordOut.of(row, settings), _rid(request))
 
 
 # --- writes. SH-014 adds require_role(Organiser) to the three below.
@@ -443,6 +445,7 @@ async def create_word(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    settings: SettingsDep,
     queue: TaskQueueDep,
     body: WordIn,
 ) -> Envelope[WordOut]:
@@ -456,7 +459,7 @@ async def create_word(
         scope=body.scope,
         class_number=body.class_number,
     )
-    return envelope(WordOut.of(row), _rid(request))
+    return envelope(WordOut.of(row, settings), _rid(request))
 
 
 @router.patch("/{word_id}", summary="Edit a word", response_model=Envelope[WordOut])
@@ -464,6 +467,7 @@ async def update_word(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    settings: SettingsDep,
     queue: TaskQueueDep,
     word_id: uuid.UUID,
     body: WordPatch,
@@ -473,7 +477,7 @@ async def update_word(
     row = await service.update_word(
         session, word_id, body.model_dump(exclude_unset=True), queue=queue
     )
-    return envelope(WordOut.of(row), _rid(request))
+    return envelope(WordOut.of(row, settings), _rid(request))
 
 
 @router.delete("/{word_id}", summary="Withdraw a word", response_model=Envelope[WordOut])
@@ -481,6 +485,7 @@ async def delete_word(
     request: Request,
     session: SessionDep,
     _principal: Annotated[Principal, Depends(require(Permission.WORDS_WRITE))],
+    settings: SettingsDep,
     word_id: uuid.UUID,
 ) -> Envelope[WordOut]:
     """Soft. The row stays, so a session that already asked it still resolves.
@@ -489,4 +494,4 @@ async def delete_word(
     tells the caller which sync will carry the withdrawal.
     """
     row = await service.delete_word(session, word_id)
-    return envelope(WordOut.of(row), _rid(request))
+    return envelope(WordOut.of(row, settings), _rid(request))

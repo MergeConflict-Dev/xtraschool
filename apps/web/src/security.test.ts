@@ -92,6 +92,26 @@ describe('the content security policy', () => {
   })
 
   /**
+   * Word recordings play from the words bucket, as `<audio src>` rather than
+   * a fetch -- so `connect-src` above does not cover them and `media-src`
+   * falls through to `default-src 'none'` without this line. The portal is
+   * silent on every recorded word if it goes.
+   *
+   * Plain `src`, never crossOrigin: the bucket sends no CORS headers, and an
+   * element that asks for them is an element the browser refuses to play.
+   */
+  it('plays audio from its own origin and cloud storage, nowhere else', () => {
+    for (const site of sites) {
+      const csp = securityHeaders(site).get('Content-Security-Policy') ?? ''
+      const media = csp
+        .split(';')
+        .map((part) => part.trim())
+        .find((part) => part.startsWith('media-src'))
+      expect(media).toBe("media-src 'self' https://storage.googleapis.com")
+    }
+  })
+
+  /**
    * PT-014's tiles and pages are presigned GET URLs on the bucket -- never
    * bytes through the API (DEVELOPMENT.md) -- so images may come from there
    * too, and from nowhere else.

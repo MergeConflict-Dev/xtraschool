@@ -23,7 +23,7 @@ marked; see routers/words.py.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -45,8 +45,10 @@ from extraschool_api.api.pagination import (
 from extraschool_api.models.word import Scope, Word
 from extraschool_api.repositories import words as repo
 from extraschool_api.services import word_sheets as sheets
+from extraschool_api.services.storage import word_audio_url
 from extraschool_api.services.tasks import TaskQueue
 from extraschool_api.services.word_audio import needs_audio
+from extraschool_api.settings import Settings
 
 log = structlog.get_logger()
 
@@ -71,27 +73,26 @@ SORTING = Sorting(
 )
 
 
-#: Turns a GCS object key into a time-limited URL. SH-017 builds the real
-#: one; it is a parameter rather than an import so that this module does not
-#: depend on a service that does not exist yet.
-Signer = Callable[[str], str]
+def audio_url_for(row: Word, settings: Settings) -> str | None:
+    """Where the portal can play this word's recording, if it has one.
 
+    The same unsigned URL the examiner's sync hands the laptop, built by the
+    same function, so the two cannot drift into pointing at different
+    objects for the same word.
 
-def audio_url_for(row: Word, *, signer: Signer | None = None) -> str | None:
-    """A signed URL to the cached MP3, if there is one and we can sign it.
+    This was a `signer` seam for most of its life, and returned None for
+    every row because nothing ever passed one. Signing is gone -- a full
+    word list cost 12,485 round trips to IAM -- and the recordings are
+    served from a public bucket whose keys are unguessable without the word
+    id. There is no longer anything to sign, so there is no longer a seam.
 
-    Returns None today, for every row, by both paths: PT-039 has not
-    generated any audio so `audio_key` is always null, and SH-017 has not
-    built the presigned-URL service so there is no signer to pass.
-
-    Written as a seam rather than left out because the field is part of the
-    response contract that the generated TypeScript client (SH-018) and the
-    examiner's sync (PT-042) are both written against. Adding it later is a
-    client regeneration and a desktop release; adding it now is a null.
+    None still has two meanings, and both are ordinary: this word has no
+    recording, or GCS_WORDS_BUCKET is unset in this environment. The portal
+    reads either as "speak it with the browser's voice".
     """
-    if row.audio_key is None or signer is None:
+    if row.audio_key is None:
         return None
-    return signer(row.audio_key)
+    return word_audio_url(settings, row.audio_key)
 
 
 def _conflict(existing: Word) -> ProblemError:
