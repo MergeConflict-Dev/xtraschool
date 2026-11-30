@@ -3,15 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 /**
  * Saying a word out loud, for an organiser checking the list.
  *
- * Two paths, in the order PT-040's acceptance asks for: the recording the
- * portal generated (`audio_url`), and the browser's own speech synthesis
- * when there is none.
+ * Two paths: the recording the portal generated (`audio_url`), and the
+ * browser's own speech synthesis where there is none. The recording is the
+ * Indian voice the examiner app plays, so an organiser checking a word
+ * hears what a child will hear rather than an approximation of it.
  *
- * Today it is always the second. `audio_url` is a signer seam that returns
- * null until `PT-039` generates the audio and `SH-017` can sign a URL for
- * it, so nothing in the API can hand back a recording yet. The code reads
- * `audio_url` anyway — that is the branch that will light up on its own
- * when those two land, rather than needing to be remembered.
+ * The synthesiser is still the fallback and always will be. A word whose
+ * recording has not been generated yet, an environment with no words
+ * bucket, a file that will not decode -- all three are ordinary, and none
+ * of them is a reason for the button to do nothing.
  *
  * This is NOT the examiner's `useSpeech`. That one runs a contest and cares
  * which accent a child hears; this one is an organiser pressing play to
@@ -32,9 +32,26 @@ export interface Speaker {
   setVoiceName: (name: string) => void
   /** Which word is sounding, so the row can show it. */
   speakingId: string | null
-  /** `src` is the word's recording when it has one; speech otherwise. */
-  speak: (id: string, text: string, src?: string | null) => void
+  speak: (id: string, say: Utterance) => void
   cancel: () => void
+}
+
+/** One press of play, and everything the hook needs to honour it. */
+export interface Utterance {
+  /** Everything to say, for when it is the synthesiser saying it. */
+  text: string
+  /** The word's recording, where the API gave us one. */
+  src?: string | null
+  /**
+   * Said after the recording finishes.
+   *
+   * A recording is the word and only ever the word -- `word_audio.py`
+   * synthesises `word.word` and nothing else -- so "Read meaning too" has
+   * nothing to read unless the meaning follows separately. Without this the
+   * checkbox silently stopped working for every recorded word the moment
+   * recordings started arriving.
+   */
+  tail?: string | null
 }
 
 function isEnglish(voice: SpeechSynthesisVoice): boolean {
@@ -104,7 +121,7 @@ export function useSpeaker(): Speaker {
   )
 
   const speak = useCallback(
-    (id: string, text: string, src?: string | null) => {
+    (id: string, { text, src, tail }: Utterance) => {
       // Always stop whatever is sounding first. Two utterances queue rather
       // than replace, so pressing play down a list would read every word
       // you had passed on the way.
@@ -119,12 +136,24 @@ export function useSpeaker(): Speaker {
       // One reused element rather than one per row: a page of twenty
       // <audio> tags is twenty media decoders for a button most people
       // never press.
+      //
+      // Plain `src`, deliberately no crossOrigin: the words bucket sends no
+      // CORS headers, and an element that asks for them is an element the
+      // browser refuses to play. Nothing here reads the bytes, so none are
+      // needed.
       const element = (audio.current ??= new Audio())
       element.src = src
       element.onplaying = () => setSpeakingId(id)
-      element.onended = () => setSpeakingId((current) => (current === id ? null : current))
+      element.onended = () => {
+        // The meaning, where the organiser asked for it. speakAloud keeps
+        // `speakingId` on this row until it finishes, so the button stays
+        // showing stop across both halves rather than flickering between.
+        if (tail) speakAloud(id, tail)
+        else setSpeakingId((current) => (current === id ? null : current))
+      }
       // A recording that will not decode is not a reason to stay silent.
-      // EX-011 does the same on the examiner's side.
+      // EX-011 does the same on the examiner's side. `text` and not the
+      // word alone, so the fallback still honours "Read meaning too".
       element.onerror = () => speakAloud(id, text)
       void element.play().catch(() => speakAloud(id, text))
     },

@@ -57,7 +57,14 @@ export function WordTable({ words, speaker, withMeaning, onEdit, onRemove, empty
               speaker.cancel()
               return
             }
-            speaker.speak(word.id, spokenText(word.word, word.meaning, withMeaning), word.audio_url)
+            speaker.speak(word.id, {
+              // What the synthesiser says when there is no recording:
+              // the word, and the meaning after it where asked for.
+              text: spokenText(word.word, word.meaning, withMeaning),
+              src: word.audio_url ?? null,
+              // What follows the recording, which says the word alone.
+              tail: withMeaning ? word.meaning : null,
+            })
           }}
         >
           <span aria-hidden="true">{speaker.speakingId === word.id ? '■' : '▶'}</span>
