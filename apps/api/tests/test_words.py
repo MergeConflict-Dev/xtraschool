@@ -20,11 +20,13 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as SyncSession
 
 from extraschool_api.api import pagination
 from extraschool_api.models.user import User
 from extraschool_api.models.word import Word
+from extraschool_api.services import words as service
 
 WORDS = "/api/words"
 
@@ -60,6 +62,7 @@ def make_word(sync_engine: Engine) -> Callable[..., Word]:
         level: int = 1,
         scope: str = "state",
         meaning: str | None = None,
+        phonetic: str | None = None,
         deleted: bool = False,
         audio_key: str | None = None,
         audio_hash: str | None = None,
@@ -68,6 +71,7 @@ def make_word(sync_engine: Engine) -> Callable[..., Word]:
             row = Word(
                 word=word,
                 meaning=meaning,
+                phonetic=phonetic,
                 level=level,
                 scope=scope,
                 audio_key=audio_key,
@@ -827,6 +831,86 @@ class TestAudio:
 
         row = Word(word="atlas", level=1, scope="state")
         assert audio_url_for(row, signer=lambda key: f"https://signed/{key}") is None
+
+
+class TestQueueingTheRecording:
+    """Which edits ask for a word to be spoken.
+
+    Reported from testing: a national Level 1 word edited to Level 2 sat on
+    "audio pending" for ever. Those words are read from a transcription and
+    have no recording by design, so the edit is the first moment one is
+    wanted -- and the queue was fired only on a rename. Nothing else would
+    have found it either: the backfill runs on a bulk import or by hand,
+    never on a timer.
+    """
+
+    @staticmethod
+    def _queue() -> tuple[object, list[str]]:
+        asked: list[str] = []
+
+        class Recording:
+            async def enqueue(
+                self,
+                name: str,
+                payload: dict[str, object] | None = None,
+                *,
+                key: str | None = None,
+                delay: object | None = None,
+            ) -> str:
+                asked.append(name)
+                return key or name
+
+        return Recording(), asked
+
+    async def test_promoting_the_reading_round_asks_for_audio(
+        self, db_session: AsyncSession, make_word: Callable[..., Word]
+    ) -> None:
+        row = make_word("atlas", scope="national", level=1, phonetic="ˈæt.ləs")
+        queue, asked = self._queue()
+
+        await service.update_word(
+            db_session, row.id, {"level": 2, "meaning": "a book of maps"}, queue=queue
+        )
+
+        assert asked == ["generate_word_audio"]
+
+    async def test_moving_it_out_of_the_national_round_asks_too(
+        self, db_session: AsyncSession, make_word: Callable[..., Word]
+    ) -> None:
+        # Same hole, different edit: a state Level 1 word is spoken.
+        row = make_word("atlas", scope="national", level=1, phonetic="ˈæt.ləs")
+        queue, asked = self._queue()
+
+        await service.update_word(db_session, row.id, {"scope": "state"}, queue=queue)
+
+        assert asked == ["generate_word_audio"]
+
+    async def test_a_meaning_fix_still_asks_for_nothing(
+        self, db_session: AsyncSession, make_word: Callable[..., Word]
+    ) -> None:
+        # The guard this must not undo. Correcting a typo does not change how
+        # the word is said, and regenerating on every edit would be paying
+        # Google to produce the same audio again.
+        row = make_word("atlas", level=2, meaning="a book of maps", audio_key="words/x/a.mp3")
+        queue, asked = self._queue()
+
+        await service.update_word(
+            db_session, row.id, {"meaning": "a book of maps, bound"}, queue=queue
+        )
+
+        assert asked == []
+
+    async def test_a_rename_still_asks(
+        self, db_session: AsyncSession, make_word: Callable[..., Word]
+    ) -> None:
+        # The case that always worked: the key is cleared, so the new
+        # condition catches it as well.
+        row = make_word("atlas", audio_key="words/x/a.mp3", audio_hash="a" * 64)
+        queue, asked = self._queue()
+
+        await service.update_word(db_session, row.id, {"word": "atlases"}, queue=queue)
+
+        assert asked == ["generate_word_audio"]
 
 
 class TestNumberedPages:

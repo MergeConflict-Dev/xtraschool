@@ -46,6 +46,7 @@ from extraschool_api.models.word import Scope, Word
 from extraschool_api.repositories import words as repo
 from extraschool_api.services import word_sheets as sheets
 from extraschool_api.services.tasks import TaskQueue
+from extraschool_api.services.word_audio import needs_audio
 
 log = structlog.get_logger()
 
@@ -295,12 +296,28 @@ async def update_word(
         actual["audio_key"] = None
         actual["audio_hash"] = None
 
+    # Read before the change lands, because `apply_changes` mutates the row
+    # and the question is what this edit *did*, not where it ended up.
+    spoke_before = needs_audio(row)
+
     updated = await repo.apply_changes(session, row, actual)
     await session.commit()
-    # Only a rename. Correcting a meaning does not change how the word is
-    # said, and regenerating every word on every typo fix would be paying
-    # Google to produce the same audio again.
-    if "word" in actual:
+
+    # A rename, or an edit that gives a silent word a voice.
+    #
+    # The second half was missing. The national first round is read from a
+    # transcription and has no recording by design, so moving one of those
+    # words to Level 2 -- or into the state list -- is the first moment one
+    # is wanted. Nothing queued it, and nothing else would have found it
+    # either: the backfill runs on a bulk import or by hand, never on a
+    # timer. The portal showed "audio pending" and it stayed that way.
+    #
+    # Asked as "did this edit change the answer", not "does it need audio
+    # now": a word still waiting for its first recording needs audio the
+    # whole time, and queueing on every edit would pay Google again for
+    # each typo fixed while it waits.
+    became_speakable = needs_audio(updated) and not spoke_before
+    if "word" in actual or became_speakable:
         await queue_audio(queue, [updated.id])
         await session.refresh(updated)
     return updated
