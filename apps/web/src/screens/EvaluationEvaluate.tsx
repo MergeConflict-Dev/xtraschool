@@ -345,13 +345,15 @@ function RunPanel({
   const running = run.status === 'running'
   const reached = run.scored + run.failed
   const share = run.total === 0 ? 0 : Math.round((reached / run.total) * 100)
-  const heading = running
-    ? run.kind === 'stale'
-      ? 'Re-marking…'
-      : 'Marking…'
-    : run.status === 'done'
-      ? 'Last run finished'
-      : 'Last run stopped'
+  const heading = run.stalled
+    ? 'Marking has stopped moving'
+    : running
+      ? run.kind === 'stale'
+        ? 'Re-marking…'
+        : 'Marking…'
+      : run.status === 'done'
+        ? 'Last run finished'
+        : 'Last run stopped'
 
   return (
     <Card className="es-run" data-status={run.status}>
@@ -403,6 +405,15 @@ function RunPanel({
           </>
         )}
       </p>
+      {run.stalled && (
+        <p className="es-hint" role="status">
+          Nothing has been marked since {WHEN.format(new Date(run.last_progress_at))}, so the job
+          behind this run has most likely stopped.{' '}
+          {mayStop
+            ? 'Stop it, then press Evaluate: the sheets not marked yet carry on in the new run.'
+            : 'Ask someone who can run marking to stop it and start it again.'}
+        </p>
+      )}
       {run.stop_reason && <p className="es-hint">{run.stop_reason}</p>}
       {run.failures.length > 0 && (
         <details className="es-run__failures">

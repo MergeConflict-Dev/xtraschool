@@ -175,5 +175,6 @@ def build_scorer(settings: Settings) -> ScorerProvider:
             price_input_per_m=settings.gemini_price_input_per_m,
             price_output_per_m=settings.gemini_price_output_per_m,
             image_px=settings.scoring_image_px,
+            timeout_s=settings.gemini_timeout_s,
         )
     raise ValueError(f"Unknown scorer {settings.scorer!r}.")

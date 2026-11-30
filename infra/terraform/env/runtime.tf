@@ -78,6 +78,13 @@ resource "google_cloud_run_v2_service" "api" {
   template {
     service_account = google_service_account.api.email
 
+    # A request may run 15 minutes, not the default 5. Background jobs are
+    # requests (ADR 0007), and one scoring chunk waits on Gemini for up to
+    # ~6.5 minutes at worst; cut off at 5, its claim was left behind and the
+    # run stalled. Matches TASK_DISPATCH_DEADLINE_S, and TASK_CLAIM_LEASE_S
+    # (960 s) is longer than both -- settings.py refuses to start otherwise.
+    timeout = "900s"
+
     # Zero while nothing is happening. For eleven months of the year this
     # service costs nothing at all.
     scaling {

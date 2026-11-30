@@ -97,3 +97,30 @@ def test_neither_is_refused_at_startup() -> None:
     """A deploy is the right place to find this out, not a live session."""
     with pytest.raises(ValidationError, match="No database configured"):
         Settings(**BASE)  # type: ignore[call-arg]
+
+
+# -------------------------------------------------- job timeouts that nest
+
+LOCAL_DB = {**BASE, "database_url": "postgresql+psycopg://u:p@127.0.0.1:5432/d"}
+
+
+def test_the_defaults_nest() -> None:
+    """Lease > dispatch deadline > a scoring chunk's worst case."""
+    settings = Settings(**LOCAL_DB)  # type: ignore[arg-type]
+
+    assert settings.task_claim_lease_s > settings.task_dispatch_deadline_s
+    waves = -(-settings.scoring_chunk // settings.scoring_concurrency)
+    assert waves * (settings.gemini_timeout_s * 3 + 8) <= settings.task_dispatch_deadline_s
+
+
+def test_a_lease_no_longer_than_the_deadline_is_refused() -> None:
+    # Or a delivery still working has its claim taken and its work redone.
+    with pytest.raises(ValidationError, match="TASK_CLAIM_LEASE_S"):
+        Settings(**LOCAL_DB, task_dispatch_deadline_s=900, task_claim_lease_s=900)  # type: ignore[arg-type]
+
+
+def test_a_chunk_that_cannot_finish_inside_the_deadline_is_refused() -> None:
+    with pytest.raises(ValidationError, match="scoring chunk can take"):
+        Settings(  # type: ignore[arg-type]
+            **LOCAL_DB, scoring_chunk=50, scoring_concurrency=5, gemini_timeout_s=120
+        )

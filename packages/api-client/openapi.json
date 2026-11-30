@@ -5010,6 +5010,11 @@
           "kind": {
             "$ref": "#/components/schemas/RunKind"
           },
+          "last_progress_at": {
+            "format": "date-time",
+            "title": "Last Progress At",
+            "type": "string"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -5029,6 +5034,10 @@
           "sheets": {
             "title": "Sheets",
             "type": "integer"
+          },
+          "stalled": {
+            "title": "Stalled",
+            "type": "boolean"
           },
           "started_at": {
             "format": "date-time",
@@ -5083,6 +5092,8 @@
           "started_at",
           "finished_at",
           "stop_reason",
+          "last_progress_at",
+          "stalled",
           "failures"
         ],
         "title": "RunOut",
