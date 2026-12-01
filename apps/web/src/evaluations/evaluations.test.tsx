@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
+import { EvaluationModules } from '../screens/EvaluationModules'
 import { Evaluations } from '../screens/Evaluations'
 import { anApiError, renderApp, signedInAs } from '../test-utils'
 
@@ -41,13 +42,21 @@ function shortlistReturns(rows: EvaluationOut[] = []) {
 // The shortlist is mocked here rather than per test: this helper runs
 // after the test body's own spies would, and an unconditional call would
 // quietly replace them with an empty list.
-function renderEvaluations(route = '/evaluations', shortlist: EvaluationOut[] = []) {
+function renderEvaluations(route = '/evaluations/drawing', shortlist: EvaluationOut[] = []) {
   signedInAs()
   shortlistReturns(shortlist)
   return renderApp(
     <Routes>
       <Route element={<RequireAuth />}>
-        <Route path="/evaluations" element={<Evaluations />} />
+        <Route path="/evaluations" element={<EvaluationModules />} />
+        <Route
+          path="/evaluations/handwriting"
+          element={<Evaluations key="handwriting" module="handwriting" />}
+        />
+        <Route
+          path="/evaluations/drawing"
+          element={<Evaluations key="drawing" module="drawing" />}
+        />
         <Route path="/evaluations/:id" element={<p>the contest screen</p>} />
       </Route>
     </Routes>,
@@ -56,15 +65,37 @@ function renderEvaluations(route = '/evaluations', shortlist: EvaluationOut[] = 
 }
 
 describe('the evaluations list', () => {
-  it('shows a contest with its theme, module and status', async () => {
+  it('shows a contest with its theme and status', async () => {
     listReturns([aContest()])
     renderEvaluations()
 
     const row = (await screen.findByText('Drawing 2026')).closest('tr')
     expect(row).not.toBeNull()
     expect(within(row as HTMLElement).getByText('My Village')).toBeInTheDocument()
-    expect(within(row as HTMLElement).getByText('Drawing')).toBeInTheDocument()
     expect(within(row as HTMLElement).getByText('Open')).toBeInTheDocument()
+    // Every row is a drawing contest; a column saying so would say it twenty times.
+    expect(screen.queryByRole('columnheader', { name: 'Module' })).toBeNull()
+  })
+
+  it("is one module's list, and asks the API for that module only", async () => {
+    const list = listReturns([])
+    renderEvaluations('/evaluations/handwriting')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Handwriting' })).toBeVisible()
+    await screen.findByText(/No handwriting contests yet/)
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ module: 'handwriting' }))
+    // Not a filter to set or clear: the module was chosen on the screen before.
+    expect(screen.queryByLabelText('Module')).toBeNull()
+  })
+
+  it('switches to the other module', async () => {
+    listReturns([])
+    renderEvaluations('/evaluations/drawing')
+
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('link', { name: 'Switch to handwriting' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Handwriting' })).toBeVisible()
   })
 
   /** A contest with no brief yet still has to say something under its name. */
@@ -90,17 +121,17 @@ describe('the evaluations list', () => {
   it('distinguishes nothing-yet from nothing-matching', async () => {
     listReturns([])
     const { unmount } = renderEvaluations()
-    expect(await screen.findByText(/No contests yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/No drawing contests yet/)).toBeInTheDocument()
     unmount()
 
     listReturns([])
-    renderEvaluations('/evaluations?module=drawing')
+    renderEvaluations('/evaluations/drawing?status=open')
     expect(await screen.findByText(/No contests match these filters/)).toBeInTheDocument()
   })
 
   it('carries the filters into the query', async () => {
     const list = listReturns([])
-    renderEvaluations('/evaluations?q=village&module=drawing&year=2026&status=open')
+    renderEvaluations('/evaluations/drawing?q=village&year=2026&status=open')
 
     await screen.findByText(/No contests match/)
     expect(list).toHaveBeenCalledWith(
@@ -115,9 +146,9 @@ describe('the evaluations list', () => {
 
   it('asks for numbered pages, which a cursor cannot give it', async () => {
     const list = listReturns([])
-    renderEvaluations('/evaluations?page=2')
+    renderEvaluations('/evaluations/drawing?page=2')
 
-    await screen.findByText(/No contests yet/)
+    await screen.findByText(/No drawing contests yet/)
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 2, includeTotal: true }))
   })
 
@@ -150,7 +181,7 @@ describe('the evaluations list', () => {
     listReturns([])
     renderEvaluations()
 
-    await screen.findByText(/No contests yet/)
+    await screen.findByText(/No drawing contests yet/)
     expect(screen.queryByRole('button', { name: /new evaluation/i })).toBeNull()
   })
 
@@ -219,20 +250,32 @@ describe('pinning', () => {
 describe('the shortlist', () => {
   it('shows what this person pinned or last opened', async () => {
     listReturns([aContest()])
-    renderEvaluations('/evaluations', [
-      aContest({ id: 'e-9', name: 'Handwriting 2026', pinned: true }),
+    renderEvaluations('/evaluations/drawing', [
+      aContest({ id: 'e-9', name: 'Drawing 2025', pinned: true }),
     ])
 
     const strip = await screen.findByRole('navigation', { name: /pinned and recent/i })
-    expect(within(strip).getByText('Handwriting 2026')).toBeInTheDocument()
+    expect(within(strip).getByText('Drawing 2025')).toBeInTheDocument()
     expect(within(strip).getByLabelText('Pinned')).toBeInTheDocument()
+  })
+
+  it("leaves out the other module's", async () => {
+    listReturns([aContest()])
+    renderEvaluations('/evaluations/drawing', [
+      aContest({ id: 'e-8', name: 'Drawing 2025' }),
+      aContest({ id: 'e-9', name: 'Handwriting 2026', module: 'handwriting', theme: null }),
+    ])
+
+    const strip = await screen.findByRole('navigation', { name: /pinned and recent/i })
+    expect(within(strip).getByText('Drawing 2025')).toBeInTheDocument()
+    expect(within(strip).queryByText('Handwriting 2026')).toBeNull()
   })
 
   /** A shortcut back to what you were doing is noise beside a filtered list. */
   it('is hidden while a filter is on', async () => {
     listReturns([aContest()])
-    renderEvaluations('/evaluations?module=drawing', [
-      aContest({ id: 'e-9', name: 'Handwriting 2026' }),
+    renderEvaluations('/evaluations/drawing?status=open', [
+      aContest({ id: 'e-9', name: 'Drawing 2025' }),
     ])
 
     await screen.findByText('Drawing 2026')
@@ -274,22 +317,19 @@ describe('a new contest', () => {
     })
   })
 
-  /** The API refuses a theme on handwriting; one typed before switching is dropped. */
-  it('sends no theme for a handwriting contest', async () => {
+  /** Made from the handwriting list, it is a handwriting contest: no Module, no Theme. */
+  it("makes the list's own module, and a handwriting one has no theme", async () => {
     listReturns([])
     const create = vi
       .spyOn(api.evaluation, 'createEvaluation')
       .mockResolvedValue({ data: aContest({ id: 'e-9' }), meta: { request_id: null } })
-    renderEvaluations()
+    renderEvaluations('/evaluations/handwriting')
 
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'New contest' }))
-    await user.type(within(screen.getByRole('dialog')).getByLabelText(/Theme/), 'My Village')
-    await user.selectOptions(
-      within(screen.getByRole('dialog')).getByLabelText('Module'),
-      'handwriting',
-    )
-    expect(within(screen.getByRole('dialog')).queryByLabelText(/Theme/)).toBeNull()
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByLabelText('Module')).toBeNull()
+    expect(within(dialog).queryByLabelText(/Theme/)).toBeNull()
     await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), 'Handwriting 2026')
     await user.click(screen.getByRole('button', { name: 'Create contest' }))
 
@@ -327,5 +367,57 @@ describe('a new contest', () => {
 
     expect(await screen.findByText('Between 2000 and 2100.')).toBeInTheDocument()
     expect(create).not.toHaveBeenCalled()
+  })
+})
+
+describe('choosing handwriting or drawing', () => {
+  function countsReturn(handwriting: number, drawing: number) {
+    return vi.spyOn(api.evaluation, 'listEvaluations').mockImplementation(
+      (query) =>
+        Promise.resolve({
+          data: [],
+          meta: {
+            total: query?.module === 'handwriting' ? handwriting : drawing,
+            has_more: false,
+            next_cursor: null,
+          },
+        }) as never,
+    )
+  }
+
+  it('offers the two, each with how many contests it has', async () => {
+    const list = countsReturn(1, 3)
+    renderEvaluations('/evaluations')
+
+    const handwriting = await screen.findByRole('link', { name: /Handwriting/ })
+    const drawing = screen.getByRole('link', { name: /Drawing/ })
+    expect(handwriting).toHaveAttribute('href', '/evaluations/handwriting')
+    expect(drawing).toHaveAttribute('href', '/evaluations/drawing')
+    expect(await within(handwriting).findByText('1')).toBeInTheDocument()
+    expect(within(handwriting).getByText('contest')).toBeInTheDocument()
+    expect(await within(drawing).findByText('3')).toBeInTheDocument()
+    expect(within(drawing).getByText('contests')).toBeInTheDocument()
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({ module: 'drawing', limit: 1 }))
+  })
+
+  it("opens that module's contests", async () => {
+    countsReturn(0, 1)
+    renderEvaluations('/evaluations')
+
+    await userEvent.setup().click(await screen.findByRole('link', { name: /Drawing/ }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Drawing' })).toBeVisible()
+  })
+
+  /** Links sent before this screen existed still land on the list they meant. */
+  it('sends an old ?module= link on to that list, filters and all', async () => {
+    const list = countsReturn(0, 0)
+    renderEvaluations('/evaluations?module=handwriting&year=2025')
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Handwriting' })).toBeVisible()
+    await waitFor(() =>
+      expect(list).toHaveBeenCalledWith(
+        expect.objectContaining({ module: 'handwriting', year: 2025 }),
+      ),
+    )
   })
 })

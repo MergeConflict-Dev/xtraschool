@@ -26,6 +26,8 @@ export type EvaluationSortValue = (typeof EVALUATION_SORTS)[number]['value']
 export interface EvaluationFilters {
   q: string
   year: number | null
+  /** Fixed by the page -- /evaluations/drawing or /evaluations/handwriting --
+   *  never by a filter: the two modules are chosen before the list opens. */
   module: Module | null
   status: EvaluationStatus | null
   sort: EvaluationSortValue
@@ -47,7 +49,7 @@ export function yearChoices(now = new Date()): number[] {
   return [current + 1, current, current - 1, current - 2, current - 3]
 }
 
-function parseModule(value: string | null): Module | null {
+export function parseModule(value: string | null): Module | null {
   return value === 'handwriting' || value === 'drawing' ? value : null
 }
 
@@ -70,9 +72,11 @@ function parseYear(value: string | null): number | null {
  * Filters live in the URL, as they do for words, sessions and users.
  *
  * "Which drawing contests ran in 2025" is a question somebody asks on
- * another person's behalf, and the answer should be a link.
+ * another person's behalf, and the answer should be a link:
+ * /evaluations/drawing?year=2025. The module is the path, not a parameter,
+ * so it is passed in rather than read from the query string.
  */
-export function useEvaluationFilters(): {
+export function useEvaluationFilters(module: Module): {
   filters: EvaluationFilters
   setFilter: (patch: Partial<EvaluationFilters>) => void
   reset: () => void
@@ -83,7 +87,7 @@ export function useEvaluationFilters(): {
   const filters: EvaluationFilters = {
     q: params.get('q') ?? '',
     year: parseYear(params.get('year')),
-    module: parseModule(params.get('module')),
+    module,
     status: parseStatus(params.get('status')),
     sort: parseSort(params.get('sort')),
     page: Math.max(1, Number(params.get('page') ?? '1') || 1),
@@ -115,8 +119,9 @@ export function useEvaluationFilters(): {
 
   const reset = useCallback(() => setParams(new URLSearchParams(), { replace: true }), [setParams])
 
-  const isFiltered =
-    filters.q !== '' || filters.year !== null || filters.module !== null || filters.status !== null
+  // Not the module: being on the drawing list is where you are, not a filter
+  // to clear.
+  const isFiltered = filters.q !== '' || filters.year !== null || filters.status !== null
 
   return { filters, setFilter, reset, isFiltered }
 }

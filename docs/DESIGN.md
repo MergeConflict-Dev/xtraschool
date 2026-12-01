@@ -86,8 +86,10 @@ Split layout. Left (white): logo, "Handwriting & Drawing Evaluation Platform" ta
 ### 3.2 Modules
 Two large cards: Evaluation (count of evaluations, active) and Spell Bee (word count, levels, scope). Breadcrumb "Modules" everywhere after.
 
-### 3.3 Evaluations list
-Title + count line, *New evaluation* primary. Filter card: search, year, module, status, state, sort. Table: evaluation (name, created, theme), module, states, students, uploaded, confirmed, status pill, last activity, Open. Pager. Note on archiving.
+### 3.3 Handwriting or drawing, then the evaluations list
+**Choose a module (built).** The Evaluation card on Modules opens `/evaluations`: "Evaluation · Choose handwriting or drawing." and two cards in the Evaluation mint, each with its own icon (nib, pencil) large and faint behind it, the eyebrow "Evaluation", the module's name, its contest count for this reader, and two facts (a submission is one or more sheets / one sheet; marked on the class paper, and for drawing the theme). Each card opens that module's list, `/evaluations/handwriting` or `/evaluations/drawing`. An old `/evaluations?module=drawing&…` link goes on to the drawing list with its other filters.
+
+**The list** is one module's. Title is the module's name with its icon, "Drawing contests · Switch to handwriting", *New contest* primary (creates that module's contest; the slide-over has no Module field). Filter card: search, year, status, state, sort -- no module filter, since the module is the page. Pinned and recent show this module's only. Table: evaluation (name, created, theme), states, students, uploaded, confirmed, status pill, last activity, Open -- no module column. Pager. Note on archiving.
 
 ### 3.4 New evaluation (slide-over)
 1 Details (name, year, module; Theme appears only for Drawing, optional; code preview). 2 Student master (drop zone, column chips, template, validation line). 3 Rubric (standard / copy from past). 4 Access. Footer explains that Create builds folders and codes.
