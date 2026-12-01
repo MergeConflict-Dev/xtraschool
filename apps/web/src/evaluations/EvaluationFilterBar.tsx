@@ -17,7 +17,8 @@ interface Props {
 }
 
 /**
- * DESIGN.md 3.3: search, year, module, status, state, sort.
+ * DESIGN.md 3.3: search, year, status, state, sort. Not module: the list
+ * is already one module's, chosen on the screen before it.
  *
  * There is no state filter, and it is not an oversight. A contest's states
  * are the states of its students, and students arrive with PT-006 -- the
@@ -36,19 +37,6 @@ export function EvaluationFilterBar({ filters, setFilter, reset, isFiltered }: P
       </div>
 
       <div className="es-filters__row">
-        <Pick
-          label="Module"
-          value={filters.module ?? ''}
-          choices={[
-            { value: '', label: 'Both modules' },
-            { value: 'handwriting', label: 'Handwriting' },
-            { value: 'drawing', label: 'Drawing' },
-          ]}
-          onPick={(value) =>
-            setFilter({ module: value === '' ? null : (value as EvaluationFilters['module']) })
-          }
-        />
-
         <Pick
           label="Year"
           value={filters.year === null ? '' : String(filters.year)}

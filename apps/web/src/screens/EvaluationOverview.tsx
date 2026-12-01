@@ -14,6 +14,7 @@ import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { contestStepPath, contestSteps } from '../evaluations/contestSteps'
 import { MODULE_LABEL, STATUS_LABEL, STATUS_TONE } from '../evaluations/EvaluationTable'
+import { ModuleIcon } from '../evaluations/ModuleIcon'
 import { OverviewPanels } from '../evaluations/OverviewPanels'
 import { StudentsBySchool, studentTotals } from '../evaluations/StudentsBySchool'
 import { UploadMaster } from '../evaluations/UploadMaster'
@@ -257,32 +258,5 @@ function Figure({ label, value }: { label: string; value: number }) {
       <dt>{label}</dt>
       <dd>{COUNT.format(value)}</dd>
     </div>
-  )
-}
-
-/** A pencil for drawing, a pen nib for handwriting, on the tile by the name. */
-function ModuleIcon({ module }: { module: string }) {
-  return module === 'handwriting' ? (
-    <svg viewBox="0 0 24 24" width="22" height="22">
-      <path
-        d="M12 3l5 5-3 9H10L7 8l5-5zM12 3v8m0 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zM9 20h6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  ) : (
-    <svg viewBox="0 0 24 24" width="22" height="22">
-      <path
-        d="M4 20l1-4L16 5a2.1 2.1 0 013 3L8 19l-4 1zM14 7l3 3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   )
 }

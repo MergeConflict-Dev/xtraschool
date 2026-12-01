@@ -91,12 +91,8 @@ export function EvaluationTable({ evaluations, onOpen, onTogglePin, empty, foote
         </div>
       ),
     },
-    {
-      key: 'module',
-      header: 'Module',
-      width: '130px',
-      render: (evaluation) => <Pill>{MODULE_LABEL[evaluation.module] ?? evaluation.module}</Pill>,
-    },
+    // No Module column: the list is one module's (/evaluations/drawing or
+    // /evaluations/handwriting), so it would say the same word on every row.
     {
       key: 'year',
       header: 'Year',

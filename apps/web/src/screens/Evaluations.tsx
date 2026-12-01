@@ -1,18 +1,23 @@
-import type { EvaluationOut } from '@extraschool/api-client'
-import { Button, EvaluationIllustration, Pager, Pill, toast } from '@extraschool/ui'
+import type { EvaluationOut, Module } from '@extraschool/api-client'
+import { Button, Pager, toast } from '@extraschool/ui'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { EvaluationFilterBar } from '../evaluations/EvaluationFilterBar'
-import { EvaluationTable, MODULE_LABEL } from '../evaluations/EvaluationTable'
+import { EvaluationTable } from '../evaluations/EvaluationTable'
 import { EVALUATION_PAGE_SIZE, useEvaluationFilters } from '../evaluations/evaluationFilters'
+import { ModuleIcon } from '../evaluations/ModuleIcon'
 import { NewEvaluation } from '../evaluations/NewEvaluation'
 import { useEvaluations, useSetPinned, useShortlist } from '../evaluations/useEvaluations'
 
+const TITLE: Record<Module, string> = { handwriting: 'Handwriting', drawing: 'Drawing' }
+const OTHER: Record<Module, Module> = { handwriting: 'drawing', drawing: 'handwriting' }
+
 /**
- * PT-004. Every contest this person may see.
+ * PT-004. Every contest of one module this person may see -- handwriting or
+ * drawing, chosen on the screen before this one (EvaluationModules).
  *
  * "New contest" (PT-005) asks for a name, a year and a module and then
  * opens the contest, whose page is where the student master goes in. It
@@ -20,8 +25,8 @@ import { useEvaluations, useSetPinned, useShortlist } from '../evaluations/useEv
  * preview needs the room of its own panel, and a contest page that holds
  * the upload is also where a corrected master is uploaded again.
  */
-export function Evaluations() {
-  const { filters, setFilter, reset, isFiltered } = useEvaluationFilters()
+export function Evaluations({ module }: { module: Module }) {
+  const { filters, setFilter, reset, isFiltered } = useEvaluationFilters(module)
   const evaluations = useEvaluations(filters)
   const shortlist = useShortlist()
   const setPinned = useSetPinned()
@@ -33,7 +38,9 @@ export function Evaluations() {
 
   const rows = evaluations.data?.data ?? []
   const total = evaluations.data?.meta?.total ?? 0
-  const pinnedOrRecent = shortlist.data?.data ?? []
+  // The shortlist is everyone's pinned and recent, across both modules; this
+  // page shows its own module's.
+  const pinnedOrRecent = (shortlist.data?.data ?? []).filter((e) => e.module === module)
 
   function open(evaluation: EvaluationOut) {
     // PT-004 is the list. The contest's own screens are PT-037 and after,
@@ -55,11 +62,16 @@ export function Evaluations() {
       <header className="es-hero es-hero--plain">
         <div className="es-hero__top">
           <span className="es-hero__icon">
-            <EvaluationIllustration size={46} />
+            <ModuleIcon module={module} size={34} />
           </span>
           <div>
-            <h1>Evaluation</h1>
-            <p className="es-hero__lede">Handwriting and drawing contests</p>
+            <h1>{TITLE[module]}</h1>
+            <p className="es-hero__lede">
+              {TITLE[module]} contests ·{' '}
+              <Link className="es-linkBtn" to={`/evaluations/${OTHER[module]}`}>
+                Switch to {TITLE[OTHER[module]].toLowerCase()}
+              </Link>
+            </p>
           </div>
         </div>
 
@@ -98,7 +110,6 @@ export function Evaluations() {
                 )}
                 {evaluation.name}
               </span>
-              <Pill>{MODULE_LABEL[evaluation.module] ?? evaluation.module}</Pill>
             </button>
           ))}
         </nav>
@@ -146,7 +157,7 @@ export function Evaluations() {
                 // Two different facts, and this is the one that is true for
                 // a brand new account as well as a brand new platform: the
                 // API shows a person only the contests they hold a grant on.
-                'No contests yet, or none that you have been given access to.'
+                `No ${module} contests yet, or none that you have been given access to.`
               )
             }
           />
@@ -163,7 +174,7 @@ export function Evaluations() {
         </>
       )}
 
-      <NewEvaluation open={creating} onClose={() => setCreating(false)} />
+      <NewEvaluation module={module} open={creating} onClose={() => setCreating(false)} />
     </div>
   )
 }

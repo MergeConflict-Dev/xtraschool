@@ -1,3 +1,4 @@
+import type { Module } from '@extraschool/api-client'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Input, Select, SlideOver } from '@extraschool/ui'
 import { useState } from 'react'
@@ -53,11 +54,24 @@ const EMPTY: Input = {
  * One contest per module per year is the normal case -- "Drawing 2026",
  * then "Drawing 2027" with next year's master -- so the year is its own
  * field rather than part of the name, and the list filters on it.
+ *
+ * Opened from one module's list, the contest is that module's and the
+ * Module field is not shown: a handwriting contest made from the drawing
+ * list would vanish from the list it was made on.
  */
-export function NewEvaluation({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewEvaluation({
+  open,
+  onClose,
+  module,
+}: {
+  open: boolean
+  onClose: () => void
+  module?: Module
+}) {
   const create = useCreateEvaluation()
   const navigate = useNavigate()
   const [failure, setFailure] = useState<string | null>(null)
+  const empty: Input = module ? { ...EMPTY, module } : EMPTY
 
   const {
     register,
@@ -65,11 +79,11 @@ export function NewEvaluation({ open, onClose }: { open: boolean; onClose: () =>
     reset,
     control,
     formState: { errors },
-  } = useForm<Input, unknown, Output>({ resolver: zodResolver(schema), defaultValues: EMPTY })
+  } = useForm<Input, unknown, Output>({ resolver: zodResolver(schema), defaultValues: empty })
 
   function close() {
     setFailure(null)
-    reset(EMPTY)
+    reset(empty)
     onClose()
   }
 
@@ -91,7 +105,13 @@ export function NewEvaluation({ open, onClose }: { open: boolean; onClose: () =>
     <SlideOver
       open={open}
       onClose={close}
-      title="New contest"
+      title={
+        module === 'handwriting'
+          ? 'New handwriting contest'
+          : module === 'drawing'
+            ? 'New drawing contest'
+            : 'New contest'
+      }
       description="Then upload its student master from the contest's page."
       footer={
         <>
@@ -116,15 +136,17 @@ export function NewEvaluation({ open, onClose }: { open: boolean; onClose: () =>
           </p>
         )}
 
-        <Select label="Module" {...register('module')}>
-          <option value="drawing">Drawing</option>
-          <option value="handwriting">Handwriting</option>
-        </Select>
+        {!module && (
+          <Select label="Module" {...register('module')}>
+            <option value="drawing">Drawing</option>
+            <option value="handwriting">Handwriting</option>
+          </Select>
+        )}
 
         <Input
           label="Name"
           autoComplete="off"
-          hint="What people call it, e.g. Drawing 2026."
+          hint={`What people call it, e.g. ${module === 'handwriting' ? 'Handwriting' : 'Drawing'} ${THIS_YEAR}.`}
           error={errors.name?.message}
           {...register('name')}
         />

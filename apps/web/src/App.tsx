@@ -18,6 +18,7 @@ import { EvaluationResults } from './screens/EvaluationResults'
 import { EvaluationSetup } from './screens/EvaluationSetup'
 import { EvaluationStudents } from './screens/EvaluationStudents'
 import { EvaluationLabels } from './screens/EvaluationLabels'
+import { EvaluationModules } from './screens/EvaluationModules'
 import { EvaluationOverview } from './screens/EvaluationOverview'
 import { Evaluations } from './screens/Evaluations'
 import { ForgotPassword } from './screens/ForgotPassword'
@@ -99,7 +100,19 @@ export function AppRoutes() {
         <Route element={<Shell />}>
           <Route path="/" element={<Navigate to="/modules" replace />} />
           <Route path="/modules" element={<Modules />} />
-          <Route path="/evaluations" element={<Evaluations />} />
+          {/* Handwriting or drawing first, then that module's contests.
+              Static segments outrank `:evaluationId` below, and a contest id
+              is a UUID, so the two never compete. `key` so switching from
+              one list to the other starts it fresh. */}
+          <Route path="/evaluations" element={<EvaluationModules />} />
+          <Route
+            path="/evaluations/handwriting"
+            element={<Evaluations key="handwriting" module="handwriting" />}
+          />
+          <Route
+            path="/evaluations/drawing"
+            element={<Evaluations key="drawing" module="drawing" />}
+          />
           {/* `evaluationId`, matching the API's path parameter. The API
               scopes grants by that name; keeping the portal's the same
               means one word for one thing on both sides. */}

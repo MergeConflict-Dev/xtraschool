@@ -780,6 +780,13 @@ a.es-module:focus-visible {
   pointer-events: none;
 }
 
+/* The Handwriting and Drawing cards draw their own module's icon, large and
+   faint, where Spell Bee and Evaluation draw a pattern. */
+.es-module__pattern--icon {
+  display: grid;
+  place-items: center;
+}
+
 .es-module__top {
   position: relative;
   display: flex;
