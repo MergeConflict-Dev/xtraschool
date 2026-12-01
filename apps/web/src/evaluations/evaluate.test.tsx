@@ -50,6 +50,8 @@ function aRun(overrides: Partial<RunOut> = {}): RunOut {
     started_at: '2026-11-23T10:00:00Z',
     finished_at: '2026-11-23T10:05:00Z',
     stop_reason: null,
+    last_progress_at: '2026-11-23T10:05:00Z',
+    stalled: false,
     failures: [
       {
         entry_id: 'x-1',
@@ -220,6 +222,20 @@ describe('evaluate (PT-023)', () => {
     expect(screen.getByRole('button', { name: 'Evaluate 80 pending' })).toBeDisabled()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(stop).toHaveBeenCalledWith({ evaluationId: 'e-1', runId: 'r-1' }))
+  })
+
+  it('says when a run has stopped moving, and how to carry on', async () => {
+    render(
+      anOverview({
+        runs: [aRun({ status: 'running', scored: 34, failed: 0, failures: [], stalled: true })],
+      }),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Marking has stopped moving' })).toBeVisible()
+    expect(screen.getByText(/most likely stopped/)).toHaveTextContent(
+      /Stop it, then press Evaluate/,
+    )
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
   })
 
   it('says why sheets were not marked', async () => {

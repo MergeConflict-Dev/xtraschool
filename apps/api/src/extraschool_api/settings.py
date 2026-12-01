@@ -85,6 +85,16 @@ class Settings(BaseSettings):
     #: google_service_account.tasks; empty means no caller is accepted, which
     #: is the right default for a misconfigured deploy.
     cloud_tasks_service_account: str = ""
+    #: How long Cloud Tasks waits for a handler before counting the delivery
+    #: as failed and retrying. Matches the Cloud Run request timeout
+    #: (runtime.tf), so neither cuts a job off before the other.
+    task_dispatch_deadline_s: int = Field(default=900, ge=15, le=1800)
+    #: How long a delivery's claim on its key holds. A claim still `running`
+    #: after this is taken to belong to a delivery that died -- the request
+    #: timed out, the instance went away -- and the next delivery takes it
+    #: over. Must be longer than both timeouts above, or a slow job that is
+    #: still alive would have its work started a second time.
+    task_claim_lease_s: int = Field(default=960, ge=60)
 
     # --- scoring ----------------------------------------------------------
     #: Which scorer marks the sheets (PT-019). "fake" gives repeatable
@@ -117,6 +127,15 @@ class Settings(BaseSettings):
     #: safety net, not a quote: the quote is the estimate shown before the
     #: run starts.
     scoring_run_cap_usd: Decimal = Field(default=Decimal("50"), ge=0)
+    #: How long one call to Gemini may take before it is abandoned and
+    #: retried. With two retries and their waits, one sheet's worst case is
+    #: about 3 x this + 8 s, and a chunk's is that times
+    #: ceil(scoring_chunk / scoring_concurrency) -- which has to stay inside
+    #: task_dispatch_deadline_s.
+    gemini_timeout_s: float = Field(default=60.0, ge=10, le=300)
+    #: A run that is still `running` but has not marked a sheet for this
+    #: long is shown as stalled, with the way out (Stop, then Evaluate).
+    scoring_stall_s: int = Field(default=900, ge=60)
 
     # --- google cloud -----------------------------------------------------
     google_cloud_project: str = ""
@@ -276,6 +295,24 @@ class Settings(BaseSettings):
                 )
             if not self.google_cloud_project:
                 raise ValueError("SCORER is gemini but GOOGLE_CLOUD_PROJECT is empty.")
+        return self
+
+    @model_validator(mode="after")
+    def _a_job_fits_its_deadline(self) -> Settings:
+        """The timeouts nest, or a slow chunk is cut off and run twice."""
+        if self.task_claim_lease_s <= self.task_dispatch_deadline_s:
+            raise ValueError(
+                "TASK_CLAIM_LEASE_S must be longer than TASK_DISPATCH_DEADLINE_S, or a "
+                "job that is still running has its claim taken over."
+            )
+        waves = -(-self.scoring_chunk // self.scoring_concurrency)
+        worst = waves * self.gemini_timeout_s * 3 + waves * 8
+        if worst > self.task_dispatch_deadline_s:
+            raise ValueError(
+                f"A scoring chunk can take {worst:.0f} s at worst (GEMINI_TIMEOUT_S x 3 "
+                f"attempts x {waves} rounds), longer than TASK_DISPATCH_DEADLINE_S. "
+                "Lower the timeout or the chunk, or raise the deadline."
+            )
         return self
 
     @property

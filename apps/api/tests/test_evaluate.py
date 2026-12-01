@@ -19,7 +19,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 from openpyxl import Workbook
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as SyncSession
 
@@ -27,6 +27,7 @@ from extraschool_api.api.deps import task_queue
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
 from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.rubric import AiResult
+from extraschool_api.models.scoring_run import ScoringRun
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
 from extraschool_api.security.permissions import Role
@@ -380,6 +381,34 @@ class TestStopping:
         assert held.enqueued[0][0] == "score_run"
         response = await client.post(f"/api/evaluations/{drawing.id}/evaluate", json={})
         assert response.status_code == 409
+
+    async def test_a_run_that_stops_moving_says_so(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+        held: HeldQueue,
+        db_session: AsyncSession,
+        settings: Settings,
+    ) -> None:
+        """The job behind it died: the bar would sit still and look busy."""
+        run = await _run(client, drawing)
+        assert run["stalled"] is False
+
+        await db_session.execute(
+            update(ScoringRun)
+            .where(ScoringRun.id == uuid.UUID(run["id"]))
+            .values(updated_at=func.now() - timedelta(seconds=settings.scoring_stall_s + 60))
+        )
+        await db_session.commit()
+
+        found = (await client.get(f"/api/evaluations/{drawing.id}/runs/{run['id']}")).json()
+        assert found["data"]["stalled"] is True
+        assert found["data"]["status"] == "running"
+
+        # Stopped, it is no longer stalled -- it is stopped, and says by whom.
+        stopped = await client.post(f"/api/evaluations/{drawing.id}/runs/{run['id']}/stop")
+        assert stopped.json()["data"]["stalled"] is False
 
     async def test_a_stopped_run_marks_nothing_more(
         self,

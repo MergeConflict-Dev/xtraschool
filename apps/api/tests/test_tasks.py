@@ -216,6 +216,41 @@ class TestCloudTasksQueue:
         ):
             assert name in message
 
+    async def test_each_task_carries_the_dispatch_deadline(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Cloud Tasks' own default is 10 minutes; the service allows 15.
+
+        Left at the default, a slow scoring chunk is retried while it is
+        still working, and the retry is refused as already running.
+        """
+        from google.cloud import tasks_v2
+
+        sent: list[dict[str, Any]] = []
+
+        class _Client:
+            def queue_path(self, project: str, location: str, queue: str) -> str:
+                return f"projects/{project}/locations/{location}/queues/{queue}"
+
+            def create_task(self, parent: str, task: dict[str, Any]) -> None:
+                sent.append(task)
+
+        monkeypatch.setattr(tasks_v2, "CloudTasksClient", _Client)
+        settings = Settings(
+            environment="staging",
+            secret_key="x" * 32,
+            database_url="postgresql+psycopg://u:p@127.0.0.1:5432/d",  # type: ignore[arg-type]
+            task_queue_backend="cloudtasks",
+            google_cloud_project="p",
+            cloud_tasks_queue="q",
+            task_handler_base_url="https://api.example",
+            cloud_tasks_service_account="tasks@p.iam.gserviceaccount.com",
+            task_dispatch_deadline_s=900,
+        )
+        await tasks.CloudTasksQueue(settings).enqueue("anything", {}, key="k")
+
+        assert sent[0]["dispatch_deadline"].seconds == 900
+
     def test_build_queue_picks_inline_locally(self, settings: Settings) -> None:
         assert isinstance(tasks.build_queue(settings, session=None), InlineQueue)  # type: ignore[arg-type]
 
@@ -336,6 +371,59 @@ class TestRunningAJob:
 
         with pytest.raises(tasks.AlreadyRunning):
             await tasks.run(db, name, {}, key="k-busy", settings=settings)
+
+    async def test_a_claim_whose_lease_ran_out_is_taken_over(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
+        """The delivery that held it died: the request timed out, or the
+        instance went away. Refusing it for ever would leave the work undone
+        and, for a scoring run, the contest unable to start another."""
+        name = unique()
+        ran: list[int] = []
+
+        @tasks.task(name)
+        async def _handler(session, payload, settings) -> None:
+            ran.append(1)
+
+        await db.execute(
+            text(
+                "INSERT INTO task_runs (key, task, status, created_at, updated_at) "
+                "VALUES (:k, :t, 'running', now() - make_interval(secs => :age), "
+                "now() - make_interval(secs => :age))"
+            ),
+            {"k": "k-dead", "t": name, "age": settings.task_claim_lease_s + 60},
+        )
+        await db.commit()
+
+        outcome = await tasks.run(db, name, {}, key="k-dead", settings=settings, attempt=3)
+        assert outcome.ran is True
+        assert ran == [1]
+
+        row = (await db.execute(select(TaskRun).where(TaskRun.key == "k-dead"))).scalar_one()
+        assert row.status == TaskStatus.SUCCEEDED
+        assert row.attempt == 3
+
+    async def test_a_claim_inside_its_lease_is_still_refused(
+        self, db: AsyncSession, settings: Settings, registry, unique
+    ) -> None:
+        # Older than a quick job, younger than the lease: still somebody's.
+        name = unique()
+
+        @tasks.task(name)
+        async def _handler(session, payload, settings) -> None: ...
+
+        await db.execute(
+            text(
+                "INSERT INTO task_runs (key, task, status, created_at, updated_at) "
+                "VALUES (:k, :t, 'running', now() - make_interval(secs => :age), "
+                "now() - make_interval(secs => :age))"
+            ),
+            {"k": "k-slow", "t": name, "age": settings.task_claim_lease_s - 60},
+        )
+        await db.commit()
+
+        with pytest.raises(tasks.AlreadyRunning):
+            await tasks.run(db, name, {}, key="k-slow", settings=settings)
 
     async def test_an_unknown_task_never_claims_a_key(
         self, db: AsyncSession, settings: Settings, registry

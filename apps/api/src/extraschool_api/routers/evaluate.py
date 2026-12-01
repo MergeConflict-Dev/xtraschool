@@ -14,7 +14,7 @@ POST /evaluations/{id}/entries/{entry_id}/evaluate  mark one submission now
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 
@@ -101,12 +101,20 @@ class RunOut(BaseModel):
     started_at: datetime
     finished_at: datetime | None
     stop_reason: str | None
+    #: When the run last marked (or failed) a sheet, or started.
+    last_progress_at: datetime
+    #: Still `running`, but nothing has moved for SCORING_STALL_S: the job
+    #: behind it has most likely died. Stop, then Evaluate, carries on.
+    stalled: bool
     #: The first few that could not be marked, with why.
     failures: list[FailureOut]
 
     @classmethod
-    def of(cls, state: service.RunState) -> RunOut:
+    def of(cls, state: service.RunState, stall_s: int) -> RunOut:
         run = state.run
+        stalled = run.status == "running" and run.updated_at < datetime.now(UTC) - timedelta(
+            seconds=stall_s
+        )
         return cls(
             id=run.id,
             kind=RunKind(run.kind),
@@ -124,6 +132,8 @@ class RunOut(BaseModel):
             started_at=run.created_at,
             finished_at=run.finished_at,
             stop_reason=run.stop_reason,
+            last_progress_at=run.updated_at,
+            stalled=stalled,
             failures=[
                 FailureOut(entry_id=f.entry_id, student=f.student, reg_no=f.reg_no, error=f.error)
                 for f in state.failures
@@ -225,7 +235,7 @@ async def evaluate_overview(
             model=found.model,
             stand_in=found.stand_in,
             cap_usd=found.cap_usd,
-            runs=[RunOut.of(run) for run in found.runs],
+            runs=[RunOut.of(run, settings.scoring_stall_s) for run in found.runs],
         ),
         _rid(request),
     )
@@ -242,6 +252,7 @@ async def start_run(
     evaluation_id: uuid.UUID,
     body: StartRunIn,
     session: SessionDep,
+    settings: SettingsDep,
     queue: TaskQueueDep,
     principal: RunDep,
     the_scorer: ScorerDep,
@@ -256,7 +267,7 @@ async def start_run(
         started_by=principal.user.id,
         batch_size=body.batch_size,
     )
-    return envelope(RunOut.of(run), _rid(request))
+    return envelope(RunOut.of(run, settings.scoring_stall_s), _rid(request))
 
 
 @router.get("/runs/{run_id}", summary="A run's progress", response_model=Envelope[RunOut])
@@ -265,9 +276,11 @@ async def get_run(
     evaluation_id: uuid.UUID,
     run_id: uuid.UUID,
     session: SessionDep,
+    settings: SettingsDep,
     _: ReadDep,
 ) -> Envelope[RunOut]:
-    return envelope(RunOut.of(await service.get(session, evaluation_id, run_id)), _rid(request))
+    found = await service.get(session, evaluation_id, run_id)
+    return envelope(RunOut.of(found, settings.scoring_stall_s), _rid(request))
 
 
 @router.post("/runs/{run_id}/stop", summary="Stop a run", response_model=Envelope[RunOut])
@@ -276,10 +289,11 @@ async def stop_run(
     evaluation_id: uuid.UUID,
     run_id: uuid.UUID,
     session: SessionDep,
+    settings: SettingsDep,
     principal: RunDep,
 ) -> Envelope[RunOut]:
     run = await service.stop(session, evaluation_id, run_id, by=principal.user.name)
-    return envelope(RunOut.of(run), _rid(request))
+    return envelope(RunOut.of(run, settings.scoring_stall_s), _rid(request))
 
 
 @router.get(

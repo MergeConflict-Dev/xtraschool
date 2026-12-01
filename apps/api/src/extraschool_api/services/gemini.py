@@ -208,7 +208,7 @@ class GeminiScorer:
     price_input_per_m: Decimal = Decimal("0")
     price_output_per_m: Decimal = Decimal("0")
     image_px: int = 1024
-    timeout_s: float = 120.0
+    timeout_s: float = 60.0
     name: str = "gemini"
     _credentials: Any = field(default=None, repr=False)
 

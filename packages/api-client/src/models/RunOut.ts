@@ -12,11 +12,13 @@ export type RunOut = {
   folder: (string | null);
   id: string;
   kind: RunKind;
+  last_progress_at: string;
   model: string;
   provider: string;
   quoted_usd: string;
   scored: number;
   sheets: number;
+  stalled: boolean;
   started_at: string;
   started_by: (string | null);
   status: string;

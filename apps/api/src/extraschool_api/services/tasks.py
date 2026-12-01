@@ -36,7 +36,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 import structlog
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -201,13 +201,17 @@ class CloudTasksQueue:
         delay: timedelta | None = None,
     ) -> str:
         from google.cloud import tasks_v2
-        from google.protobuf import timestamp_pb2
+        from google.protobuf import duration_pb2, timestamp_pb2
 
         body = payload or {}
         chosen = _key_for(name, key)
         settings = self._settings
 
         request: dict[str, Any] = {
+            # Cloud Tasks' default is 10 minutes, which says nothing about
+            # the 15 the service allows a request. Set to match, so a slow
+            # scoring chunk is not retried while it is still working.
+            "dispatch_deadline": duration_pb2.Duration(seconds=settings.task_dispatch_deadline_s),
             "http_request": {
                 "http_method": tasks_v2.HttpMethod.POST,
                 "url": f"{settings.task_handler_base_url}{settings.api_prefix}/_tasks/{name}",
@@ -229,7 +233,7 @@ class CloudTasksQueue:
                     "service_account_email": settings.cloud_tasks_service_account,
                     "audience": settings.task_handler_base_url,
                 },
-            }
+            },
         }
 
         if delay is not None:
@@ -294,17 +298,21 @@ async def run(
 ) -> Outcome:
     """Claims the key, runs the handler, records what happened.
 
-    The claim is committed before the handler starts. That is deliberate and
-    is the only part of this with a subtle failure mode: if the process dies
-    mid-job the row is left `running`, and the next delivery is refused until
-    somebody clears it. The alternative -- claiming inside the handler's own
-    transaction -- rolls the claim back on every failure, which turns a job
-    that always fails into a job that always retries from scratch and never
-    records that it failed.
+    The claim is committed before the handler starts. That is deliberate: the
+    alternative -- claiming inside the handler's own transaction -- rolls the
+    claim back on every failure, which turns a job that always fails into a
+    job that always retries from scratch and never records that it failed.
+
+    Its failure mode is a process that dies mid-job -- the request timed out,
+    the instance went away -- leaving the row `running` with nobody behind
+    it. So a claim is a lease: one still `running` after
+    `task_claim_lease_s` is taken over by the next delivery. The lease is
+    longer than both the Cloud Run timeout and the dispatch deadline, so a
+    delivery that is still alive always finishes before it expires.
     """
     handler = handler_for(name)
 
-    claimed = await _claim(session, name, key, attempt)
+    claimed = await _claim(session, name, key, attempt, lease_s=settings.task_claim_lease_s)
     if claimed is not None:
         return claimed
 
@@ -323,7 +331,9 @@ async def run(
         return Outcome(status=TaskStatus.SUCCEEDED, key=key, ran=True)
 
 
-async def _claim(session: AsyncSession, name: str, key: str, attempt: int) -> Outcome | None:
+async def _claim(
+    session: AsyncSession, name: str, key: str, attempt: int, *, lease_s: int
+) -> Outcome | None:
     """Returns None when this delivery won the claim and should do the work."""
     statement = (
         insert(TaskRun)
@@ -344,16 +354,32 @@ async def _claim(session: AsyncSession, name: str, key: str, attempt: int) -> Ou
         log.info("task_already_done", task=name, key=key)
         return Outcome(status=TaskStatus.SUCCEEDED, key=key, ran=False)
 
-    if existing.status == TaskStatus.RUNNING:
-        raise AlreadyRunning(key)
-
-    # Failed before. Take the claim back and try again.
-    await session.execute(
+    retake = (
         update(TaskRun)
         .where(TaskRun.key == key)
         .values(status=TaskStatus.RUNNING.value, attempt=attempt, error=None, finished_at=None)
+        .returning(TaskRun.id)
     )
+    if existing.status == TaskStatus.RUNNING:
+        # Held by another delivery -- unless the lease ran out, which means
+        # that delivery died. Compared in the database, on its clock, and
+        # conditional, so two retries that both find it expired cannot both
+        # take it. Writing the row moves updated_at, which renews the lease.
+        retake = retake.where(
+            TaskRun.status == TaskStatus.RUNNING.value,
+            TaskRun.updated_at < func.now() - timedelta(seconds=lease_s),
+        )
+    else:
+        # Failed before. Take the claim back and try again -- conditional
+        # for the same reason.
+        retake = retake.where(TaskRun.status == TaskStatus.FAILED.value)
+
+    taken = (await session.execute(retake)).scalar_one_or_none()
     await session.commit()
+    if taken is None:
+        raise AlreadyRunning(key)
+    if existing.status == TaskStatus.RUNNING:
+        log.warning("task_claim_expired", task=name, key=key, attempt=attempt)
     return None
 
 
