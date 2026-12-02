@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 import type { AuthResult, AuthState, CodeSent, SignedOut } from '../shared/auth'
 import type {
+  ClassChoice,
   ExamResult,
   PoolCounts,
   SessionSetup,
@@ -17,7 +18,6 @@ import type {
 } from '../shared/sync'
 import type { DisplaySummary, OverlayCard, OverlayState } from '../shared/overlay'
 import type { InstallResult, UpdateReady } from '../shared/update'
-import type { WordPage, WordQuery } from '../shared/words'
 import type { Voice } from '../shared/voice'
 import {
   IpcChannel,
@@ -46,9 +46,6 @@ import {
 const api: ExaminerApi = {
   getAppInfo: () => ipcRenderer.invoke(IpcChannel.appInfo) as Promise<AppInfo>,
   getStorageStatus: () => ipcRenderer.invoke(IpcChannel.storageStatus) as Promise<StorageStatus>,
-
-  listWords: (query: WordQuery) =>
-    ipcRenderer.invoke(IpcChannel.wordsList, query) as Promise<WordPage>,
 
   getWordAudio: (wordId, voice) =>
     ipcRenderer.invoke(IpcChannel.audioGet, wordId, voice) as Promise<{
@@ -133,8 +130,8 @@ const api: ExaminerApi = {
     }
   },
 
-  getPoolCounts: (classNumber?: number | null) =>
-    ipcRenderer.invoke(IpcChannel.examCounts, classNumber) as Promise<PoolCounts>,
+  getPoolCounts: (choice?: ClassChoice | null) =>
+    ipcRenderer.invoke(IpcChannel.examCounts, choice) as Promise<PoolCounts>,
   // send, not invoke: a drag fires these at pointer rate and nothing waits
   // on an answer. An awaited round trip per move makes the card lag behind.
   beginOverlayDrag: () => ipcRenderer.send(IpcChannel.overlayDragBegin),
@@ -154,9 +151,6 @@ const api: ExaminerApi = {
   // --- the examiner overlay (EX-010)
 
   getOverlayState: () => ipcRenderer.invoke(IpcChannel.overlayState) as Promise<OverlayState>,
-
-  toggleOverlay: (visible) =>
-    ipcRenderer.invoke(IpcChannel.overlayToggle, visible) as Promise<OverlayState>,
 
   listDisplays: () => ipcRenderer.invoke(IpcChannel.overlayDisplays) as Promise<DisplaySummary[]>,
 

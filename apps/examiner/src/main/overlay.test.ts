@@ -105,7 +105,6 @@ const {
   overlayState,
   noteFallbackVoice,
   pushCard,
-  setOverlayVisible,
 } = await import('./overlay')
 
 /** The word `session()` is holding, so a test can vary one field of it. */
@@ -188,39 +187,13 @@ describe('the window', () => {
   })
 })
 
-describe('hide and show', () => {
-  it('toggles', () => {
-    const win = openOverlay(null) as unknown as FakeWindow
-    win.emit('ready-to-show')
-    expect(overlayState().visible).toBe(true)
-
-    setOverlayVisible()
-    expect(overlayState().visible).toBe(false)
-
-    setOverlayVisible()
-    expect(overlayState().visible).toBe(true)
-  })
-
-  it('takes an explicit value, so two windows cannot disagree', () => {
-    const win = openOverlay(null) as unknown as FakeWindow
-    win.emit('ready-to-show')
-
-    setOverlayVisible(false)
-    setOverlayVisible(false)
-    expect(overlayState().visible).toBe(false)
-  })
-
+describe('showing the card', () => {
   it('shows without stealing focus', () => {
+    // showInactive, not show: the window is focusable:false, and a card
+    // that took focus would swallow the next keystroke on the stage.
     const win = openOverlay(null) as unknown as FakeWindow
     win.emit('ready-to-show')
-    setOverlayVisible(false)
-    setOverlayVisible(true)
     expect(win.showInactive).toHaveBeenCalled()
-  })
-
-  it('does nothing, rather than throwing, when there is no card', () => {
-    expect(() => setOverlayVisible(true)).not.toThrow()
-    expect(overlayState().open).toBe(false)
   })
 })
 

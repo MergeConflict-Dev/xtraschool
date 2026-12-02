@@ -106,7 +106,7 @@ function view(overrides: Partial<SessionView> = {}): SessionView {
   return {
     id: 'session-1',
     scope: 'state',
-    classNumber: 5,
+    classChoice: '5',
     wordsPerLevel: 10,
     level,
     startedAt: '2026-11-08T10:00:00.000Z',
@@ -142,12 +142,7 @@ const examiner = {
 
   // EX-010. The stage asks after the examiner's card on mount; without
   // these the component throws before it renders a word.
-  getOverlayState: vi.fn(() =>
-    Promise.resolve({ open: true, visible: true, protected: true, displayId: 1 }),
-  ),
-  toggleOverlay: vi.fn(() =>
-    Promise.resolve({ open: true, visible: false, protected: true, displayId: 1 }),
-  ),
+  getOverlayState: vi.fn(() => Promise.resolve({ open: true, protected: true, displayId: 1 })),
   listDisplays: vi.fn(() =>
     Promise.resolve([{ id: 1, label: 'Screen 1', primary: true, hasStage: true }]),
   ),
@@ -357,7 +352,7 @@ describe('Stage', () => {
       expect(screen.queryByText('xylophone')).not.toBeInTheDocument()
     })
 
-    it('keeps the meaning off a Level 1 stage entirely', async () => {
+    it('keeps the meaning off a Round 1 stage entirely', async () => {
       const user = userEvent.setup()
       mount(view({ current: word({ level: 1, plays: 0 }) }))
 
@@ -366,7 +361,28 @@ describe('Stage', () => {
       expect(screen.getByText('Listen carefully,')).toBeInTheDocument()
     })
 
-    it('shows the Level 2 meaning only after the word has played', () => {
+    it('asks Round 1 for the meaning as well as the spelling', () => {
+      // The child supplies it from memory -- the meaning is on the
+      // examiner's card and never on this screen, which is the whole
+      // difference between the two rounds. A child told only to spell will
+      // spell and stop, so the instruction has to say both.
+      mount(view({ current: word({ level: 1, plays: 0 }) }))
+
+      // Both demands red, not just the spelling: a child scanning the line
+      // from across a hall sees the red words first, and the meaning is a
+      // second task rather than a note about the first.
+      expect(screen.getByText('spell it right').tagName).toBe('EM')
+      expect(screen.getByText('give the meaning').tagName).toBe('EM')
+    })
+
+    it('does not ask Round 2 for a meaning it is about to show', () => {
+      mount(view({ current: word({ level: 2, plays: 0 }), level: 2 }))
+
+      expect(screen.queryByText(/and give the meaning/)).not.toBeInTheDocument()
+      expect(screen.getByText('Listen, read the meaning,')).toBeInTheDocument()
+    })
+
+    it('shows the Round 2 meaning only after the word has played', () => {
       const { rerender } = render(
         <Stage
           session={view({ current: word({ level: 2, plays: 0 }), level: 2 })}
@@ -393,7 +409,7 @@ describe('Stage', () => {
       vi.useFakeTimers()
     })
 
-    /** A word from that round: Level 1, carrying a transcription. */
+    /** A word from that round: Round 1, carrying a transcription. */
     const reading = () =>
       view({
         scope: 'national',
@@ -470,9 +486,9 @@ describe('Stage', () => {
     it('says so and drops the Next control', () => {
       mount(view({ current: null, remaining: { 1: 0, 2: 3 } }))
 
-      expect(screen.getByText(/No more Level 1 words for this scope/)).toBeInTheDocument()
+      expect(screen.getByText(/No more Round 1 words for this scope/)).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /next word/i })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /End Level 1/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /End Round 1/ })).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /End Session/ })).toBeInTheDocument()
     })
   })
@@ -498,7 +514,7 @@ describe('Stage', () => {
       const user = userEvent.setup()
       const { onChange } = mount()
 
-      await user.click(screen.getByRole('button', { name: /End Level 1/ }))
+      await user.click(screen.getByRole('button', { name: /End Round 1/ }))
       expect(examiner.advanceLevel).toHaveBeenCalledOnce()
       expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ level: 2 }))
     })

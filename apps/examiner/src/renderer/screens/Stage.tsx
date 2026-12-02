@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { toast } from '@extraschool/ui'
 
@@ -28,8 +28,8 @@ import markTagline from '../../assets/wiz-tagline.png'
 const COUNTDOWN_FROM = 3
 
 const SCOPE_LABEL = {
-  national: 'National',
-  state: 'State',
+  national: 'National Level',
+  state: 'State Level',
 } as const
 
 /**
@@ -42,6 +42,37 @@ const SCOPE_LABEL = {
 const LEAD_IN: Record<Level, string> = {
   1: 'Listen carefully,',
   2: 'Listen, read the meaning,',
+}
+
+/**
+ * The second line, either side of the red words.
+ *
+ * Round 1 asks for the meaning as well as the spelling, and asks for it
+ * from memory -- the meaning is on the examiner's card and never on the
+ * child's screen, which is the whole difference between the two rounds. A
+ * child told only to spell will spell and stop, so the line has to say it.
+ *
+ * That puts "spell it right" in the middle of round 1's line rather than
+ * at the end of it, so the two halves are data here instead of one shared
+ * literal. Every round still reads the same shape: what to do, with the
+ * red words inside it.
+ *
+ * Both of round 1's demands are red, because both are things the child has
+ * to do. Only "spell it right" was, which made the meaning read as a note
+ * about the spelling rather than a second task -- and a child scanning the
+ * line from across a hall sees the red words first.
+ */
+const TAIL: Record<Level, { before: string; after: ReactNode }> = {
+  1: {
+    before: '',
+    after: (
+      <>
+        {' and '}
+        <em>give the meaning</em>
+      </>
+    ),
+  },
+  2: { before: 'and then ', after: null },
 }
 
 /**
@@ -65,6 +96,9 @@ function isReadingRound(word: AskedWord): boolean {
  * differently look like a different screen as well.
  */
 const READING_LEAD = 'Read the pronunciation,'
+
+/** The reading round spells and nothing more, like round 2's line. */
+const READING_TAIL = TAIL[2]
 
 /**
  * Whether the meaning card is on screen.
@@ -161,7 +195,7 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
       if (result.ok) {
         onChange(result.value)
         if (!result.value.current) {
-          toast(`No Level ${result.value.level} words left for this scope.`, { tone: 'warning' })
+          toast(`No Round ${result.value.level} words left for this scope.`, { tone: 'warning' })
         }
       }
       return result
@@ -183,13 +217,19 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
   return (
     <div className="stage">
       <div className="stage__frame">
-        <Backdrop showTagline={!showsMeaning(current)} />
+        <Backdrop />
 
         <header className="stage__bar">
-          <span className="stage__chip stage__chip--level">Level {session.level}</span>
-          <span className="stage__chip">{SCOPE_LABEL[session.scope]}</span>
-          <span className="stage__chip">Word {askedHere.length}</span>
-          <Dots words={askedHere} currentSeq={current?.seq ?? null} />
+          {/* One pill, three cells. A dot per word asked used to sit beside
+              it, sharing this row with the card control -- so a session an
+              hour long grew fifty dots and pushed that button off the edge
+              of the screen, at which point the examiner could no longer
+              move their own card. The last cell already says the count. */}
+          <span className="stage__pill">
+            <span>Round {session.level}</span>
+            <span>{SCOPE_LABEL[session.scope]}</span>
+            <span>Word {askedHere.length}</span>
+          </span>
           <OverlayControl overlay={overlay} />
         </header>
 
@@ -232,13 +272,15 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
                 splitting it the way the headings split would break it in a
                 place the grammar does not. */}
             <h1 className="stage__instruction">
-              <span>No more Level {session.level} words for this scope</span>
+              <span>No more Round {session.level} words for this scope</span>
             </h1>
             <p className="stage__notice">
-              Switch to Level {other}, or end the session and see the summary.
+              Switch to Round {other}, or end the session and see the summary.
             </p>
           </main>
         )}
+
+        <div className="stage__band" aria-hidden="true" />
 
         <footer className="stage__foot">
           {/* The running totals, as a scoreboard rather than a sentence. An
@@ -259,9 +301,8 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
                 onClick={next}
               >
                 Next Word
-                <span className="stagebtn__go" aria-hidden="true">
-                  <ChevronIcon />
-                </span>
+                {/* The shortcut, on the button it works. */}
+                <kbd className="stagebtn__key">N</kbd>
               </button>
             )}
 
@@ -275,16 +316,11 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
                 on Level 2 is end the session, the button beside it. */}
             {session.level === 1 && (
               <button type="button" className="stagebtn" disabled={busy} onClick={advanceLevel}>
-                <TrophyIcon />
-                <span className="stagebtn__lines">
-                  <span>End Level 1</span>
-                  <span>Start Level 2</span>
-                </span>
+                End Round 1 · Start Round 2
               </button>
             )}
 
             <button type="button" className="stagebtn" disabled={busy} onClick={end}>
-              <ExitIcon />
               End Session
             </button>
           </div>
@@ -293,7 +329,6 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
               than said by somebody else, so this stays the control nearest
               to hand. */}
           <label className="stage__speed">
-            <GaugeIcon />
             <span>Speed</span>
             <input
               type="range"
@@ -329,38 +364,22 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
 /**
  * The artwork behind everything.
  *
- * Three separate images rather than the one lock-up, because the tagline
- * comes and goes: the meaning card stands exactly where it sits, and the
- * two overlapping would make both unreadable. So it shows on Level 1
- * throughout, and on Level 2 only until the word has been played --
- * `showsMeaning` is the single answer both this and the card read, so they
- * cannot disagree about who owns that strip of the screen.
+ * Three separate images rather than the one lock-up, because that is how
+ * the reference places them: the line and the script overlap, and the
+ * tagline sits apart from both, low and to the right. All three stay put
+ * for the whole session -- the tagline used to be pulled whenever the
+ * meaning card appeared over it, which was necessary at the 0.12 opacity
+ * it had and is not at 0.055.
  *
  * Decorative, so it is hidden from assistive technology and cannot take a
  * click meant for the circle.
  */
-function Backdrop({ showTagline }: { showTagline: boolean }) {
+function Backdrop() {
   return (
     <div aria-hidden="true">
       <img className="stage__mark stage__mark--line" src={markLine} alt="" />
       <img className="stage__mark stage__mark--script" src={markScript} alt="" />
-      {showTagline && <img className="stage__mark stage__mark--tagline" src={markTagline} alt="" />}
-
-      <span className="stage__glow" />
-
-      {/* Drawn rather than an image so it stays crisp at any window size and
-          costs nothing to ship. preserveAspectRatio="none" is what lets it
-          stretch to the full width without the curve going flat. */}
-      <svg
-        className="stage__wave"
-        viewBox="0 0 1600 150"
-        preserveAspectRatio="none"
-        focusable="false"
-      >
-        <path fill="#F7B500" d="M0 30 C 420 0, 1180 62, 1600 18 L1600 150 L0 150 Z" />
-        <path fill="#2A6FE0" d="M0 40 C 420 10, 1180 72, 1600 28 L1600 150 L0 150 Z" />
-        <path fill="#1D58C9" d="M0 86 C 420 60, 1180 120, 1600 80 L1600 150 L0 150 Z" />
-      </svg>
+      <img className="stage__mark stage__mark--tagline" src={markTagline} alt="" />
     </div>
   )
 }
@@ -375,12 +394,11 @@ function Backdrop({ showTagline }: { showTagline: boolean }) {
 function ScoreBox({ level, asked, live }: { level: Level; asked: number; live: boolean }) {
   return (
     <div className="stage__scoreBox" data-live={live || undefined}>
-      <span className="stage__scoreLabel">
-        <StarIcon />
-        Level {level}
+      <span className="stage__scoreLabel">Round {level}</span>
+      <span className="stage__scoreTally">
+        <strong className="stage__scoreValue">{asked}</strong>
+        <span className="stage__scoreUnit">{asked === 1 ? 'word asked' : 'words asked'}</span>
       </span>
-      <strong className="stage__scoreValue">{asked}</strong>
-      <span className="stage__scoreUnit">{asked === 1 ? 'word asked' : 'words asked'}</span>
     </div>
   )
 }
@@ -398,7 +416,7 @@ function ScoreBox({ level, asked, live }: { level: Level; asked: number; live: b
  * the word is off the shared screen whatever the capture API does.
  */
 function OverlayControl({ overlay }: { overlay: ReturnType<typeof useOverlay> }) {
-  const { state, displays, toggle, moveTo } = overlay
+  const { state, displays, moveTo } = overlay
   if (!state.open) return null
 
   const elsewhere = displays.filter((display) => !display.hasStage)
@@ -409,10 +427,6 @@ function OverlayControl({ overlay }: { overlay: ReturnType<typeof useOverlay> })
         <EyeOffIcon />
         {state.protected ? 'Card hidden from the share' : 'Card is NOT hidden — do not share'}
       </span>
-
-      <button type="button" className="stage__cardBtn" onClick={() => toggle()}>
-        {state.visible ? 'Hide card' : 'Show card'} <kbd className="stage__kbd">H</kbd>
-      </button>
 
       {elsewhere.length > 0 && (
         <button
@@ -427,17 +441,6 @@ function OverlayControl({ overlay }: { overlay: ReturnType<typeof useOverlay> })
         </button>
       )}
     </span>
-  )
-}
-
-/** One dot per word asked at this level, the last one lit. */
-function Dots({ words, currentSeq }: { words: AskedWord[]; currentSeq: number | null }) {
-  return (
-    <div className="stage__dots" aria-hidden="true">
-      {words.map((word) => (
-        <i key={word.seq} className={word.seq === currentSeq ? 'is-current' : undefined} />
-      ))}
-    </div>
   )
 }
 
@@ -536,13 +539,16 @@ function WordTurn({ word, speaking, voice, onVoice, onPlay, onShown, onNext }: W
   }, [replay])
 
   const counting = remaining > 0
+  const tail = reading ? READING_TAIL : TAIL[word.level]
 
   return (
     <main className="stage__centre">
       <h1 className="stage__instruction">
         <span>{reading ? READING_LEAD : LEAD_IN[word.level]}</span>
         <span>
-          and then <em>spell it right</em>
+          {tail.before}
+          <em>spell it right</em>
+          {tail.after}
         </span>
       </h1>
 
@@ -560,56 +566,62 @@ function WordTurn({ word, speaking, voice, onVoice, onPlay, onShown, onNext }: W
       )}
 
       {!reading && (
-        <button
-          type="button"
-          className="stage__orb"
-          data-speaking={speaking || undefined}
-          onClick={replay}
-          onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
-            // Stops a Space press reaching the window handler as well, which
-            // would play the word twice from one key.
-            if (event.key === ' ') event.stopPropagation()
-          }}
-          aria-label={
-            word.plays === 0 ? 'Play the word' : `Play the word again (${word.plays} so far)`
-          }
-        >
-          {/* The count takes the circle while it runs, and the dots come
-              back for the word itself. The number used to sit in the line
-              above, in 20px text, where a hall could not read the one thing
-              on screen that was actually changing -- and the circle it
-              refers to was the biggest, emptiest object on the stage. */}
-          {counting ? (
-            <span className="stage__tick" aria-hidden="true">
-              {Math.max(remaining, 1)}
-            </span>
-          ) : (
-            <span className="stage__bars" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-          )}
-        </button>
+        <div className="stage__orbWrap">
+          <button
+            type="button"
+            className="stage__orb"
+            data-speaking={speaking || undefined}
+            onClick={replay}
+            onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+              // Stops a Space press reaching the window handler as well, which
+              // would play the word twice from one key.
+              if (event.key === ' ') event.stopPropagation()
+            }}
+            aria-label={
+              word.plays === 0 ? 'Play the word' : `Play the word again (${word.plays} so far)`
+            }
+          >
+            {/* Three rings inside the glass, rippling outwards while the
+                word is audible. Outside the circle they were three static
+                hairlines that read as a dotted edge; in here they are the
+                one thing on the stage that moves when a word plays, which
+                is what the room is listening for. */}
+            <span className="stage__ring stage__ring--1" aria-hidden="true" />
+            <span className="stage__ring stage__ring--2" aria-hidden="true" />
+            <span className="stage__ring stage__ring--3" aria-hidden="true" />
+
+            {/* The count, and then nothing.
+
+                The number used to sit on the line above in 20px text, where
+                a hall could not read the one thing on screen that was
+                actually changing. Five dots took the circle once it reached
+                zero; the rings do that job now, and they do it only while a
+                word is audible -- the dots sat there either way, which told
+                the examiner nothing about whether anything was playing. */}
+            {counting ? (
+              <span className="stage__tick" aria-hidden="true">
+                {Math.max(remaining, 1)}
+              </span>
+            ) : (
+              <span className="stage__play" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       )}
 
-      {!reading && (
-        <p className="stage__hint">
-          <span>
-            Press the circle or <kbd className="stage__kbd">Space</kbd> to hear it again
-          </span>
-          <span className="stage__plays">
-            {word.plays} {word.plays === 1 ? 'play' : 'plays'}
-          </span>
-        </p>
-      )}
+      {/* "Press the circle or Space to hear it again", with a count of the
+          plays so far, used to sit here. It was written for the examiner on
+          a screen the examiner does not read -- this one faces the hall --
+          and it put the number of times a child had needed the word on the
+          wall in front of them. Space still replays, and the examiner's own
+          card carries the count. */}
 
       {showsMeaning(word) && (
         <p className="stage__meaning">
           <em className="stage__meaningTag">Meaning</em>
-          {word.meaning ?? 'No meaning was recorded for this word.'}
+          <span className="stage__meaningText">
+            {word.meaning ?? 'No meaning was recorded for this word.'}
+          </span>
         </p>
       )}
 
@@ -640,123 +652,22 @@ function WordTurn({ word, speaking, voice, onVoice, onPlay, onShown, onNext }: W
 
 /* --------------------------------------------------------------- icons */
 
-function ChevronIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" focusable="false">
-      <path
-        d="M9 5l7 7-7 7"
-        stroke="currentColor"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function TrophyIcon() {
-  return (
-    <svg className="stagebtn__icon" width="26" height="26" viewBox="0 0 24 24" focusable="false">
-      <path
-        d="M7 4h10v5a5 5 0 0 1-10 0V4Z"
-        fill="#FFC21A"
-        stroke="#E09A00"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3"
-        stroke="#E09A00"
-        strokeWidth="1.6"
-        fill="none"
-        strokeLinecap="round"
-      />
-      <path
-        d="M10 14h4v3h-4zM8 20h8"
-        stroke="#E09A00"
-        strokeWidth="1.8"
-        fill="#FFC21A"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
-}
-
-function ExitIcon() {
-  return (
-    <svg
-      className="stagebtn__icon"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      focusable="false"
-    >
-      <path
-        d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M10 8l4 4-4 4M14 12H3"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function GaugeIcon() {
-  return (
-    <svg
-      className="stagebtn__icon"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      focusable="false"
-    >
-      <path
-        d="M4 17a9 9 0 1 1 16 0"
-        stroke="#2A6FE0"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <path d="M12 14l4-4" stroke="#1F3A7A" strokeWidth="2.2" strokeLinecap="round" />
-    </svg>
-  )
-}
-
-function StarIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" focusable="false">
-      <path
-        d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"
-        fill="#FFC21A"
-      />
-    </svg>
-  )
-}
-
 function EyeOffIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" focusable="false">
-      <path
-        d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.8 2.8"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <path
-        d="M6.5 6.6C4.6 7.9 3.2 9.8 2.5 12c1.4 4 5.2 6.5 9.5 6.5 1.6 0 3.1-.35 4.4-1M12 5.5c4.3 0 8.1 2.5 9.5 6.5-.5 1.5-1.4 2.9-2.5 4"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      focusable="false"
+    >
+      <path d="M3 12s3.5-6.5 9-6.5S21 12 21 12s-3.5 6.5-9 6.5S3 12 3 12z" />
+      <path d="M4 4l16 16" />
     </svg>
   )
 }

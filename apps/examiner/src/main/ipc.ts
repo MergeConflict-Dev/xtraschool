@@ -7,13 +7,13 @@ import { AppStateKey, readFlag, writeFlag, readText, writeText } from './db/app-
 import type { Piper } from './tts/piper'
 import { readOrSpeak, speakPhrase } from './tts/speak'
 import {
-  CLASSES,
   DEFAULT_WORDS_PER_LEVEL,
+  isClassChoice,
   MAX_WORDS_PER_LEVEL,
   MIN_WORDS_PER_LEVEL,
 } from '../shared/exam'
 import type {
-  ClassNumber,
+  ClassChoice,
   ExamResult,
   Level,
   Scope,
@@ -21,7 +21,6 @@ import type {
   SessionView,
 } from '../shared/exam'
 import { IpcChannel, type LogExport, type LogInfo, type StorageStatus } from '../shared/ipc'
-import type { WordQuery } from '../shared/words'
 import type { AuthService } from './auth'
 import { type Database } from './db'
 import type { ExamService } from './exam'
@@ -43,10 +42,8 @@ import {
   openOverlay,
   overlayState,
   pushCard,
-  setOverlayVisible,
 } from './overlay'
 import { installUpdate, updateReady } from './updater'
-import { listWords } from './words'
 import { hasStoredToken, isSecretStorageAvailable } from './secrets'
 import { asOfferedVoice, asVoice } from '../shared/voice'
 
@@ -77,17 +74,16 @@ const SCOPES: readonly Scope[] = ['national', 'state']
  *
  * The fallback is 'state', which is also the setup screen's default. It is
  * reached only by a caller that sent something invalid, and of the two it
- * is the one whose pool is never empty -- every Level 1 word is a state
+ * is the one whose pool is never empty -- every Round 1 word is a state
  * word.
  */
 function readSetup(value: unknown): SessionSetup {
   const raw = (value ?? {}) as Partial<Record<keyof SessionSetup, unknown>>
   const scope = SCOPES.find((s) => s === raw.scope) ?? 'state'
   const startLevel: Level = raw.startLevel === 2 ? 2 : 1
-  // Clamped rather than trusted. This crosses the contextBridge, and a
-  // class outside 1-12 would reach the pool query as-is.
-  const asNumber = Number(raw.classNumber)
-  const classNumber: ClassNumber = CLASSES.find((c) => c === asNumber) ?? 1
+  // Checked rather than trusted. This crosses the contextBridge, and an
+  // unknown choice would reach the pool query as-is.
+  const classChoice: ClassChoice = isClassChoice(raw.classChoice) ? raw.classChoice : '1'
   // Clamped the same way, and for a sharper reason: this decides when the
   // contest changes level. Zero would switch before the first word; a
   // million would never switch at all, and the examiner would find out at
@@ -97,23 +93,7 @@ function readSetup(value: unknown): SessionSetup {
     Number.isInteger(perLevel) && perLevel >= MIN_WORDS_PER_LEVEL && perLevel <= MAX_WORDS_PER_LEVEL
       ? perLevel
       : DEFAULT_WORDS_PER_LEVEL
-  return { scope, startLevel, classNumber, wordsPerLevel }
-}
-
-// 'all' only: 'both' is not a scope a word list can be filtered to any
-// more, and is no longer a value the renderer can send.
-const WORD_SCOPES: readonly (Scope | 'all')[] = ['national', 'state', 'all']
-
-/** The word-list query, sanitised. */
-function readWordQuery(value: unknown): WordQuery {
-  const raw = (value ?? {}) as Partial<Record<keyof WordQuery, unknown>>
-  const scope = WORD_SCOPES.find((s) => s === raw.scope) ?? 'all'
-  const level: Level | 'all' = raw.level === 1 || raw.level === 2 ? raw.level : 'all'
-  const page = typeof raw.page === 'number' && Number.isFinite(raw.page) ? raw.page : 1
-  // Bounded: a search term is a LIKE pattern, and there is no reason for
-  // one longer than the longest word plus a mistake.
-  const q = typeof raw.q === 'string' ? raw.q.slice(0, 120) : ''
-  return { q, level, scope, page }
+  return { scope, startLevel, classChoice, wordsPerLevel }
 }
 
 function count(db: Database, sql: string): number {
@@ -177,14 +157,6 @@ export function registerIpc({
     const others = pendingUploads(db).filter((other) => other !== id).length
     return { ...state, pending: others }
   })
-
-  // --- the word list (EX-006). Coerced rather than trusted: these
-  // channels are reachable by anything running in the renderer, and a
-  // scope that is not one of four strings would reach the SQL as a
-  // parameter nobody checked.
-  ipcMain.handle(IpcChannel.wordsList, (_event, query: unknown) =>
-    listWords(db, readWordQuery(query)),
-  )
 
   // --- cached audio (EX-011)
   // Reads the cache, and speaks the word into it if it is not there yet.
@@ -371,8 +343,8 @@ export function registerIpc({
   })
 
   ipcMain.handle(IpcChannel.examCounts, (_event, raw: unknown) => {
-    const asNumber = Number(raw)
-    return exam.counts(CLASSES.find((c) => c === asNumber) ?? null)
+    // Null is "every class", which is what the home screen's total is.
+    return exam.counts(isClassChoice(raw) ? raw : null)
   })
   ipcMain.handle(IpcChannel.examSession, () => exam.current())
   ipcMain.handle(IpcChannel.examStart, (_event, setup: unknown) => {
@@ -416,12 +388,6 @@ export function registerIpc({
   // --- the examiner overlay (EX-010)
 
   ipcMain.handle(IpcChannel.overlayState, () => overlayState())
-
-  ipcMain.handle(IpcChannel.overlayToggle, (_event, visible: unknown) => {
-    const state = setOverlayVisible(typeof visible === 'boolean' ? visible : undefined)
-    announceOverlay()
-    return state
-  })
 
   ipcMain.handle(IpcChannel.overlayDisplays, () => listDisplays(stageWindow()))
 

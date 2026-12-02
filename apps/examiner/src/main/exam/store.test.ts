@@ -74,15 +74,19 @@ describe('the pool', () => {
     // 'charlie' is scoped 'both' and appears in each, which is the point:
     // an examiner can no longer choose that scope, but words imported
     // before the contest split still carry it and must still be drawn.
-    expect(loadPool(db, 'national', 5)[1].map((w) => w.word)).toEqual(['alpha', 'charlie', 'golf'])
-    expect(loadPool(db, 'state', 5)[1].map((w) => w.word)).toEqual(['bravo', 'charlie'])
+    expect(loadPool(db, 'national', [5])[1].map((w) => w.word)).toEqual([
+      'alpha',
+      'charlie',
+      'golf',
+    ])
+    expect(loadPool(db, 'state', [5])[1].map((w) => w.word)).toEqual(['bravo', 'charlie'])
   })
 
   it('leaves out a word the portal withdrew', () => {
     const db = open()
     db.prepare(`UPDATE words SET deleted_at = '2026-11-08T11:00:00Z' WHERE word = 'alpha'`).run()
 
-    expect(loadPool(db, 'national', 5)[1].map((w) => w.word)).toEqual(['charlie', 'golf'])
+    expect(loadPool(db, 'national', [5])[1].map((w) => w.word)).toEqual(['charlie', 'golf'])
   })
 
   it('counts every scope and level in one pass', () => {
@@ -93,7 +97,51 @@ describe('the pool', () => {
       // 'both'-scoped ones are counted towards each of those and only once
       // here -- which is why this is a separate number and not a sum.
       all: { 1: 4, 2: 3 },
+      // No fixture word carries an audio_url, and none is a reading-round
+      // word, so every one of the seven would fall back to the synthesiser.
+      silent: 7,
     })
+  })
+
+  it('does not count a reading-round word as missing its audio', () => {
+    // The national first round plays nothing -- the student reads a
+    // transcription -- so a word with no recording there is not a word
+    // that will surprise anybody mid-session.
+    const db = open()
+    db.prepare(`UPDATE words SET phonetic = 'alfa' WHERE word = 'alpha' AND level = 1`).run()
+
+    expect(poolCounts(db).silent).toBe(6)
+  })
+
+  it('counts a recorded word as ready', () => {
+    const db = open()
+    db.prepare(`UPDATE words SET audio_url = 'https://words/alpha.mp3' WHERE word = 'alpha'`).run()
+
+    expect(poolCounts(db).silent).toBe(6)
+  })
+
+  it('narrows the counts to the classes asked for', () => {
+    // Every fixture word is Class 5, so 9-12 holds none of them -- which is
+    // what the setup screen shows when a class has not been filled in yet.
+    const db = open()
+
+    expect(poolCounts(db, [9, 10, 11, 12]).all).toEqual({ 1: 0, 2: 0 })
+    expect(poolCounts(db, [5]).all).toEqual({ 1: 4, 2: 3 })
+  })
+
+  it('draws from every class in a merged choice', () => {
+    // Classes 9-12 are offered as one entry, so the pool has to be their
+    // union. Asked for singly this returns one word; asked for together,
+    // both.
+    const db = open()
+    db.prepare(
+      `INSERT INTO words (id, level, class_number, scope, word, meaning, version, updated_at)
+       VALUES (8, 1, 9, 'state', 'hotel', 'x', 1, '2026-11-08T10:00:00Z'),
+              (9, 1, 12, 'state', 'india', 'x', 1, '2026-11-08T10:00:00Z')`,
+    ).run()
+
+    expect(loadPool(db, 'state', [9])[1].map((w) => w.word)).toEqual(['hotel'])
+    expect(loadPool(db, 'state', [9, 10, 11, 12])[1].map((w) => w.word)).toEqual(['hotel', 'india'])
   })
 
   it('counts nothing when there are no words', () => {
@@ -103,6 +151,7 @@ describe('the pool', () => {
       national: { 1: 0, 2: 0 },
       state: { 1: 0, 2: 0 },
       all: { 1: 0, 2: 0 },
+      silent: 0,
     })
   })
 })
@@ -131,7 +180,7 @@ describe('a session on disk', () => {
   it('writes the session before the first word', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
 
     expect(sessionRow(db)).toMatchObject({ scope: 'national', started_level: 1, ended_at: null })
     expect(rows(db)).toHaveLength(0)
@@ -140,7 +189,7 @@ describe('a session on disk', () => {
   it('writes each word as it is played, not when the session ends', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
 
     exam.play()
     expect(rows(db)).toHaveLength(1)
@@ -159,7 +208,7 @@ describe('a session on disk', () => {
   it('writes nothing for a word the student never heard', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
 
     exam.next()
     exam.next()
@@ -175,7 +224,7 @@ describe('a session on disk', () => {
   it('agrees with the summary it hands back', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
 
     exam.play()
     exam.play()
@@ -208,7 +257,7 @@ describe('a session on disk', () => {
     const started = exam.start({
       scope: 'national',
       startLevel: 1,
-      classNumber: 5,
+      classChoice: '5',
       wordsPerLevel: PER_LEVEL,
     })
     expect(started.ok).toBe(true)
@@ -227,7 +276,7 @@ describe('a session on disk', () => {
   it('shows up in the pending-upload count the moment it ends', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
     exam.play()
 
     const pending = () =>
@@ -252,7 +301,7 @@ describe('a session on disk', () => {
     const started = exam.start({
       scope: 'national',
       startLevel: 1,
-      classNumber: 5,
+      classChoice: '5',
       wordsPerLevel: PER_LEVEL,
     })
     expect(started.ok).toBe(true)
@@ -272,20 +321,20 @@ describe('the service', () => {
     const result = new ExamService(db).start({
       scope: 'national',
       startLevel: 2,
-      classNumber: 5,
+      classChoice: '5',
       wordsPerLevel: PER_LEVEL,
     })
     expect(result).toMatchObject({ ok: false, error: { code: 'no_words' } })
     if (result.ok) return
-    expect(result.error.message).toContain('Level 2')
+    expect(result.error.message).toContain('Round 2')
   })
 
   it('refuses to run two sessions at once', () => {
     const exam = new ExamService(open())
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
 
     expect(
-      exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL }),
+      exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL }),
     ).toMatchObject({
       ok: false,
       error: { code: 'already_running' },
@@ -296,12 +345,13 @@ describe('the service', () => {
     // "Next student (same settings)" on the summary screen.
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
     exam.play()
     exam.end()
 
     expect(
-      exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL }).ok,
+      exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+        .ok,
     ).toBe(true)
     expect(db.prepare(`SELECT count(*) n FROM sessions`).get()).toEqual({ n: 2 })
     // A fresh session draws from the whole pool again: no repeats is a rule
@@ -319,7 +369,7 @@ describe('the service', () => {
 
   it('stops offering a finished session as the current one', () => {
     const exam = new ExamService(open())
-    exam.start({ scope: 'national', startLevel: 1, classNumber: 5, wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
     exam.play()
     exam.end()
 

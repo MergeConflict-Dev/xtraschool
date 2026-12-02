@@ -39,8 +39,6 @@ export interface OverlayCard {
 export interface OverlayState {
   /** The window exists. False outside a session. */
   open: boolean
-  /** Visible to the examiner. Toggled with H. */
-  visible: boolean
   /**
    * Whether `setContentProtection(true)` is actually in force.
    *

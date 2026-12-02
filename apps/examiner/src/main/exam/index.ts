@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
+import { classChoiceLabel, classesIn } from '../../shared/exam'
 import type {
+  ClassChoice,
   ExamErrorCode,
   ExamResult,
   PoolCounts,
@@ -29,8 +31,8 @@ export class ExamService {
     this.#db = db
   }
 
-  counts(classNumber?: number | null): PoolCounts {
-    return poolCounts(this.#db, classNumber)
+  counts(choice?: ClassChoice | null): PoolCounts {
+    return poolCounts(this.#db, choice == null ? null : classesIn(choice))
   }
 
   /** The session in progress, or null. Lets the renderer recover after a reload. */
@@ -39,7 +41,7 @@ export class ExamService {
     return this.#session.view()
   }
 
-  start({ scope, startLevel, classNumber, wordsPerLevel }: SessionSetup): ExamResult<SessionView> {
+  start({ scope, startLevel, classChoice, wordsPerLevel }: SessionSetup): ExamResult<SessionView> {
     if (this.#session && !this.#session.ended) {
       return failure(
         'already_running',
@@ -50,9 +52,9 @@ export class ExamService {
     try {
       this.#session = new ExamSession({
         id: randomUUID(),
-        pool: loadPool(this.#db, scope, classNumber),
+        pool: loadPool(this.#db, scope, classesIn(classChoice)),
         scope,
-        classNumber,
+        classChoice,
         startLevel,
         wordsPerLevel,
         recorder: sqliteRecorder(this.#db),
@@ -61,7 +63,7 @@ export class ExamService {
       if (err instanceof NoWordsError) {
         return failure(
           'no_words',
-          `There are no Level ${err.level} words for Class ${classNumber} in this scope. ` +
+          `There are no Round ${err.level} words for ${classChoiceLabel(classChoice)} in this scope. ` +
             'Sync the word list, check the class, or start at the other level.',
         )
       }
@@ -85,7 +87,7 @@ export class ExamService {
     // boundary, where it would arrive as an unhandled rejection.
     const session = this.#session
     if (session && session.level === 2) {
-      return failure('level_is_final', 'Level 2 is the last level of this session.')
+      return failure('level_is_final', 'Round 2 is the last round of this session.')
     }
     return this.#running((s) => s.advanceLevel())
   }

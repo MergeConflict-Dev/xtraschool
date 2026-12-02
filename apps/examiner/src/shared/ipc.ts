@@ -10,12 +10,18 @@
  */
 
 import type { AuthResult, AuthState, CodeSent, SignedOut } from './auth'
-import type { ExamResult, PoolCounts, SessionSetup, SessionSummary, SessionView } from './exam'
+import type {
+  ClassChoice,
+  ExamResult,
+  PoolCounts,
+  SessionSetup,
+  SessionSummary,
+  SessionView,
+} from './exam'
 import type { DisplaySummary, OverlayCard, OverlayState } from './overlay'
 import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState, UploadState } from './sync'
 import type { InstallResult, UpdateReady } from './update'
 import type { Voice } from './voice'
-import type { WordPage, WordQuery } from './words'
 
 /** What the app knows about itself. Rendered in the About panel, and sent
  *  with crash reports so a bug can be tied to a build and a Windows version. */
@@ -84,9 +90,6 @@ export const IpcChannel = {
   appInfo: 'app:info',
   storageStatus: 'storage:status',
 
-  // --- the word list (EX-006)
-  wordsList: 'words:list',
-
   // --- cached audio (EX-011)
   audioGet: 'audio:get',
   /** Speak a phrase that is not on the word list (EX-017's pre-flight). */
@@ -142,7 +145,6 @@ export const IpcChannel = {
   // --- the examiner overlay (EX-010). The card the examiner reads from and
   // the shared screen never shows.
   overlayState: 'overlay:state',
-  overlayToggle: 'overlay:toggle',
   overlayDisplays: 'overlay:displays',
   overlayMove: 'overlay:move',
   overlayDragBegin: 'overlay:drag-begin',
@@ -167,9 +169,12 @@ export interface ExaminerApi {
   // nothing in the portal plan owns one -- so "send" means the examiner gets
   // a file they can attach to an email, which is what they were going to be
   // asked for anyway.
-  /** One page of the local word list. Filtering happens in SQL, so the
-   *  renderer never holds more than the fifteen rows it draws. */
-  listWords: (query: WordQuery) => Promise<WordPage>
+  // The renderer cannot read the word list. There was a `listWords`
+  // channel here, serving a paged, searchable table on the screen an
+  // examiner has open while a laptop faces a room -- a contest's answers
+  // one shoulder away from the children sitting it. The screen is gone and
+  // so is the channel: a door that is closed but unlocked is still a door.
+  // Checking what synced is the portal's job.
 
   /**
    * The cached MP3 for a word, or null when there is not a usable one.
@@ -287,7 +292,7 @@ export interface ExaminerApi {
   // writes to as the session happens; the renderer is the stage, not the
   // record. A reload mid-session loses nothing, which is why getSession
   // exists at all.
-  getPoolCounts: (classNumber?: number | null) => Promise<PoolCounts>
+  getPoolCounts: (choice?: ClassChoice | null) => Promise<PoolCounts>
   /** EX-017. False the first time, true once acknowledged. */
   hasSeenChecklist: () => Promise<boolean>
   acknowledgeChecklist: () => Promise<void>
@@ -302,7 +307,6 @@ export interface ExaminerApi {
   // --- the examiner overlay (EX-010). The stage drives it; the overlay
   // renderer only listens.
   getOverlayState: () => Promise<OverlayState>
-  toggleOverlay: (visible?: boolean) => Promise<OverlayState>
   listDisplays: () => Promise<DisplaySummary[]>
   /** Move the card to another display, for an examiner with two screens. */
   moveOverlay: (displayId: number) => Promise<OverlayState>

@@ -48,9 +48,9 @@ export interface LevelCounts {
 export interface SessionView {
   id: string
   scope: Scope
-  classNumber: ClassNumber
+  classChoice: ClassChoice
   level: Level
-  /** This session's Level 1 length, so the intro can state the real count. */
+  /** This session's Round 1 length, so the intro can state the real count. */
   wordsPerLevel: number
   startedAt: string
   /**
@@ -66,7 +66,7 @@ export interface SessionView {
 export interface SessionSummary {
   id: string
   scope: Scope
-  classNumber: ClassNumber
+  classChoice: ClassChoice
   /**
    * Carried so "Next student" runs the same round as the last one.
    *
@@ -116,14 +116,76 @@ export interface PoolCounts {
    *
    * This used to be called `both`, and the ambiguity was real: the same key
    * was read as "the both-scoped words" in one place and "all of them" in
-   * another. Only the word list uses it, for its summary bars.
+   * another. The home screen's headline number is this one, summed.
    */
   all: LevelCounts
+  /**
+   * Words that get played aloud and have no recording yet.
+   *
+   * Zero is the answer the home screen wants to show: every word a child
+   * will hear has a voice waiting for it. Anything else means some word in
+   * the list falls back to the synthesised British voice mid-session, and
+   * the examiner would rather know that before the hall than during it.
+   *
+   * The national first round is excluded, because nothing is played in it
+   * -- the student reads a transcription. Decided on the word the same way
+   * the stage decides it, by the presence of a phonetic, so a word that is
+   * silent on screen is not counted as a word missing its audio.
+   */
+  silent: number
 }
 
 /** The school classes a session may be run for. Mirrors the portal's 1-12. */
 export const CLASSES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const
 export type ClassNumber = (typeof CLASSES)[number]
+
+/**
+ * What the setup screen offers, which is not one entry per class.
+ *
+ * Classes 9 to 12 sit together because the portal lists them together:
+ * their State Round 1 words are identical, and their two Round 2 lists
+ * differ by a handful out of three hundred. An examiner picking between
+ * four entries that hold the same words is being asked a question with no
+ * answer.
+ *
+ * National Round 1 is the exception and is the reason this is written
+ * down rather than assumed: there the four classes barely overlap, so a
+ * merged choice really does widen that pool. That was decided deliberately
+ * -- a child in class 9 may be asked a word listed for class 12 -- and
+ * undoing it means splitting this entry again, nothing more.
+ */
+export const CLASS_CHOICES = [
+  { value: '1', label: 'Class 1', classes: [1] },
+  { value: '2', label: 'Class 2', classes: [2] },
+  { value: '3', label: 'Class 3', classes: [3] },
+  { value: '4', label: 'Class 4', classes: [4] },
+  { value: '5', label: 'Class 5', classes: [5] },
+  { value: '6', label: 'Class 6', classes: [6] },
+  { value: '7', label: 'Class 7', classes: [7] },
+  { value: '8', label: 'Class 8', classes: [8] },
+  { value: '9-12', label: 'Classes 9-12', classes: [9, 10, 11, 12] },
+] as const satisfies readonly {
+  value: string
+  label: string
+  classes: readonly ClassNumber[]
+}[]
+
+export type ClassChoice = (typeof CLASS_CHOICES)[number]['value']
+
+/** The classes a choice draws from. Always at least one. */
+export function classesIn(choice: ClassChoice): readonly ClassNumber[] {
+  return (CLASS_CHOICES.find((entry) => entry.value === choice) ?? CLASS_CHOICES[0]).classes
+}
+
+/** How a choice is named on screen and in the messages that mention it. */
+export function classChoiceLabel(choice: ClassChoice): string {
+  return (CLASS_CHOICES.find((entry) => entry.value === choice) ?? CLASS_CHOICES[0]).label
+}
+
+/** Whether a string off the wire is one of the choices. */
+export function isClassChoice(value: unknown): value is ClassChoice {
+  return CLASS_CHOICES.some((entry) => entry.value === value)
+}
 
 /**
  * How many words a level asks before it hands on.
@@ -141,8 +203,8 @@ export const MAX_WORDS_PER_LEVEL = 50
 export interface SessionSetup {
   scope: Scope
   startLevel: Level
-  /** Only words with this class are drawn. */
-  classNumber: ClassNumber
+  /** Only words in this choice's classes are drawn. */
+  classChoice: ClassChoice
   /**
    * After this many words at Level 1, Level 2 begins by itself.
    *
