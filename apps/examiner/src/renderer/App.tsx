@@ -13,7 +13,7 @@ import {
 
 import type { AuthState } from '../shared/auth'
 import type {
-  ClassNumber,
+  ClassChoice,
   Level,
   PoolCounts,
   SessionSetup as Setup,
@@ -30,7 +30,7 @@ import { PreFlight } from './screens/PreFlight'
 import { useNewWords } from './hooks/useNewWords'
 import { useSync } from './hooks/useSync'
 import { SessionSetup } from './screens/SessionSetup'
-import { WordList } from './screens/WordList'
+import { Home } from './screens/Home'
 import { SessionDone } from './screens/SessionDone'
 import { SignIn } from './screens/SignIn'
 import { LevelIntro } from './screens/LevelIntro'
@@ -67,17 +67,17 @@ export function App() {
    *
    * Tracked rather than derived from the session, because "has this round
    * been introduced" is not a fact about the session -- an examiner who
-   * switches to Level 2 by hand and back again should not sit through the
-   * Level 1 slide a second time.
+   * switches to Round 2 by hand and back again should not sit through the
+   * Round 1 slide a second time.
    */
   const [introFor, setIntroFor] = useState<Level | null>(null)
   const [summary, setSummary] = useState<SessionSummary | null>(null)
   const [counts, setCounts] = useState<PoolCounts | null>(null)
-  // The class the setup screen is showing counts for. Held here because the
-  // counts are fetched here and the two must not drift apart.
-  const [setupClass, setSetupClass] = useState<ClassNumber>(1)
-  // 'words' is the screen an examiner lands on; 'setup' is EX-007's.
-  const [view, setView] = useState<'words' | 'setup' | 'preflight' | 'diagnostics'>('words')
+  // The classes the setup screen is showing counts for. Held here because
+  // the counts are fetched here and the two must not drift apart.
+  const [setupClass, setSetupClass] = useState<ClassChoice>('1')
+  // 'home' is the screen an examiner lands on; 'setup' is EX-007's.
+  const [view, setView] = useState<'home' | 'setup' | 'preflight' | 'diagnostics'>('home')
   // Held between setup and the stage: EX-017's card stands in the
   // middle, and the choice has to survive it.
   const [pending, setPending] = useState<Setup | null>(null)
@@ -135,7 +135,7 @@ export function App() {
     if (result.ok) {
       setSession(result.value)
       setIntroFor(result.value.level)
-      setView('words')
+      setView('home')
     } else {
       setView('setup')
     }
@@ -263,7 +263,7 @@ export function App() {
           session={session}
           onChange={(next) => {
             // The only place a level changes without the examiner asking is
-            // Level 1 running out its round, and that is where Level 2 gets
+            // Round 1 running out its round, and that is where Round 2 gets
             // introduced. Compared against what is on screen rather than
             // flagged by the session, so a switch the examiner made by hand
             // is introduced too -- it is the same slide, read for the same
@@ -298,7 +298,7 @@ export function App() {
         </div>
 
         <div className="shell__row">
-          {/* In the bar, not on the word list, so it is reachable from
+          {/* In the bar, not on the home screen, so it is reachable from
               every screen. Refused outright while a session is running:
               the pool must not change under a child mid-contest, which the
               main process enforces too. */}
@@ -373,11 +373,11 @@ export function App() {
                 scope: summary.scope,
                 // The configured level, not the one the last child
                 // reached. Read off the ended session, a student moved up
-                // early and stopped there handed Level 2 to the next
-                // child, who then never sat Level 1 at all.
+                // early and stopped there handed Round 2 to the next
+                // child, who then never sat Round 1 at all.
                 startLevel: summary.startLevel,
                 // The next child is in the same class as the last one.
-                classNumber: summary.classNumber,
+                classChoice: summary.classChoice,
                 // And the same round length, so an examiner who set
                 // fifteen does not find the next child switching at ten.
                 wordsPerLevel: summary.wordsPerLevel,
@@ -396,8 +396,8 @@ export function App() {
         />
       ) : (
         <>
-          {view === 'words' && (
-            <WordList
+          {view === 'home' && (
+            <Home
               counts={counts}
               onSetUpSession={() => {
                 // Fetched on entry rather than held: the class picker starts
@@ -408,7 +408,6 @@ export function App() {
               }}
               sync={sync}
               newWords={newWords}
-              reloadToken={syncTick}
               onDiagnostics={() => setView('diagnostics')}
             />
           )}
@@ -416,7 +415,7 @@ export function App() {
           {view === 'setup' && (
             <SessionSetup
               counts={setupCounts}
-              classNumber={setupClass}
+              classChoice={setupClass}
               onClassChange={(value) => {
                 setSetupClass(value)
                 setSetupCounts(null)
@@ -438,7 +437,7 @@ export function App() {
                 setForceChecklist(true)
                 setView('preflight')
               }}
-              onBack={() => setView('words')}
+              onBack={() => setView('home')}
             />
           )}
 
@@ -559,8 +558,8 @@ export function App() {
 
               <Diagnostics />
               <div className="words__next">
-                <Button variant="secondary" onClick={() => setView('words')}>
-                  ← Back to the word list
+                <Button variant="secondary" onClick={() => setView('home')}>
+                  ← Back
                 </Button>
               </div>
             </main>

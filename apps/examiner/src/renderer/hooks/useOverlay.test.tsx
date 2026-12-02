@@ -8,20 +8,19 @@ import type { ExaminerApi } from '../../shared/ipc'
 import type { OverlayState } from '../../shared/overlay'
 import { useOverlay } from './useOverlay'
 
-const VISIBLE: OverlayState = { open: true, visible: true, protected: true, displayId: 1 }
+const OPEN: OverlayState = { open: true, protected: true, displayId: 1 }
 
 let changed: ((state: OverlayState) => void) | null = null
 
 const examiner = {
-  getOverlayState: vi.fn(() => Promise.resolve(VISIBLE)),
-  toggleOverlay: vi.fn(() => Promise.resolve({ ...VISIBLE, visible: false })),
+  getOverlayState: vi.fn(() => Promise.resolve(OPEN)),
   listDisplays: vi.fn(() =>
     Promise.resolve([
       { id: 1, label: 'Screen 1', primary: true, hasStage: true },
       { id: 2, label: 'Screen 2', primary: false, hasStage: false },
     ]),
   ),
-  moveOverlay: vi.fn(() => Promise.resolve({ ...VISIBLE, displayId: 2 })),
+  moveOverlay: vi.fn(() => Promise.resolve({ ...OPEN, displayId: 2 })),
   onOverlayChanged: vi.fn((listener: (state: OverlayState) => void) => {
     changed = listener
     return () => {
@@ -31,14 +30,12 @@ const examiner = {
 } as unknown as ExaminerApi
 
 function Probe() {
-  const { state, displays, toggle, moveTo } = useOverlay()
+  const { state, displays, moveTo } = useOverlay()
   return (
     <div>
-      <p>card: {state.visible ? 'visible' : 'hidden'}</p>
+      <p>card: {state.open ? 'open' : 'closed'}</p>
+      <p>screen: {state.displayId ?? 'none'}</p>
       <p>screens: {displays.length}</p>
-      <button type="button" onClick={() => toggle()}>
-        toggle
-      </button>
       <button type="button" onClick={() => moveTo(2)}>
         move
       </button>
@@ -56,55 +53,25 @@ describe('useOverlay', () => {
   it('reads the card state and the displays on mount', async () => {
     render(<Probe />)
 
-    expect(await screen.findByText('card: visible')).toBeInTheDocument()
+    expect(await screen.findByText('card: open')).toBeInTheDocument()
     expect(screen.getByText('screens: 2')).toBeInTheDocument()
   })
 
-  it('hides the card on H', async () => {
-    render(<Probe />)
-    await screen.findByText('card: visible')
-
-    await userEvent.keyboard('h')
-
-    await waitFor(() => expect(examiner.toggleOverlay).toHaveBeenCalled())
-    expect(await screen.findByText('card: hidden')).toBeInTheDocument()
-  })
-
-  it('answers a capital H as well, so Caps Lock is not a trap', async () => {
-    render(<Probe />)
-    await screen.findByText('card: visible')
-
-    await userEvent.keyboard('H')
-
-    await waitFor(() => expect(examiner.toggleOverlay).toHaveBeenCalled())
-  })
-
-  it('leaves H alone while a text box has focus', async () => {
-    // Otherwise typing "the" anywhere in the app hides the examiner's card
-    // mid-word, and nothing on screen says why.
-    render(<Probe />)
-    await screen.findByText('card: visible')
-
-    await userEvent.click(screen.getByLabelText('a text box'))
-    await userEvent.keyboard('h')
-
-    expect(examiner.toggleOverlay).not.toHaveBeenCalled()
-  })
-
   it('follows a change the other window made', async () => {
-    // The card's own H press goes through main, which pushes the new state
-    // here -- otherwise the stage goes on claiming the card is visible.
+    // The card can be dragged to another screen from the card itself, and
+    // main pushes the new state here -- otherwise the stage goes on naming
+    // a screen the card has left.
     render(<Probe />)
-    await screen.findByText('card: visible')
+    await screen.findByText('screen: 1')
 
-    changed?.({ ...VISIBLE, visible: false })
+    changed?.({ ...OPEN, displayId: 7 })
 
-    expect(await screen.findByText('card: hidden')).toBeInTheDocument()
+    expect(await screen.findByText('screen: 7')).toBeInTheDocument()
   })
 
   it('moves the card to another screen', async () => {
     render(<Probe />)
-    await screen.findByText('card: visible')
+    await screen.findByText('card: open')
 
     await userEvent.click(screen.getByRole('button', { name: 'move' }))
 

@@ -49,25 +49,27 @@ interface WordRow {
   level: number
 }
 
-export function loadPool(db: Database, scope: Scope, classNumber: number): Pool {
+export function loadPool(db: Database, scope: Scope, classes: readonly number[]): Pool {
   const { sql, params } = scopeClause(scope)
 
   // deleted_at IS NULL matches the words_pool partial index. A word withdrawn
   // in the portal must stop being drawn, while staying present for the
   // sessions that already asked it.
   //
-  // class_number = ? is an equality, and a word with NULL class matches no
-  // value in SQL -- which is exactly right. An unassigned word is not "any
-  // class", it is a word nobody has decided about, and guessing would put
-  // the wrong words in front of a child.
+  // An IN list rather than an equality, because the setup screen offers
+  // classes 9-12 as one choice. A word with NULL class still matches
+  // nothing, which is exactly right: an unassigned word is not "any class",
+  // it is a word nobody has decided about, and guessing would put the wrong
+  // words in front of a child.
+  const slots = classes.map(() => '?').join(', ')
   const rows = db
     .prepare(
       `SELECT id, word, meaning, phonetic, level
          FROM words
-        WHERE deleted_at IS NULL AND class_number = ? ${sql}
+        WHERE deleted_at IS NULL AND class_number IN (${slots}) ${sql}
         ORDER BY id`,
     )
-    .all(classNumber, ...params) as WordRow[]
+    .all(...classes, ...params) as WordRow[]
 
   const pool: Pool = { 1: [], 2: [] }
   for (const row of rows) {
@@ -90,11 +92,13 @@ export function loadPool(db: Database, scope: Scope, classNumber: number): Pool 
  * six round trips to produce one row of numbers is six chances for them to
  * disagree with each other.
  */
-export function poolCounts(db: Database, classNumber?: number | null): PoolCounts {
-  // Undefined means "every class", which is what the word-list screen shows.
-  // A number narrows to the class the examiner is about to run, so the chips
-  // promise the pool the session will actually draw from.
-  const where = classNumber == null ? '' : 'AND class_number = ?'
+export function poolCounts(db: Database, classes?: readonly number[] | null): PoolCounts {
+  // Null or empty means "every class", which is what the home screen shows.
+  // A list narrows to the classes the examiner is about to run, so the chips
+  // promise the pool the session will actually draw from -- and it is a list
+  // because 9-12 is offered as one choice.
+  const narrow = classes != null && classes.length > 0
+  const where = narrow ? `AND class_number IN (${classes.map(() => '?').join(', ')})` : ''
   const rows = db
     .prepare(
       `SELECT level, scope, count(*) AS n
@@ -102,16 +106,31 @@ export function poolCounts(db: Database, classNumber?: number | null): PoolCount
         WHERE deleted_at IS NULL ${where}
         GROUP BY level, scope`,
     )
-    .all(...(classNumber == null ? [] : [classNumber])) as {
+    .all(...(narrow ? classes : [])) as {
     level: number
     scope: string
     n: number
   }[]
 
+  // A second query rather than a cleverer single one. The group above is
+  // by level and scope; this asks a different question of the same rows,
+  // and folding the two together would make both harder to read than the
+  // one extra round trip to a local file costs.
+  const silent = db
+    .prepare(
+      `SELECT count(*) AS n
+         FROM words
+        WHERE deleted_at IS NULL ${where}
+          AND audio_url IS NULL
+          AND NOT (level = 1 AND phonetic IS NOT NULL)`,
+    )
+    .get(...(narrow ? classes : [])) as { n: number }
+
   const counts: PoolCounts = {
     national: { 1: 0, 2: 0 },
     state: { 1: 0, 2: 0 },
     all: { 1: 0, 2: 0 },
+    silent: silent.n,
   }
 
   for (const row of rows) {

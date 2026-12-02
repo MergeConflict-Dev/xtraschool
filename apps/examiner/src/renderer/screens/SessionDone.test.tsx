@@ -38,7 +38,7 @@ function summary(overrides: Partial<SessionSummary> = {}): SessionSummary {
   return {
     id: 's1',
     scope: 'state',
-    classNumber: 5,
+    classChoice: '5',
     wordsPerLevel: 10,
     startLevel: 1,
     startedAt: '2026-11-11T09:00:00.000Z',

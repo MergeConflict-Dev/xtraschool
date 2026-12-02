@@ -23,6 +23,7 @@ const counts: PoolCounts = {
   national: { 1: 14, 2: 18 },
   state: { 1: 18, 2: 11 },
   all: { 1: 22, 2: 21 },
+  silent: 0,
 }
 
 const examiner = { startSession: vi.fn() } as unknown as ExaminerApi
@@ -44,7 +45,7 @@ function mount(pool: PoolCounts | null = counts) {
   render(
     <SessionSetup
       counts={pool}
-      classNumber={1}
+      classChoice="1"
       onClassChange={onClassChange}
       onChosen={onChosen}
       onBack={onBack}
@@ -64,33 +65,33 @@ describe('SessionSetup', () => {
 
     const user = userEvent.setup()
     mount()
-    expect(countsLine()).toContain('18 Level 1 words')
-    expect(countsLine()).toContain('11 Level 2 words')
+    expect(countsLine()).toContain('18 Round 1 words')
+    expect(countsLine()).toContain('11 Round 2 words')
 
-    await user.click(screen.getByRole('radio', { name: 'National' }))
-    expect(countsLine()).toContain('14 Level 1 words')
+    await user.click(screen.getByRole('radio', { name: 'National Level' }))
+    expect(countsLine()).toContain('14 Round 1 words')
   })
 
-  it('starts on State at Level 1', () => {
+  it('starts on State Level at Round 1', () => {
     // State rather than National, because every Level 1 word is a state
     // word: it is the one default whose Level 1 pool is never empty.
     mount()
-    expect(screen.getByRole('radio', { name: 'State' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: /Level 1/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'State Level' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Round 1/ })).toBeChecked()
   })
 
   it('hands on what was chosen', async () => {
     const user = userEvent.setup()
     const { onChosen } = mount()
 
-    await user.click(screen.getByRole('radio', { name: 'State' }))
-    await user.click(screen.getByRole('radio', { name: /Level 2/ }))
+    await user.click(screen.getByRole('radio', { name: 'State Level' }))
+    await user.click(screen.getByRole('radio', { name: /Round 2/ }))
     await user.click(screen.getByRole('button', { name: 'Start the call' }))
 
     expect(onChosen).toHaveBeenCalledWith({
       scope: 'state',
       startLevel: 2,
-      classNumber: 1,
+      classChoice: '1',
       // The competition's own number, shown in the field and sent as-is
       // unless the examiner changes it.
       wordsPerLevel: 10,
@@ -102,7 +103,7 @@ describe('SessionSetup', () => {
     mount()
     expect(screen.getByText('18 words for Class 1')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('radio', { name: 'National' }))
+    await user.click(screen.getByRole('radio', { name: 'National Level' }))
     expect(screen.getByText('14 words for Class 1')).toBeInTheDocument()
   })
 
@@ -118,7 +119,7 @@ describe('SessionSetup', () => {
       const user = userEvent.setup()
       mount()
 
-      await user.click(screen.getByRole('radio', { name: 'National' }))
+      await user.click(screen.getByRole('radio', { name: 'National Level' }))
 
       expect(screen.getByText(/reads the pronunciation/i)).toBeInTheDocument()
       expect(screen.getByText(/Nothing is played/)).toBeInTheDocument()
@@ -132,15 +133,15 @@ describe('SessionSetup', () => {
       mount()
       expect(screen.getByText(/sees the meaning on screen/)).toBeInTheDocument()
 
-      await user.click(screen.getByRole('radio', { name: 'National' }))
+      await user.click(screen.getByRole('radio', { name: 'National Level' }))
       expect(screen.getByText(/sees the meaning on screen/)).toBeInTheDocument()
     })
   })
 
-  describe('how long Level 1 runs', () => {
+  describe('how long Round 1 runs', () => {
     it('starts at the competition’s own number', () => {
       mount()
-      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(10)
+      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(10)
     })
 
     it('steps up and down', async () => {
@@ -148,11 +149,11 @@ describe('SessionSetup', () => {
       mount()
 
       await user.click(screen.getByRole('button', { name: 'One word more' }))
-      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(11)
+      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(11)
 
       await user.click(screen.getByRole('button', { name: 'One word fewer' }))
       await user.click(screen.getByRole('button', { name: 'One word fewer' }))
-      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(9)
+      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(9)
     })
 
     it('does not change the chosen level when stepped', async () => {
@@ -162,11 +163,11 @@ describe('SessionSetup', () => {
       const user = userEvent.setup()
       mount()
 
-      await user.click(screen.getByRole('radio', { name: /Level 2/ }))
+      await user.click(screen.getByRole('radio', { name: /Round 2/ }))
       await user.click(screen.getByRole('button', { name: 'One word more' }))
 
-      expect(screen.getByRole('radio', { name: /Level 2/ })).toBeChecked()
-      expect(screen.getByRole('radio', { name: /Level 1/ })).not.toBeChecked()
+      expect(screen.getByRole('radio', { name: /Round 2/ })).toBeChecked()
+      expect(screen.getByRole('radio', { name: /Round 1/ })).not.toBeChecked()
     })
 
     it('hands on the number that is on screen', async () => {
@@ -188,7 +189,7 @@ describe('SessionSetup', () => {
       const down = screen.getByRole('button', { name: 'One word fewer' })
       for (let i = 0; i < 12; i += 1) await user.click(down)
 
-      expect(screen.getByLabelText('Words in Level 1')).toHaveValue(1)
+      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(1)
       expect(down).toBeDisabled()
     })
   })
@@ -197,15 +198,15 @@ describe('SessionSetup', () => {
     it('cannot be chosen at all', () => {
       // Letting it be picked only to fail at Start is a decision taken twice.
       mount({ ...counts, state: { 1: 0, 2: 0 } })
-      expect(screen.getByRole('radio', { name: 'State' })).toBeDisabled()
+      expect(screen.getByRole('radio', { name: 'State Level' })).toBeDisabled()
     })
 
     it('blocks a level with nothing in it', async () => {
       const user = userEvent.setup()
       mount({ ...counts, national: { 1: 9, 2: 0 } })
 
-      await user.click(screen.getByRole('radio', { name: 'National' }))
-      expect(screen.getByRole('radio', { name: /Level 2/ })).toBeDisabled()
+      await user.click(screen.getByRole('radio', { name: 'National Level' }))
+      expect(screen.getByRole('radio', { name: /Round 2/ })).toBeDisabled()
     })
 
     it('says what to do when a scope change empties the chosen level', async () => {
@@ -213,15 +214,15 @@ describe('SessionSetup', () => {
       // had words, and then the scope moved underneath it. An empty level
       // cannot be clicked directly -- its radio is disabled.
       const user = userEvent.setup()
-      mount({ national: { 1: 0, 2: 5 }, state: { 1: 3, 2: 3 }, all: { 1: 3, 2: 8 } })
+      mount({ national: { 1: 0, 2: 5 }, state: { 1: 3, 2: 3 }, all: { 1: 3, 2: 8 }, silent: 0 })
 
-      // State is selected by default and has 3 words at Level 1.
+      // State is selected by default and has 3 words at Round 1.
       expect(screen.getByRole('button', { name: 'Start the call' })).toBeEnabled()
 
-      await user.click(screen.getByRole('radio', { name: 'National' }))
+      await user.click(screen.getByRole('radio', { name: 'National Level' }))
 
       expect(screen.getByRole('button', { name: 'Start the call' })).toBeDisabled()
-      expect(screen.getByText(/no Level 1 words in this scope/)).toBeInTheDocument()
+      expect(screen.getByText(/no Round 1 words in this scope/)).toBeInTheDocument()
     })
   })
 
@@ -240,13 +241,13 @@ describe('SessionSetup', () => {
 
     // The counts are per class, so the parent reloads them rather than the
     // screen filtering numbers it already has.
-    expect(onClassChange).toHaveBeenCalledWith(4)
+    expect(onClassChange).toHaveBeenCalledWith('4')
   })
 
   it('goes back to the word list', async () => {
     const user = userEvent.setup()
     const { onBack } = mount()
-    await user.click(screen.getByRole('button', { name: /Word list/ }))
+    await user.click(screen.getByRole('button', { name: /Back/ }))
     expect(onBack).toHaveBeenCalledOnce()
   })
 

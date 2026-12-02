@@ -20,8 +20,8 @@ import type { UploadState } from '../../shared/sync'
  */
 
 const SCOPE_LABEL = {
-  national: 'National',
-  state: 'State',
+  national: 'National Level',
+  state: 'State Level',
   both: 'National + State',
 } as const
 
@@ -191,11 +191,11 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
         </div>
         <div className="done__stat">
           <b>{counts.level1}</b>
-          <span>Asked in Level 1</span>
+          <span>Asked in Round 1</span>
         </div>
         <div className="done__stat">
           <b>{counts.level2}</b>
-          <span>Asked in Level 2</span>
+          <span>Asked in Round 2</span>
         </div>
         <div className="done__stat">
           <b>{counts.replays}</b>

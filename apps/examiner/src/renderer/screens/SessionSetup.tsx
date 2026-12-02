@@ -3,13 +3,14 @@ import { useId, useState } from 'react'
 import { BeeIllustration, Button, Card, Select } from '@extraschool/ui'
 
 import {
-  CLASSES,
+  CLASS_CHOICES,
+  classChoiceLabel,
   DEFAULT_WORDS_PER_LEVEL,
   MAX_WORDS_PER_LEVEL,
   MIN_WORDS_PER_LEVEL,
 } from '../../shared/exam'
 import type {
-  ClassNumber,
+  ClassChoice,
   Level,
   PoolCounts,
   Scope,
@@ -37,8 +38,8 @@ import type {
  */
 
 const SCOPES: { value: Scope; label: string }[] = [
-  { value: 'state', label: 'State' },
-  { value: 'national', label: 'National' },
+  { value: 'state', label: 'State Level' },
+  { value: 'national', label: 'National Level' },
 ]
 
 /**
@@ -53,39 +54,39 @@ const LEVELS: Record<Scope, { value: Level; title: string; detail: string }[]> =
   state: [
     {
       value: 1,
-      title: 'Level 1',
+      title: 'Round 1',
       detail: 'Student hears the word only. Meaning stays on your overlay.',
     },
     {
       value: 2,
-      title: 'Level 2',
+      title: 'Round 2',
       detail: 'Student hears the word and sees the meaning on screen.',
     },
   ],
   national: [
     {
       value: 1,
-      title: 'Level 1',
+      title: 'Round 1',
       detail: 'Student reads the pronunciation on screen. Nothing is played.',
     },
     {
       value: 2,
-      title: 'Level 2',
+      title: 'Round 2',
       detail: 'Student hears the word and sees the meaning on screen.',
     },
   ],
 }
 
 const SCOPE_LABEL: Record<Scope, string> = {
-  national: 'National',
-  state: 'State',
+  national: 'National Level',
+  state: 'State Level',
 }
 
 export interface SessionSetupProps {
   counts: PoolCounts | null
-  classNumber: ClassNumber
-  /** Reloads the counts, which are per class. */
-  onClassChange: (value: ClassNumber) => void
+  classChoice: ClassChoice
+  /** Reloads the counts, which follow the chosen classes. */
+  onClassChange: (value: ClassChoice) => void
   /** Hands the choice to the pre-flight card (EX-017), which starts it. */
   onChosen: (setup: Setup) => void
   onBack: () => void
@@ -95,7 +96,7 @@ export interface SessionSetupProps {
 
 export function SessionSetup({
   counts,
-  classNumber,
+  classChoice,
   onClassChange,
   onChosen,
   onBack,
@@ -131,7 +132,7 @@ export function SessionSetup({
             <span className="setup__eyebrow">Spell Bee · New session</span>
             <h1>Set up the call</h1>
             <p>
-              One student per call. Ask as many words as you like in Level 1, then move to Level 2
+              One student per call. Ask as many words as you like in Round 1, then move to Round 2
               when ready. Words are random and never repeat in a session.
             </p>
           </div>
@@ -144,12 +145,15 @@ export function SessionSetup({
             </h2>
             <Select
               label="Class"
-              value={String(classNumber)}
-              onChange={(event) => onClassChange(Number(event.target.value) as ClassNumber)}
+              value={classChoice}
+              onChange={(event) => onClassChange(event.target.value as ClassChoice)}
             >
-              {CLASSES.map((value) => (
-                <option key={value} value={value}>
-                  Class {value}
+              {/* Nine entries, not twelve: 9-12 hold the same words and are
+                  offered together. See CLASS_CHOICES for what that costs in
+                  the one round where they differ. */}
+              {CLASS_CHOICES.map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.label}
                 </option>
               ))}
             </Select>
@@ -184,8 +188,8 @@ export function SessionSetup({
             <p className="setup__counts">
               {available ? (
                 <>
-                  <strong>{available[1]}</strong> Level 1 words · <strong>{available[2]}</strong>{' '}
-                  Level 2 words available
+                  <strong>{available[1]}</strong> Round 1 words · <strong>{available[2]}</strong>{' '}
+                  Round 2 words available
                 </>
               ) : (
                 'Counting…'
@@ -194,13 +198,13 @@ export function SessionSetup({
 
             {nothingAtAll ? (
               <p className="setup__empty">
-                No words for Class {classNumber} in this scope. Sync the word list, or pick another
-                class — a word with no class set is never asked.
+                No words for {classChoiceLabel(classChoice)} in this scope. Sync the word list, or
+                pick another class — a word with no class set is never asked.
               </p>
             ) : (
               chosenLevelEmpty && (
                 <p className="setup__empty">
-                  There are no Level {startLevel} words in this scope. Start at the other level, or
+                  There are no Round {startLevel} words in this scope. Start at the other round, or
                   pick a different scope.
                 </p>
               )
@@ -212,7 +216,7 @@ export function SessionSetup({
               <span className="setup__num">2</span> Start with
             </h2>
             {/* Each level is a card, and the card holds more than the radio
-                for Level 1. The stepper cannot live *inside* the button --
+                for Round 1. The stepper cannot live *inside* the button --
                 pressing minus would select the level as well -- so the
                 border belongs to a wrapper and the two are siblings. The
                 radios are still descendants of the radiogroup, which is
@@ -240,21 +244,21 @@ export function SessionSetup({
                       <span className="setup__level-count">
                         {remaining === undefined
                           ? '—'
-                          : `${remaining} ${remaining === 1 ? 'word' : 'words'} for Class ${classNumber}`}
+                          : `${remaining} ${remaining === 1 ? 'word' : 'words'} for ${classChoiceLabel(classChoice)}`}
                       </span>
                     </button>
 
-                    {/* Attached to Level 1 because it is Level 1's length.
+                    {/* Attached to Round 1 because it is Round 1's length.
                         Floating under both cards, it read as a setting for
                         whichever one you happened to be looking at. */}
                     {option.value === 1 && (
                       <div className="setup__perlevel">
                         <span className="setup__perlevel-text">
                           <label className="setup__perlevel-label" htmlFor={perLevelId}>
-                            Words in Level 1
+                            Words in Round 1
                           </label>
                           <span className="setup__perlevel-hint">
-                            Level 2 starts by itself after this many.
+                            Round 2 starts by itself after this many.
                           </span>
                         </span>
 
@@ -300,7 +304,7 @@ export function SessionSetup({
               })}
             </div>
             <p className="setup__hint">
-              You can switch level any time during the call, and Level 2 runs until you end it.
+              You can switch round any time during the call, and Round 2 runs until you end it.
             </p>
           </Card>
 
@@ -319,7 +323,7 @@ export function SessionSetup({
               <li>
                 Press <kbd>N</kbd> for another random word.
               </li>
-              <li>Press End Level 1 when you want to move to Level 2.</li>
+              <li>Press End Round 1 when you want to move to Round 2.</li>
               <li>End the session to see the summary.</li>
             </ol>
           </Card>
@@ -329,9 +333,9 @@ export function SessionSetup({
           <div>
             <h2>Ready?</h2>
             <p className="setup__ready-tags">
-              <span className="setup__ready-tag">Class {classNumber}</span>
+              <span className="setup__ready-tag">{classChoiceLabel(classChoice)}</span>
               <span className="setup__ready-tag">{SCOPE_LABEL[scope]} words</span>
-              <span className="setup__ready-tag">Starting at Level {startLevel}</span>
+              <span className="setup__ready-tag">Starting at Round {startLevel}</span>
             </p>
             {onShowChecklist && (
               <button type="button" className="setup__link" onClick={onShowChecklist}>
@@ -341,14 +345,14 @@ export function SessionSetup({
           </div>
           <div className="setup__actions">
             <Button variant="secondary" size="lg" onClick={onBack}>
-              Word list
+              Back
             </Button>
             <Button
               variant="primary"
               size="lg"
               className="setup__cta"
               disabled={nothingAtAll || chosenLevelEmpty}
-              onClick={() => onChosen({ scope, startLevel, classNumber, wordsPerLevel })}
+              onClick={() => onChosen({ scope, startLevel, classChoice, wordsPerLevel })}
             >
               Start the call
             </Button>
