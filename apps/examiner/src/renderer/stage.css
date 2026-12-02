@@ -118,16 +118,20 @@
 }
 
 /*
- * The tagline, tucked under the right of the script.
+ * The tagline, ending where "Bee" ends.
  *
  * Narrower than the reference's 520 and pushed right from its 690, so it
- * finishes with the script rather than floating under the middle of it:
- * 950 + 420 lands its right edge on 1370, just inside the script's own
- * 1400. The reference sets it against a lock-up that has not been pulled
- * down the screen, which is why its numbers no longer sit right here.
+ * finishes with the script rather than floating under the middle of it.
+ *
+ * 838 + 420 puts its right edge on 1258, and 1258 is measured rather than
+ * guessed: in the band of the script asset that holds the lettering, the
+ * last pixel of "Bee" is at x 1670 of 1913, and the 243 after it are
+ * empty -- that is where the bee sits, above this band. At the 1120 the
+ * script is drawn to, 1670 lands on 1258. Aligning to the asset's own
+ * right edge instead put the tagline 140 past the word it belongs to.
  */
 .stage__mark--tagline {
-  left: calc(var(--ox) + 950 * var(--px));
+  left: calc(var(--ox) + 838 * var(--px));
   top: calc(var(--oy) + 608 * var(--px));
   width: calc(420 * var(--px));
 }
