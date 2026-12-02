@@ -87,7 +87,7 @@ async function signIn(window: Page, email = 'examiner@school.example'): Promise<
 /**
  * The Sync button in the top bar.
  *
- * Scoped to the banner because there are two of them on the word list: one
+ * Scoped to the banner because there are two of them on the first screen: one
  * in the bar, reachable from every screen, and one on the sync card. Asked
  * for by name alone the locator matches both, and Playwright refuses to
  * guess between them rather than picking the first -- which is what had
@@ -114,7 +114,7 @@ test('signs in with a code from the portal', async () => {
   const window = await start()
   await signIn(window)
 
-  // The word list, which only renders once there is a session.
+  // The first screen, which only renders once there is a session.
   await expect(syncButton(window)).toBeVisible()
 })
 
@@ -124,9 +124,14 @@ test('syncs the word list down', async () => {
 
   await syncButton(window).click()
 
-  // The stub seeds a word list; after a sync the table has rows in it.
-  await expect(window.getByRole('table')).toBeVisible({ timeout: 30_000 })
-  await expect(window.getByRole('row')).not.toHaveCount(1, { timeout: 30_000 })
+  // The stub seeds a word list. There is no table to count any more -- the
+  // first screen says how many words are on this computer rather than
+  // listing them -- so what proves the sync landed is the count turning
+  // into a number and the way into a session opening behind it.
+  await expect(window.getByText('Words on this computer')).toBeVisible({ timeout: 30_000 })
+  await expect(window.getByRole('button', { name: /set up a session/i })).toBeEnabled({
+    timeout: 30_000,
+  })
 })
 
 test('runs a session and reaches the summary', async () => {
@@ -134,9 +139,9 @@ test('runs a session and reaches the summary', async () => {
   await signIn(window)
   await syncButton(window).click()
 
-  // Enabled, not merely present. The table renders before the sync lands --
-  // with "No words yet" in it -- so waiting for the table would click Set up
-  // a session while there is still nothing to draw from.
+  // Enabled, not merely present. The card renders before the sync lands --
+  // saying "No words yet" -- so waiting for the card alone would click Set
+  // up a session while there is still nothing to draw from.
   const setUp = window.getByRole('button', { name: /set up a session/i })
   await expect(setUp).toBeEnabled({ timeout: 30_000 })
   await setUp.click()
@@ -144,8 +149,8 @@ test('runs a session and reaches the summary', async () => {
   // Scope, then level: an empty combination cannot be chosen at all, so the
   // order matters to the screen as well as to the examiner. One contest --
   // the pools were split in two and the combined option is gone.
-  await window.getByRole('radio', { name: 'State', exact: true }).click()
-  await window.getByRole('radio', { name: /level 1/i }).click()
+  await window.getByRole('radio', { name: 'State Level', exact: true }).click()
+  await window.getByRole('radio', { name: /round 1/i }).click()
   await window
     .getByRole('button', { name: /continue|start/i })
     .last()

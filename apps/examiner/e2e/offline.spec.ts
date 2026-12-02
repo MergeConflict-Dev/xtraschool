@@ -92,8 +92,8 @@ test('runs a whole session with the portal down', async () => {
   // One contest, not "National + State". The pools were split in two and
   // the combined option is gone, because a word now belongs to one contest
   // or the other.
-  await window.getByRole('radio', { name: 'State', exact: true }).click()
-  await window.getByRole('radio', { name: /level 1/i }).click()
+  await window.getByRole('radio', { name: 'State Level', exact: true }).click()
+  await window.getByRole('radio', { name: /round 1/i }).click()
   await window
     .getByRole('button', { name: /continue|start/i })
     .last()
