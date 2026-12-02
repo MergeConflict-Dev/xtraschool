@@ -1,6 +1,6 @@
 import type {
   AskedWord,
-  ClassNumber,
+  ClassChoice,
   Level,
   Scope,
   SessionSummary,
@@ -57,9 +57,9 @@ export interface ExamSessionOptions {
   id: string
   pool: Pool
   scope: Scope
-  classNumber: ClassNumber
+  classChoice: ClassChoice
   startLevel: Level
-  /** Words asked at Level 1 before Level 2 begins by itself. */
+  /** Words asked at Round 1 before Round 2 begins by itself. */
   wordsPerLevel: number
   recorder: SessionRecorder
   /** Injected so a test can draw a known word instead of hoping. */
@@ -70,7 +70,7 @@ export interface ExamSessionOptions {
 export class ExamSession {
   readonly id: string
   readonly scope: Scope
-  readonly classNumber: ClassNumber
+  readonly classChoice: ClassChoice
   readonly startedAt: string
 
   readonly #pool: Pool
@@ -94,7 +94,7 @@ export class ExamSession {
     id,
     pool,
     scope,
-    classNumber,
+    classChoice,
     startLevel,
     wordsPerLevel,
     recorder,
@@ -105,7 +105,7 @@ export class ExamSession {
 
     this.id = id
     this.scope = scope
-    this.classNumber = classNumber
+    this.classChoice = classChoice
     this.#pool = pool
     this.#wordsPerLevel = wordsPerLevel
     this.#recorder = recorder
@@ -215,7 +215,7 @@ export class ExamSession {
     return {
       id: this.id,
       scope: this.scope,
-      classNumber: this.classNumber,
+      classChoice: this.classChoice,
       level: this.#level,
       wordsPerLevel: this.#wordsPerLevel,
       startedAt: this.startedAt,
@@ -233,7 +233,7 @@ export class ExamSession {
     return {
       id: this.id,
       scope: this.scope,
-      classNumber: this.classNumber,
+      classChoice: this.classChoice,
       wordsPerLevel: this.#wordsPerLevel,
       startLevel: this.startLevel,
       startedAt: this.startedAt,

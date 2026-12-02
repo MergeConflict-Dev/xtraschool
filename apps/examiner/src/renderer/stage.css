@@ -9,6 +9,10 @@
  * lands somewhere different on the examiner's laptop than on the projector
  * is a control they cannot be told how to find over a phone.
  *
+ * Every number below is taken from design-reference/round-1-reference.html
+ * and round-2-reference.html, which are that 1600x900 frame drawn out in
+ * full. Where a rule differs from the reference it says so, and why.
+ *
  * Kept apart from app.css because it is the only screen built this way.
  * Everything else in this app is an ordinary flow layout in the design
  * system's tokens; mixing the two in one file made it unclear which rules
@@ -16,9 +20,12 @@
  */
 
 /* Bundled, not fetched: the CSP is font-src 'self' and the app runs from
-   file://, so a Google Fonts link would be blocked -- and a school hall is
-   the wrong place to discover a missing typeface. */
-@import '@fontsource-variable/nunito';
+   file://, so the <link> to Google Fonts that the reference files use would
+   be blocked -- and a school hall is the wrong place to discover a missing
+   typeface. Same two families, same weights, carried in the bundle. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/playfair-display';
+@import '@fontsource-variable/playfair-display/wght-italic.css';
 
 .stage {
   position: fixed;
@@ -26,8 +33,8 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: linear-gradient(180deg, #fdfeff 0%, #eef5fe 100%);
-  font-family: 'Nunito Variable', Nunito, var(--font-sans);
+  background: #fffcf3;
+  font-family: 'Inter Variable', Inter, system-ui, var(--font-sans), sans-serif;
 }
 
 /*
@@ -36,142 +43,147 @@
  * `--px` is one pixel of the 1600x900 artwork, taken from whichever of the
  * two dimensions runs out first -- so a column laid out in these units
  * always fits, whatever shape the window is, and never needs a scrollbar.
- * The sky, the glow and the banner are sized to the window instead, which
- * is what stops a letterbox bar appearing above the top bar.
+ * The background and the band are sized to the window instead, which is
+ * what stops a letterbox bar appearing above the top bar.
  */
 .stage__frame {
   --px: min(calc(100vw / 1600), calc(100vh / 900));
+
+  /*
+   * Where the 1600x900 artwork actually starts.
+   *
+   * --px scales the frame to whichever dimension runs out first, so on any
+   * window that is not exactly 16:9 the frame is narrower (or shorter) than
+   * the window and there is a margin left over. These two are half of it.
+   *
+   * Everything that has to agree with the backdrop -- the marks, the centre
+   * column -- is placed from here, so a number below means what the same
+   * number means in the reference file. Without it the backdrop sat flush
+   * against the left edge while the column centred itself in the window,
+   * and the circle drifted off the script by half the leftover margin.
+   *
+   * The top bar, the band and the footer are deliberately *not* offset:
+   * they are full-bleed chrome, and letterboxing them would put a cream
+   * stripe down each side of the blue band.
+   */
+  --ox: calc((100vw - 1600 * var(--px)) / 2);
+  --oy: calc((100vh - 900 * var(--px)) / 2);
+
+  /* The blue band's height, shared with the footer that stands on it so the
+     two cannot drift: the footer is exactly as tall as the band, which is
+     what centres the controls in it. Left to its own padding the row sat
+     high, with the scoreboard almost touching the gold line. */
+  --band: calc(80 * var(--px));
 
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: linear-gradient(180deg, #fdfeff 0%, #eef5fe 100%);
-  color: #1f3a7a;
+  background: radial-gradient(ellipse 70% 60% at 50% 42%, #fffefa 0%, #fffcf3 55%, #faf3e1 100%);
+  color: #1c1917;
 }
 
 /* ------------------------------------------------------------ backdrop */
 
-/* The wordmark, faded. Three images rather than one, because Level 2 drops
-   the tagline -- the meaning card stands where it was, and the two
-   overlapping would be unreadable. */
+/*
+ * The wordmark, faded.
+ *
+ * Three images rather than the one lock-up because the reference places
+ * them separately: the line and the script overlap deliberately, and the
+ * tagline sits on its own, low and to the right. Positioned from the left
+ * edge of the frame, not centred -- none of the three is centred there,
+ * and centring them was what sat the script left of the circle.
+ *
+ * Decorative, so hidden from assistive technology and unable to take a
+ * click meant for the circle.
+ */
 .stage__mark {
   position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  /* Faint. It is the room's backdrop, not something anybody reads: at 0.2
-     the script competed with the heading sitting on top of it. */
-  opacity: 0.12;
+  /* The room's backdrop, not something anybody reads. */
+  opacity: 0.055;
   pointer-events: none;
   user-select: none;
 }
 
-/* Sized in artwork pixels rather than per cent, so the lock-up scales with
-   the heading it sits behind instead of stretching with the window. */
 .stage__mark--line {
-  top: calc(8 * var(--px));
-  width: calc(560 * var(--px));
+  left: calc(var(--ox) + 470 * var(--px));
+  top: calc(var(--oy) + 30 * var(--px));
+  width: calc(600 * var(--px));
+}
+
+.stage__mark--script {
+  left: calc(var(--ox) + 280 * var(--px));
+  top: calc(var(--oy) + 190 * var(--px));
+  width: calc(1120 * var(--px));
 }
 
 /*
- * The *script* is centred on the circle -- not the image.
+ * The tagline, tucked under the right of the script.
  *
- * The circle's middle sits at about 439: the column starts at 120, the two
- * heading lines take 136, the countdown and its two gaps another 67, and
- * half the circle is 116 more. The image is 324 tall at the width below, so
- * centring the file itself would mean 277.
- *
- * But the bee occupies the top of this asset and the lettering only its
- * lower two thirds -- measured, the script's own middle is 61.6% down, not
- * 50% -- so centring the file hangs the words 38px below the circle. That
- * is the "too low" this number is corrected for.
+ * Narrower than the reference's 520 and pushed right from its 690, so it
+ * finishes with the script rather than floating under the middle of it:
+ * 950 + 420 lands its right edge on 1370, just inside the script's own
+ * 1400. The reference sets it against a lock-up that has not been pulled
+ * down the screen, which is why its numbers no longer sit right here.
  */
-.stage__mark--script {
-  top: calc(239 * var(--px));
-  width: calc(860 * var(--px));
-}
-
 .stage__mark--tagline {
-  top: calc(612 * var(--px));
-  width: calc(540 * var(--px));
-}
-
-/* Warmth under the banner, so the blue does not start out of nowhere. */
-.stage__glow {
-  position: absolute;
-  left: 50%;
-  bottom: calc(70 * var(--px));
-  width: calc(900 * var(--px));
-  height: calc(320 * var(--px));
-  transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgba(255, 205, 70, 0.6) 0%, rgba(255, 205, 70, 0) 100%);
-  pointer-events: none;
-}
-
-.stage__wave {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  width: 100%;
-  height: calc(200 * var(--px));
-  display: block;
-  pointer-events: none;
+  left: calc(var(--ox) + 950 * var(--px));
+  top: calc(var(--oy) + 608 * var(--px));
+  width: calc(420 * var(--px));
 }
 
 /* ------------------------------------------------------------- top bar */
 
+/*
+ * Absolute rather than the reference's flex header, because the centre
+ * column is absolute too -- see .stage__centre. Same result: a 42px row
+ * centred in the 124px the header occupies, inside the 40px page gutter.
+ */
 .stage__bar {
   position: absolute;
-  left: calc(26 * var(--px));
-  right: calc(26 * var(--px));
-  top: calc(22 * var(--px));
+  left: calc(40 * var(--px));
+  right: calc(40 * var(--px));
+  top: calc(41 * var(--px));
+  height: calc(42 * var(--px));
   display: flex;
   align-items: center;
-  gap: calc(10 * var(--px));
   z-index: 3;
 }
 
-.stage__chip {
-  display: inline-flex;
+/* One joined pill, not three chips: the round, where it is being run, and
+   how far in. `overflow: hidden` is what lets the navy cell square off
+   against the rounded end. */
+.stage__pill {
+  display: flex;
   align-items: center;
-  height: calc(40 * var(--px));
-  padding: 0 calc(18 * var(--px));
+  height: 100%;
   border-radius: 999px;
-  background: #fff;
-  border: calc(1 * var(--px)) solid #e5e2d8;
-  font-size: calc(16 * var(--px));
-  font-weight: 800;
+  background: rgba(255, 255, 255, 0.7);
+  border: calc(1 * var(--px)) solid rgba(31, 58, 122, 0.18);
+  overflow: hidden;
+  font-size: calc(13 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: #1f3a7a;
   white-space: nowrap;
 }
 
-.stage__chip--level {
-  background: #1c1917;
-  border-color: #1c1917;
-  color: #f5c543;
-  font-weight: 900;
-}
-
-/* One dot per word asked at this level. Small, because it answers "how far
-   in are we" at a glance and the Word chip beside it answers it exactly. */
-.stage__dots {
+.stage__pill span {
   display: flex;
   align-items: center;
-  gap: calc(6 * var(--px));
-  margin-left: calc(4 * var(--px));
+  height: 100%;
+  padding: 0 calc(18 * var(--px));
 }
 
-.stage__dots i {
-  width: calc(8 * var(--px));
-  height: calc(8 * var(--px));
-  border-radius: 50%;
-  background: rgba(31, 58, 122, 0.25);
+.stage__pill span:first-child {
+  padding: 0 calc(20 * var(--px));
+  background: #1f3a7a;
+  color: #fff6dc;
 }
 
-.stage__dots i.is-current {
-  background: #f7b500;
-  transform: scale(1.35);
+.stage__pill span:last-child {
+  border-left: calc(1 * var(--px)) solid rgba(31, 58, 122, 0.16);
 }
 
 .stage__card {
@@ -179,63 +191,58 @@
   display: flex;
   align-items: center;
   gap: calc(10 * var(--px));
+  height: 100%;
 }
 
 .stage__cardState {
   display: inline-flex;
   align-items: center;
-  gap: calc(8 * var(--px));
-  height: calc(40 * var(--px));
-  padding: 0 calc(16 * var(--px));
+  gap: calc(10 * var(--px));
+  height: 100%;
+  padding: 0 calc(18 * var(--px));
   border-radius: 999px;
-  background: #e4f1eb;
+  background: rgba(255, 255, 255, 0.7);
+  border: calc(1 * var(--px)) solid rgba(11, 93, 69, 0.3);
   color: #0b5d45;
-  font-size: calc(13 * var(--px));
-  font-weight: 900;
-  letter-spacing: 0.04em;
+  font-size: calc(12 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 /* The one state worth shouting about. An examiner who cannot see this is
-   about to share the answers with the room. */
+   about to share the answers with the room. Not in the reference, which
+   only ever draws the safe state. */
 .stage__cardState:not([data-protected]) {
-  background: #fde8e8;
+  background: rgba(255, 237, 237, 0.92);
+  border-color: rgba(165, 28, 28, 0.45);
   color: #a51c1c;
 }
 
+/* Belt to content protection's braces, and also not in the reference: the
+   examiner with two screens puts the card on the other one. Built to the
+   same pill so the row still reads as one thing. */
 .stage__cardBtn {
   display: inline-flex;
   align-items: center;
-  gap: calc(8 * var(--px));
-  height: calc(40 * var(--px));
-  padding: 0 calc(16 * var(--px));
+  height: 100%;
+  padding: 0 calc(18 * var(--px));
   border-radius: 999px;
-  background: #fff;
-  border: calc(1 * var(--px)) solid #e5e2d8;
+  background: rgba(255, 255, 255, 0.7);
+  border: calc(1 * var(--px)) solid rgba(31, 58, 122, 0.18);
   font-family: inherit;
-  font-size: calc(15 * var(--px));
-  font-weight: 800;
+  font-size: calc(12 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: #1f3a7a;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .stage__cardBtn:hover {
-  border-color: #cfe0fa;
-}
-
-.stage__kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: calc(22 * var(--px));
-  height: calc(22 * var(--px));
-  padding: 0 calc(6 * var(--px));
-  border-radius: calc(6 * var(--px));
-  background: #f1f5fd;
-  border: calc(1 * var(--px)) solid #d9e3f6;
-  font-family: var(--font-mono);
-  font-size: calc(12 * var(--px));
-  font-weight: 700;
-  color: #41568c;
+  border-color: rgba(31, 58, 122, 0.4);
 }
 
 /* ------------------------------------------------------------- centre */
@@ -243,17 +250,26 @@
 /*
  * The column everything reads down.
  *
- * Positioned from the top rather than centred in what is left over, so the
- * heading and the circle sit at the same height on both levels. Centring
- * would let Level 2's meaning card push them up, and a circle that moves
- * when the level changes is a circle the examiner has to find again.
+ * **Positioned from the top rather than centred in what is left over.**
+ * The reference centres it, and across its own two files that happens to
+ * land in the same place on both rounds -- the author tuned main's
+ * padding-bottom (36 on round 1, 24 on round 2) to absorb the 12px between
+ * the hint line and the meaning card. That balance holds for exactly those
+ * two contents and nothing else: round 2 before the word is played has no
+ * meaning card at all, and the national reading round has no circle, each
+ * of which would slide the heading up a centred column.
+ *
+ * 205 is where the reference's own centring puts the top of the heading's
+ * flow box, in both files. Fixing it there reproduces the reference exactly
+ * and keeps the promise the reference only happens to keep: the heading and
+ * the circle do not move, whatever is under them.
  */
 .stage__centre {
   position: absolute;
   left: 50%;
-  top: calc(120 * var(--px));
+  top: calc(var(--oy) + 205 * var(--px));
   transform: translateX(-50%);
-  width: calc(1200 * var(--px));
+  width: calc(1300 * var(--px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -262,11 +278,18 @@
   z-index: 2;
 }
 
+/* Shifted up 52, as the reference does, off its own flow position -- so
+   the shift costs the rest of the column nothing. */
 .stage__instruction {
+  position: relative;
+  top: calc(-52 * var(--px));
   margin: 0;
-  font-size: calc(62 * var(--px));
-  font-weight: 900;
-  line-height: 1.1;
+  max-width: calc(1300 * var(--px));
+  font-family: 'Playfair Display Variable', 'Playfair Display', Georgia, serif;
+  font-size: calc(48 * var(--px));
+  font-weight: 700;
+  line-height: 1.14;
+  letter-spacing: -0.01em;
   color: #1f3a7a;
 }
 
@@ -279,30 +302,132 @@
   color: #e2001a;
 }
 
-/* Said only while it is counting, and holding its space when it is not:
-   a line that appears and disappears shifts the circle under the pointer. */
+/*
+ * "Word will be played in", in the gap the reference leaves empty.
+ *
+ * Absolute, so it takes no space in the column. The reference has no line
+ * between the heading and the circle, and putting one in the flow would
+ * push the circle down off the position both rounds share. The band from
+ * 299 -- the foot of the heading's second line -- to 373, the top of the
+ * circle, is empty in both reference files; this sits in the middle of it.
+ *
+ * Kept on screen when it has nothing to say. It shifts nothing either way
+ * now, but a line that comes and goes still flickers in a hall.
+ */
 .stage__countdown {
+  position: absolute;
+  left: 50%;
+  top: calc(113 * var(--px));
+  transform: translateX(-50%);
   margin: 0;
-  font-size: calc(20 * var(--px));
-  font-weight: 800;
-  color: #41568c;
+  font-size: calc(13 * var(--px));
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #3d4a66;
 }
 
 .stage__countdown[data-hidden] {
   visibility: hidden;
 }
 
+/*
+ * The circle and its rings.
+ *
+ * Shifted up 24 off its flow position, as the reference does. The margin is
+ * 80 where the reference gives it 26: the heading is down from 64 to 48 and
+ * the circle from 232 to 196, and every pixel either of them loses lifts
+ * the circle. Left on 26 it climbed clear of the script and sat above the
+ * gap between "Spell" and "Bee" instead of in it; 80 puts its centre back
+ * on 489, where the reference has it, which is that gap.
+ *
+ * Change the heading's size again and this moves with it, by twice the
+ * difference in line height -- there are two lines standing above it.
+ */
+.stage__orbWrap {
+  position: relative;
+  top: calc(-24 * var(--px));
+  width: calc(196 * var(--px));
+  height: calc(196 * var(--px));
+  margin-top: calc(80 * var(--px));
+}
+
+/*
+ * Three rings inside the glass.
+ *
+ * They used to sit outside it, three gold hairlines at 1px, which at any
+ * real projector size read as a dotted ring around the circle rather than
+ * as light. In here they have something to do: see the ripple at the foot
+ * of this file, which runs them outwards for exactly as long as the word
+ * is audible.
+ *
+ * Still when nothing is playing, so they do not compete with the heading.
+ */
+.stage__ring {
+  position: absolute;
+  border-radius: 999px;
+  border: calc(1 * var(--px)) solid rgba(31, 58, 122, 0.2);
+  pointer-events: none;
+  /* Nothing to see until a word is actually playing. Idle, they were three
+     static hairlines in an empty circle, which said a word was coming when
+     none was. */
+  opacity: 0;
+}
+
+/* The steady state for anyone who has asked for less motion: the rings are
+   still the answer to "is it playing", so they appear, they just do not
+   travel. Overridden by the ripple below wherever motion is allowed. */
+.stage__orb[data-speaking] .stage__ring {
+  opacity: 0.45;
+}
+
+.stage__ring--1 {
+  inset: calc(20 * var(--px));
+}
+
+.stage__ring--2 {
+  inset: calc(38 * var(--px));
+}
+
+.stage__ring--3 {
+  inset: calc(56 * var(--px));
+}
+
+/* Frosted glass over the artwork: the script shows through it, which is
+   why the backdrop sits exactly where it does. */
 .stage__orb {
-  width: calc(232 * var(--px));
-  height: calc(232 * var(--px));
-  border-radius: 50%;
-  background: #f5c543;
-  border: calc(6 * var(--px)) solid #111;
-  box-shadow: 0 calc(24 * var(--px)) calc(48 * var(--px)) rgba(46, 32, 4, 0.18);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
+  position: relative;
+  width: calc(196 * var(--px));
+  height: calc(196 * var(--px));
+  border-radius: 999px;
+  /*
+   * Much thinner glass than the reference draws.
+   *
+   * The reference's mix -- a 0.28 white wash, a near-solid rim and a 0.9
+   * inner highlight -- read as a white disc laid on the artwork rather than
+   * as something the artwork shows through, and it sits directly over the
+   * script. Everything that whitens the circle is down to about a third of
+   * what it was, and the blur is back to 5: blur hides the backdrop as
+   * surely as fill does, so more of it would have undone the rest.
+   *
+   * The rim and the 1.5px navy ring are what keep the shape legible on a
+   * projector once the fill is this faint. They are the floor here -- drop
+   * those and the circle stops reading as an object at all.
+   */
+  border: calc(2 * var(--px)) solid rgba(255, 255, 255, 0.42);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.01));
+  backdrop-filter: blur(calc(5 * var(--px))) saturate(1.2);
+  box-shadow:
+    0 0 0 calc(1.5 * var(--px)) rgba(31, 58, 122, 0.12),
+    0 calc(20 * var(--px)) calc(40 * var(--px)) rgba(31, 58, 122, 0.1),
+    inset 0 calc(2 * var(--px)) calc(6 * var(--px)) rgba(255, 255, 255, 0.35),
+    inset 0 calc(-10 * var(--px)) calc(24 * var(--px)) rgba(31, 58, 122, 0.04);
+  display: flex;
+  align-items: center;
+  justify-content: center;
   padding: 0;
+  cursor: pointer;
   transition: transform 140ms ease;
 }
 
@@ -316,7 +441,7 @@
 
 .stage__orb:focus-visible {
   outline: calc(4 * var(--px)) solid #2a6fe0;
-  outline-offset: calc(4 * var(--px));
+  outline-offset: calc(6 * var(--px));
 }
 
 /* Not dimmed while the countdown runs.
@@ -327,217 +452,282 @@
  * before a word. The countdown line above says what is about to happen; the
  * circle does not need to look switched off to repeat it. */
 
-.stage__bars {
-  display: flex;
-  align-items: center;
-  gap: calc(12 * var(--px));
+/*
+ * The play mark, for the circle with nothing in it.
+ *
+ * Between the countdown and the next word the circle held nothing at all,
+ * which read as a blank disc rather than as the thing you press. Cut from
+ * the same glass as the circle -- a clipped triangle over its own backdrop
+ * blur -- so it says what the control does without becoming the brightest
+ * object on a screen a room is watching.
+ *
+ * Nudged right, because a triangle centred on its bounding box reads left
+ * of centre: its mass sits behind the point, not around it.
+ */
+.stage__play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(34 * var(--px));
+  height: calc(40 * var(--px));
+  transform: translate(calc(-50% + 3 * var(--px)), -50%);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  background: linear-gradient(145deg, rgba(31, 58, 122, 0.3), rgba(31, 58, 122, 0.12));
+  backdrop-filter: blur(calc(3 * var(--px))) saturate(1.4);
+  pointer-events: none;
 }
 
-.stage__bars i {
-  width: calc(14 * var(--px));
-  height: calc(14 * var(--px));
-  border-radius: 50%;
-  background: #2e2004;
-}
-
-.stage__hint {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: calc(10 * var(--px));
-  font-size: calc(16 * var(--px));
+/*
+ * The count, in the circle.
+ *
+ * Sized to be read from the back of a hall, which is why it is here and not
+ * on the line above. Navy and Playfair to match the heading: the reference
+ * has no counting state to copy, and the dark brown it used to be was the
+ * last of the old yellow orb.
+ *
+ * Laid over the whole circle rather than centred as a flex child, so the
+ * digit answers to the circle and not to its own line box. The nudge is the
+ * difference between the two: Playfair's metrics run well past the em, so
+ * at line-height 1 the glyph's own middle falls below the middle of the box
+ * it sits in, and a box centred in the circle leaves the digit reading low.
+ *
+ * 9, not the 4 the metrics predict. 4 is what the published ascender and
+ * descender work out to; what the renderer actually draws sits lower still,
+ * and this number was settled by looking at the circle rather than at the
+ * font tables. Change the type size and it wants re-checking by eye.
+ *
+ * 80 rather than 100 so the digit sits inside the innermost ring. That ring
+ * is 84 across -- 196 less two insets of 56 -- and Playfair's figures stand
+ * about 0.7 of the type size, so 80 puts a 56 digit inside 84. At 100 it
+ * overflowed the ring it was supposed to be sitting in.
+ */
+.stage__tick {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: translateY(calc(-9 * var(--px)));
+  font-family: 'Playfair Display Variable', 'Playfair Display', Georgia, serif;
+  font-size: calc(80 * var(--px));
   font-weight: 700;
-  color: #41568c;
+  line-height: 1;
+  color: #1f3a7a;
+  font-variant-numeric: tabular-nums;
 }
 
-.stage__plays {
-  display: inline-flex;
-  align-items: center;
-  height: calc(24 * var(--px));
-  padding: 0 calc(10 * var(--px));
-  border-radius: calc(8 * var(--px));
-  background: #fdedbe;
-  font-size: calc(13 * var(--px));
-  font-weight: 900;
-  color: #6b4e00;
-}
-
-/* The transcription for the national reading round. Not in the artwork --
-   that round has no circle and no audio -- so it takes the circle's place
-   and its weight. */
 /*
  * The transcription, standing where the circle stands.
  *
- * This round has no countdown and no circle, so left alone the box floated
- * up the screen and sat above the script instead of inside it. Rather than
- * fake a countdown -- which would put "Word will be played in" into a round
- * that plays nothing, where a screen reader would read it out -- the box
- * simply takes the space the two of them would have occupied:
+ * The national reading round is in neither reference -- it has no circle
+ * and no audio -- so this is the reference's meaning card at the circle's
+ * size, which is the nearest thing the reference offers. The margin puts
+ * this box's centre where the circle's centre is, so nothing above it moves
+ * between rounds:
  *
- *   47  the countdown line (27) and one 20 gap
- *   28  half the difference between this box (176) and the circle (232)
- *
- * The box is smaller than the circle, so matching the top would leave it
- * riding high; the extra 28 drops its *centre* onto the script's centre,
- * where the circle's sits. Change the height and that 28 changes with it.
+ *   80  the circle's own margin
+ *   23  half the difference between this box (150) and the circle (196)
  */
 .stage__phonetic {
-  margin: calc(75 * var(--px)) 0 0;
-  min-height: calc(176 * var(--px));
+  position: relative;
+  top: calc(-24 * var(--px));
+  margin: calc(103 * var(--px)) 0 0;
+  box-sizing: border-box;
+  min-height: calc(150 * var(--px));
   display: grid;
   place-items: center;
   padding: calc(14 * var(--px)) calc(42 * var(--px));
   border-radius: calc(28 * var(--px));
-  background: #fff;
-  border: calc(5 * var(--px)) solid #f5c543;
-  box-shadow: 0 calc(10 * var(--px)) calc(24 * var(--px)) rgba(46, 32, 4, 0.16);
+  /* The circle's glass, to the number: same fill, same rim, same blur, same
+     four shadow layers. This box stands exactly where the circle stands on
+     every other round, so anything lighter or heavier than the circle would
+     read as the reading round being a different screen rather than the same
+     one with the sound taken out. The white box with a gold edge it used to
+     be was the loudest object on the stage. */
+  border: calc(2 * var(--px)) solid rgba(255, 255, 255, 0.42);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.01));
+  backdrop-filter: blur(calc(5 * var(--px))) saturate(1.2);
+  box-shadow:
+    0 0 0 calc(1.5 * var(--px)) rgba(31, 58, 122, 0.12),
+    0 calc(20 * var(--px)) calc(40 * var(--px)) rgba(31, 58, 122, 0.1),
+    inset 0 calc(2 * var(--px)) calc(6 * var(--px)) rgba(255, 255, 255, 0.35),
+    inset 0 calc(-10 * var(--px)) calc(24 * var(--px)) rgba(31, 58, 122, 0.04);
   font-family: var(--font-mono);
-  font-size: calc(78 * var(--px));
+  font-size: calc(66 * var(--px));
   font-weight: 700;
   line-height: 1.15;
   letter-spacing: 0.02em;
   color: #1f3a7a;
 }
 
+/* Lifted 4 off its flow position, where the reference lifts it 10. Near
+   enough to its natural place under the circle: the card wants the air
+   between the two to read as a separate thing from it, and the gap the
+   hint line used to fill is better left open than taken up. */
 .stage__meaning {
+  position: relative;
+  top: calc(-4 * var(--px));
+  margin: 0;
+  box-sizing: border-box;
+  max-width: calc(1100 * var(--px));
+  min-height: calc(64 * var(--px));
+  padding: calc(10 * var(--px)) calc(30 * var(--px)) calc(10 * var(--px)) calc(24 * var(--px));
+  border-radius: calc(18 * var(--px));
+  /* The circle's glass, as the transcription box carries it. This is the
+     third and last white panel on the stage; leaving it solid would have
+     made the one thing a child reads off this screen the one thing still
+     built like the old design. 18 rather than the circle's 28 only because
+     this card is 64 tall, not 150, and 28 on it reads as a lozenge. */
+  border: calc(2 * var(--px)) solid rgba(255, 255, 255, 0.42);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.01));
+  backdrop-filter: blur(calc(5 * var(--px))) saturate(1.2);
+  box-shadow:
+    0 0 0 calc(1.5 * var(--px)) rgba(31, 58, 122, 0.12),
+    0 calc(20 * var(--px)) calc(40 * var(--px)) rgba(31, 58, 122, 0.1),
+    inset 0 calc(2 * var(--px)) calc(6 * var(--px)) rgba(255, 255, 255, 0.35),
+    inset 0 calc(-10 * var(--px)) calc(24 * var(--px)) rgba(31, 58, 122, 0.04);
   display: flex;
   align-items: center;
-  gap: calc(16 * var(--px));
-  margin: 0;
-  max-width: calc(1040 * var(--px));
-  min-height: calc(76 * var(--px));
-  padding: calc(14 * var(--px)) calc(26 * var(--px));
-  border-radius: calc(24 * var(--px));
-  background: #fff4d6;
-  border: calc(3 * var(--px)) solid #fff;
-  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
-  font-size: calc(27 * var(--px));
-  font-weight: 800;
-  line-height: 1.25;
-  color: #1f3a7a;
+  gap: calc(20 * var(--px));
   text-align: left;
 }
 
 .stage__meaningTag {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: calc(32 * var(--px));
-  padding: 0 calc(14 * var(--px));
-  border-radius: 999px;
-  background: #f7b500;
-  font-size: calc(15 * var(--px));
-  font-weight: 900;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  flex: 0 0 auto;
+  padding-right: calc(20 * var(--px));
+  border-right: calc(1 * var(--px)) solid rgba(176, 132, 20, 0.45);
   font-style: normal;
-  color: #1f3a7a;
+  font-size: calc(12 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6b4a08;
 }
 
-/* Said plainly, because a word that sounds different for no visible reason
-   is the kind of thing that gets queried after the contest. */
-.stage__voiceNote {
-  margin: 0;
-  font-size: calc(15 * var(--px));
-  font-weight: 800;
-  color: #a35b00;
+.stage__meaningText {
+  font-family: 'Playfair Display Variable', 'Playfair Display', Georgia, serif;
+  font-size: calc(26 * var(--px));
+  font-weight: 700;
+  line-height: 1.25;
+  color: #1f3a7a;
 }
 
 .stage__notice {
   margin: 0;
-  font-size: calc(22 * var(--px));
-  font-weight: 800;
-  color: #41568c;
+  font-size: calc(17 * var(--px));
+  font-weight: 500;
+  color: #3d4a66;
 }
 
 /* ------------------------------------------------------------- bottom */
 
+/* A flat band, not the wave it used to be: the reference squares off the
+   bottom of the screen and hangs the controls on it. */
+.stage__band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--band);
+  background: linear-gradient(#2e74e6, #2462cf);
+  border-top: calc(3 * var(--px)) solid #f7b500;
+  box-shadow: 0 calc(-10 * var(--px)) calc(30 * var(--px)) rgba(31, 58, 122, 0.1);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Three columns with the middle only as wide as its contents, so the
+   buttons stay centred on the screen however many there are -- round 1 has
+   three of them and round 2 has two. */
 .stage__foot {
   position: absolute;
-  left: calc(32 * var(--px));
-  right: calc(32 * var(--px));
-  bottom: calc(26 * var(--px));
-  display: flex;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--band);
+  padding: 0 calc(40 * var(--px));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: calc(16 * var(--px));
+  gap: calc(24 * var(--px));
   z-index: 3;
 }
 
 .stage__score {
+  justify-self: start;
   display: flex;
-  align-items: stretch;
-  border-radius: calc(24 * var(--px));
-  background: #fff4d6;
-  border: calc(3 * var(--px)) solid #fff;
-  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
-  overflow: hidden;
+  gap: calc(4 * var(--px));
+  padding: calc(4 * var(--px));
+  border-radius: calc(12 * var(--px));
+  background: rgba(255, 255, 255, 0.14);
+  border: calc(1 * var(--px)) solid rgba(255, 255, 255, 0.38);
 }
 
 .stage__scoreBox {
+  box-sizing: border-box;
+  min-width: calc(94 * var(--px));
+  padding: calc(4 * var(--px)) calc(12 * var(--px));
+  border-radius: calc(7 * var(--px));
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
   gap: calc(2 * var(--px));
-  padding: calc(10 * var(--px)) calc(22 * var(--px));
+  color: #fff;
+  text-align: left;
 }
 
-.stage__scoreBox + .stage__scoreBox {
-  border-left: calc(2 * var(--px)) solid #f2c34b;
+/* The live round, marked without moving anything: a box that grew when the
+   round changed would shove the buttons across mid-session. */
+.stage__scoreBox[data-live] {
+  background: #fff;
+  color: #1f3a7a;
 }
 
 .stage__scoreLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(6 * var(--px));
-  font-size: calc(15 * var(--px));
-  font-weight: 900;
-  letter-spacing: 0.06em;
+  font-size: calc(9 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #1f3a7a;
+}
+
+.stage__scoreTally {
+  display: flex;
+  align-items: baseline;
+  gap: calc(8 * var(--px));
 }
 
 .stage__scoreValue {
-  font-size: calc(36 * var(--px));
-  font-weight: 900;
+  font-size: calc(19 * var(--px));
+  font-weight: 700;
   line-height: 1;
-  color: #1f3a7a;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .stage__scoreUnit {
-  font-size: calc(14 * var(--px));
-  font-weight: 700;
-  color: #41568c;
-}
-
-/* The live level, marked without moving anything: a box that grew when the
-   level changed would shove the buttons across mid-session. */
-.stage__scoreBox[data-live] {
-  background: rgba(247, 181, 0, 0.22);
+  font-size: calc(10 * var(--px));
+  font-weight: 400;
 }
 
 .stage__controls {
   display: flex;
   align-items: center;
-  gap: calc(14 * var(--px));
+  gap: calc(12 * var(--px));
 }
 
 .stagebtn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: calc(12 * var(--px));
-  height: calc(72 * var(--px));
-  padding: 0 calc(26 * var(--px));
-  border-radius: 999px;
+  height: calc(40 * var(--px));
+  padding: 0 calc(18 * var(--px));
+  border-radius: calc(10 * var(--px));
+  border: 0;
   background: #fff;
-  border: calc(3 * var(--px)) solid #cfe0fa;
-  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
+  box-shadow: 0 calc(6 * var(--px)) calc(16 * var(--px)) rgba(9, 30, 84, 0.22);
   font-family: inherit;
-  font-size: calc(18 * var(--px));
-  font-weight: 900;
-  line-height: 1.1;
+  font-size: calc(13 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
   color: #1f3a7a;
   cursor: pointer;
   transition:
@@ -555,79 +745,89 @@
 }
 
 .stagebtn:focus-visible {
-  outline: calc(4 * var(--px)) solid #2a6fe0;
+  outline: calc(3 * var(--px)) solid #fff;
   outline-offset: calc(3 * var(--px));
 }
 
-.stagebtn__lines {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
 .stagebtn--primary {
-  background: linear-gradient(180deg, #ffcb3d 0%, #f7a300 100%);
-  border: calc(4 * var(--px)) solid #fff;
-  padding: 0 calc(16 * var(--px)) 0 calc(30 * var(--px));
-  font-size: calc(26 * var(--px));
+  gap: calc(12 * var(--px));
+  padding: 0 calc(14 * var(--px)) 0 calc(22 * var(--px));
+  background: linear-gradient(#ffd45e, #f7b500);
+  box-shadow:
+    0 calc(6 * var(--px)) calc(16 * var(--px)) rgba(9, 30, 84, 0.28),
+    inset 0 calc(1 * var(--px)) 0 rgba(255, 255, 255, 0.6);
+  font-size: calc(14 * var(--px));
+  font-weight: 700;
+  color: #1f2a44;
 }
 
 .stagebtn--primary:hover:not(:disabled) {
   filter: brightness(1.04);
 }
 
-.stagebtn__go {
-  display: grid;
-  place-items: center;
-  width: calc(40 * var(--px));
-  height: calc(40 * var(--px));
-  border-radius: 50%;
-  background: #1f3a7a;
-  color: #fff;
-}
-
-.stagebtn__icon {
-  flex: none;
-  display: block;
+/* The shortcut, on the button it works. */
+.stagebtn__key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: calc(21 * var(--px));
+  height: calc(21 * var(--px));
+  padding: 0 calc(6 * var(--px));
+  border-radius: calc(6 * var(--px));
+  background: rgba(31, 42, 68, 0.14);
+  font-size: calc(10 * var(--px));
+  font-weight: 700;
+  color: #1f2a44;
 }
 
 .stage__speed {
+  justify-self: end;
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: calc(12 * var(--px));
-  height: calc(72 * var(--px));
-  padding: 0 calc(24 * var(--px));
-  border-radius: 999px;
-  background: #fff;
-  border: calc(3 * var(--px)) solid #cfe0fa;
-  box-shadow: 0 calc(8 * var(--px)) calc(20 * var(--px)) rgba(46, 32, 4, 0.16);
-  font-size: calc(18 * var(--px));
-  font-weight: 900;
-  color: #1f3a7a;
+  gap: calc(10 * var(--px));
+  height: calc(40 * var(--px));
+  padding: 0 calc(16 * var(--px));
+  border-radius: calc(10 * var(--px));
+  background: rgba(255, 255, 255, 0.14);
+  border: calc(1 * var(--px)) solid rgba(255, 255, 255, 0.38);
+  font-size: calc(11 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fff;
 }
 
 .stage__speed input[type='range'] {
-  width: calc(150 * var(--px));
-  accent-color: #2a6fe0;
+  width: calc(124 * var(--px));
+  height: calc(34 * var(--px));
+  margin: 0;
+  accent-color: #fff;
 }
 
 .stage__speed output {
-  min-width: calc(62 * var(--px));
+  min-width: calc(40 * var(--px));
   text-align: right;
+  font-size: calc(13 * var(--px));
+  font-weight: 700;
+  letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
 /* Always rendered, hidden when there is nothing to reset. Mounting and
    unmounting it changed the row's width on every drag of the slider, on a
-   screen somebody is sharing to a room. */
+   screen somebody is sharing to a room. Not in the reference. */
 .stage__reset {
   background: none;
   border: 0;
   padding: 0;
   font-family: inherit;
-  font-size: calc(15 * var(--px));
-  font-weight: 800;
-  color: #2a6fe0;
+  font-size: calc(11 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #fff;
   text-decoration: underline;
   cursor: pointer;
 }
@@ -644,19 +844,24 @@
   display: inline-flex;
   align-items: center;
   gap: calc(10 * var(--px));
-  font-size: calc(16 * var(--px));
-  font-weight: 800;
+  font-size: calc(13 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #3d4a66;
 }
 
 .stage__voice button {
   height: calc(38 * var(--px));
   padding: 0 calc(18 * var(--px));
   border-radius: 999px;
-  background: #fff;
-  border: calc(2 * var(--px)) solid #cfe0fa;
+  background: rgba(255, 255, 255, 0.8);
+  border: calc(1 * var(--px)) solid rgba(31, 58, 122, 0.3);
   font-family: inherit;
-  font-size: calc(16 * var(--px));
-  font-weight: 800;
+  font-size: calc(13 * var(--px));
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: #1f3a7a;
   cursor: pointer;
 }
@@ -669,58 +874,38 @@
 /* ------------------------------------------------------------- playing */
 
 /*
- * The dots pulse while a word is audible.
+ * The rings ripple outwards for as long as the word is audible.
  *
- * The bee used to carry this, and taking it out left the stage with no sign
- * that anything was happening -- an examiner watching a silent circle
- * cannot tell a word that is playing from one that failed to. Driven by
- * `data-speaking`, which is set when the audio element actually starts and
- * cleared on its `ended` event, so it lasts exactly as long as the sound.
- *
- * Staggered left to right, which reads as a word being spoken rather than
- * five things blinking at once.
+ * Staggered, so there is always one on its way out rather than three
+ * breathing together -- read from the back of a hall that is the
+ * difference between a circle that is speaking and one that is idling.
  */
 @media (prefers-reduced-motion: no-preference) {
-  .stage__orb[data-speaking] .stage__bars i {
-    animation: orb-pulse 900ms ease-in-out infinite;
+  .stage__orb[data-speaking] .stage__ring {
+    animation: ring-ripple 1800ms ease-out infinite;
   }
 
-  .stage__orb[data-speaking] .stage__bars i:nth-child(2) {
-    animation-delay: 90ms;
+  .stage__orb[data-speaking] .stage__ring--2 {
+    animation-delay: 220ms;
   }
 
-  .stage__orb[data-speaking] .stage__bars i:nth-child(3) {
-    animation-delay: 180ms;
-  }
-
-  .stage__orb[data-speaking] .stage__bars i:nth-child(4) {
-    animation-delay: 270ms;
-  }
-
-  .stage__orb[data-speaking] .stage__bars i:nth-child(5) {
-    animation-delay: 360ms;
+  .stage__orb[data-speaking] .stage__ring--3 {
+    animation-delay: 440ms;
   }
 }
 
-@keyframes orb-pulse {
-  0%,
+@keyframes ring-ripple {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.12;
+  }
+
+  55% {
+    opacity: 0.7;
+  }
+
   100% {
-    transform: scale(1);
-    opacity: 0.55;
+    transform: scale(1.12);
+    opacity: 0;
   }
-
-  50% {
-    transform: scale(1.5);
-    opacity: 1;
-  }
-}
-
-/* The countdown, in the circle. Sized to be read from the back of a hall,
-   which is the whole reason it moved off the 20px line above. */
-.stage__tick {
-  font-size: calc(120 * var(--px));
-  font-weight: 900;
-  line-height: 1;
-  color: #2e2004;
-  font-variant-numeric: tabular-nums;
 }

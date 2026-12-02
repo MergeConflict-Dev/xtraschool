@@ -41,7 +41,6 @@ export function overlayState(): OverlayState {
   const open = overlay !== null && !overlay.isDestroyed()
   return {
     open,
-    visible: open && overlay !== null && overlay.isVisible(),
     protected: supportsContentProtection(),
     displayId: open && overlay !== null ? screen.getDisplayMatching(overlay.getBounds()).id : null,
   }
@@ -130,17 +129,6 @@ export function closeOverlay(): void {
   fallbackWordId = null
   if (overlay && !overlay.isDestroyed()) overlay.close()
   overlay = null
-}
-
-/** Hide or show the card. `visible` omitted toggles it. */
-export function setOverlayVisible(visible?: boolean): OverlayState {
-  if (!overlay || overlay.isDestroyed()) return overlayState()
-
-  const next = visible ?? !overlay.isVisible()
-  if (next) overlay.showInactive()
-  else overlay.hide()
-
-  return overlayState()
 }
 
 /** Push the card's contents. Cheap enough to call on every change. */

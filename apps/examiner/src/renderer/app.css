@@ -680,287 +680,349 @@
   }
 }
 
-/* ------------------------------------------------------------- word list
- * DESIGN.md 4.3. Sync card, four counts, the table with its filters.
+/* ------------------------------------------------------------------ home
+ * DESIGN.md 4.3. One card in two halves: what to do, and whether this
+ * machine is ready to do it.
+ *
+ * This block replaced the word list's -- a sync header, four stat tiles, a
+ * search box, two filters, a table and a pager. None of it is here on
+ * purpose: see the note at the top of screens/Home.tsx.
  */
 
-/* Page header: what this screen is, and the one control it needs. */
-.words__head {
+/* A flex column so the card can sit in the middle of whatever is left.
+   The sync panel takes its height off the top, the diagnostics link off
+   the bottom, and `margin: auto` on the card splits the rest evenly. */
+.home-screen {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 18px;
+  flex-direction: column;
 }
 
-.words__head h1 {
-  margin: 0 0 4px;
-}
-
-.words__head p {
-  margin: 0;
-  color: var(--text2);
-}
-
-.words__sync {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.words__state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--panel);
-  font-size: 13px;
-  color: var(--text2);
-  white-space: nowrap;
-}
-
-.words__state--ok {
-  color: var(--ok, #15803d);
-  border-color: color-mix(in srgb, var(--ok, #15803d) 30%, var(--border));
-  background: color-mix(in srgb, var(--ok, #15803d) 8%, var(--panel));
-}
-
-.words__counts {
+.home {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.words__stat {
-  position: relative;
+  /* Capped, and centred both ways. shell__main is deliberately full-width
+     for the screens that need it, and without the cap the card spread to
+     1900px on a desk monitor -- two short paragraphs with half a metre
+     between them. `margin: auto` rather than `0 auto` so it also sits in
+     the middle of the window rather than hanging from the top. */
+  max-width: 1340px;
+  width: 100%;
+  margin: auto;
+  /* Two equal halves on a laptop, stacked on anything narrow. The rule
+     between them is a border on the second half rather than a separate
+     element, so it disappears with the same breakpoint. */
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border-radius: var(--radius-lg, 18px);
+  background: var(--bee-500, #f5c543);
+  color: #1f1a08;
   overflow: hidden;
-  padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-card);
-  background: var(--panel);
 }
 
-/* The headline number carries the brand colour; the rest stay quiet so it
-   is the one thing read first. */
-.words__stat--lead {
-  border-color: transparent;
-  background: var(--honey);
-  color: var(--honey-ink-2);
+.home__side {
+  display: flex;
+  flex-direction: column;
+  /* The two buttons sit on one line across the card because the halves are
+     the same height and both push their footer down. */
+  justify-content: space-between;
+  gap: 18px;
+  padding: 44px 48px;
+  /* Big enough to hold the middle of the window rather than float in it.
+     Both halves share the figure so the divider runs the full height. */
+  min-height: 430px;
 }
 
-.words__stat--lead::after {
-  content: '';
-  position: absolute;
-  top: -22px;
-  right: -22px;
-  width: 92px;
-  height: 92px;
-  border-radius: 22px;
-  border: 2px solid currentcolor;
-  opacity: 0.14;
-  transform: rotate(18deg);
-  pointer-events: none;
+.home__side--words {
+  border-left: 1px solid rgb(31 26 8 / 14%);
 }
 
-.words__stat b {
-  display: block;
-  font-family: var(--font-display);
-  font-size: 48px;
-  line-height: 1.05;
+.home__eyebrow {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: rgb(31 26 8 / 70%);
+}
+
+.home__title {
+  margin: 6px 0 0;
+  font-size: 44px;
   font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.home__lead {
+  margin: 10px 0 0;
+  max-width: 42ch;
+  font-size: 17px;
+  line-height: 1.55;
+  color: rgb(31 26 8 / 78%);
+}
+
+/* The one number an examiner checks before a session: did the list arrive.
+   Tabular figures so it does not jiggle as a sync lands. */
+.home__count {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 68px;
+  font-weight: 800;
+  line-height: 1;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
-.words__stat span {
-  font-size: 12.5px;
-  color: var(--muted);
+.home__audio {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 12px 0 0;
+  max-width: 40ch;
+  font-size: 16px;
+  line-height: 1.5;
+  color: rgb(31 26 8 / 80%);
 }
 
-.words__stat--lead span {
-  color: inherit;
-  opacity: 0.78;
+.home__audio-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 800;
+  background: #1f1a08;
+  color: var(--bee-500, #f5c543);
 }
 
-.words__bar {
-  display: block;
-  margin-top: 10px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--surface-muted);
-  overflow: hidden;
+/* Missing recordings are not an error -- the session still runs, in the
+   other voice -- so this warns rather than alarms. */
+.home__audio[data-state='missing'] .home__audio-mark {
+  background: #b45309;
+  color: #fff;
 }
 
-.words__bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--honey-deep);
+.home__audio[data-state='counting'] .home__audio-mark {
+  opacity: 0.45;
 }
 
-/* The one action on this screen. The word list is a thing you check; this
-   is the thing you then do, so it carries the weight rather than sitting
-   level with the heading beside it. */
-.words__cta {
-  min-height: 52px;
-  padding: 0 26px;
-  font-size: 15.5px;
-  font-weight: 700;
-  border-radius: var(--r-control);
-  box-shadow: var(--shadow-cta);
-}
-
-.words__cta:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 20px -8px rgb(59 40 0 / 55%);
-}
-
-.words__cta:disabled {
-  box-shadow: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .words__cta:hover:not(:disabled) {
-    transform: none;
-  }
-}
-
-.words__title {
-  display: inline-flex;
-  align-items: center;
+.home__syncFoot {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
 }
 
-.words__matching {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--rule);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text2);
+.home__synced {
+  margin: 0;
+  font-size: 15px;
+  color: rgb(31 26 8 / 70%);
 }
 
-@media (max-width: 900px) {
-  .words__counts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.home__failed {
+  color: #9a3412;
 }
 
-.words__filters {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-  align-items: end;
-  margin-bottom: 14px;
+.home__start,
+.home__sync {
+  width: 100%;
+  justify-content: center;
+  padding-block: 17px;
+  font-size: 17px;
 }
 
-/* A plain input rather than the shared one: this is a search box, not a
- * labelled form field, and the label would be a second copy of the
- * placeholder taking a line of a screen that wants the table. */
-.words__search {
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-control);
-  background: var(--page);
-  color: inherit;
-  font: inherit;
-  font-size: 13.5px;
+.home__start {
+  background: #171310;
+  border-color: #171310;
+  color: #fff;
 }
 
-.words__search:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-wash);
-  background: var(--panel);
+.home__start:hover:not(:disabled) {
+  background: #000;
+  border-color: #000;
 }
 
-.words__word {
-  font-weight: 600;
-  display: grid;
-  gap: 2px;
+.home__start:disabled {
+  opacity: 0.45;
 }
 
-/* The pronunciation, under the word it belongs to. Slashes drawn here
-   rather than stored, so they never reach the stage or an export -- they
-   are how a transcription is presented, not part of it. */
-.words__phonetic {
-  font-weight: 400;
-  font-size: 12.5px;
-  color: var(--text2);
-  font-family: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Segoe UI', serif;
+.home__sync {
+  gap: 9px;
+  background: rgb(255 255 255 / 72%);
+  border-color: rgb(31 26 8 / 18%);
+  color: #1f1a08;
 }
 
-.words__phonetic::before {
-  content: '/';
+.home__sync:hover:not(:disabled) {
+  background: #fff;
 }
 
-.words__phonetic::after {
-  content: '/';
+.home__diagnostics {
+  margin: 16px 0 0;
+  text-align: right;
 }
 
-.words__meaning {
-  color: var(--text2);
-}
-
-/* Not red. A missing meaning on a Level 1 word is normal, and a column of
- * red on a correct word list teaches people to ignore the colour. */
-.words__missing {
-  color: var(--muted);
-  font-style: italic;
-}
-
-.words__scope {
-  text-transform: capitalize;
-  color: var(--text2);
-}
-
-.words__progress {
-  font-size: 13px;
-  color: var(--muted);
-}
-
-/* Support's way in, not an examiner's. Quiet on purpose: it is read out
-   over the phone perhaps twice a season, and it used to occupy a line in
-   the account menu next to Sign out. */
-.words__diagnostics {
-  margin: 20px 0 0;
-  text-align: center;
-}
-
-.words__diagnostics button {
-  padding: 4px 8px;
+.home__link {
+  padding: 0;
+  border: 0;
   background: none;
-  border: none;
   font: inherit;
-  font-size: 12px;
-  color: var(--muted);
+  font-size: 14px;
+  color: var(--text-muted, #6b7280);
   text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 
-.words__diagnostics button:hover {
-  color: var(--text2);
+/* ---- the same card, while the words are still arriving --------------- */
+
+.home--syncing .home__title {
+  /* Marginally tighter than the ready card's, because this line is longer
+     and must not wrap on a 13-inch laptop. */
+  font-size: 40px;
 }
 
-.words__next {
+.home__waiting {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 4px;
+  flex-direction: column;
+  gap: 8px;
 }
 
-@media (width <= 820px) {
-  .words__counts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Where the button will be. Dashed, so it reads as a space being held
+   rather than a control that has stopped working. */
+.home__locked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 0;
+  padding: 16px 20px;
+  border: 1px dashed rgb(31 26 8 / 38%);
+  border-radius: var(--radius, 12px);
+  font-size: 17px;
+  font-weight: 700;
+  color: rgb(31 26 8 / 55%);
+}
+
+.home__note {
+  margin: 0;
+  font-size: 14.5px;
+  color: rgb(31 26 8 / 62%);
+}
+
+/* The running total is the headline; the ceiling is context beside it. */
+.home__of {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: rgb(31 26 8 / 55%);
+}
+
+.home__track {
+  position: relative;
+  overflow: hidden;
+  height: 10px;
+  margin: 14px 0 0;
+  border-radius: 999px;
+  background: rgb(31 26 8 / 16%);
+}
+
+.home__fill {
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: #171310;
+  transition: width 400ms ease;
+}
+
+/* No total yet, so no percentage: a stripe that travels says "working"
+   without claiming to know how far along it is. A bar that fills to ninety
+   per cent and stops there has told the examiner something untrue, and the
+   next thing they do is quit. */
+.home__track--unknown .home__fill {
+  width: 35%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home__track--unknown .home__fill {
+    animation: home-slide 1400ms ease-in-out infinite;
+  }
+}
+
+@keyframes home-slide {
+  0% {
+    transform: translateX(-100%);
   }
 
-  .words__filters {
-    grid-template-columns: 1fr;
+  100% {
+    transform: translateX(385%);
+  }
+}
+
+.home__stats {
+  margin: 16px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 15.5px;
+}
+
+.home__stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid rgb(31 26 8 / 12%);
+}
+
+.home__stats > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.home__stats dt {
+  color: rgb(31 26 8 / 68%);
+}
+
+.home__stats dd {
+  margin: 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sits where the Sync button sits on the ready card, so the two halves
+   keep their footing and nothing jumps when the sync ends. */
+.home__busy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 20px;
+  border-radius: var(--radius, 12px);
+  background: #171310;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.home__spinner {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  border: 2px solid rgb(255 255 255 / 30%);
+  border-top-color: #fff;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .home__spinner {
+    animation: home-spin 900ms linear infinite;
+  }
+}
+
+@keyframes home-spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
@@ -971,11 +1033,10 @@
  * animation here, and the button still reads "n new words — sync" without
  * it -- the dot is what is seen from across a desk, the words are for once
  * it has been. */
-.words__dot {
+.home__dot {
   display: inline-block;
   width: 8px;
   height: 8px;
-  margin-right: 8px;
   border-radius: 50%;
   background: #f59e0b;
   box-shadow: 0 0 0 3px rgb(245 158 11 / 25%);
@@ -983,12 +1044,12 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .words__dot {
-    animation: words-blink 1.4s var(--ease-in-out) infinite;
+  .home__dot {
+    animation: home-blink 1.4s var(--ease-in-out) infinite;
   }
 }
 
-@keyframes words-blink {
+@keyframes home-blink {
   0%,
   100% {
     opacity: 1;
@@ -996,6 +1057,21 @@
 
   50% {
     opacity: 0.35;
+  }
+}
+
+@media (width <= 760px) {
+  .home {
+    grid-template-columns: 1fr;
+  }
+
+  .home__side--words {
+    border-left: 0;
+    border-top: 1px solid rgb(31 26 8 / 14%);
+  }
+
+  .home__side {
+    min-height: 0;
   }
 }
 
@@ -2047,130 +2123,10 @@
   font-family: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Segoe UI', serif;
 }
 
-/* --- Sync progress panel (EX-004) -------------------------------------
- *
- * Shown only while a sync is running. A full list takes minutes, and the
- * panel is what tells an examiner the difference between working and hung.
- */
-
-.syncpanel {
-  margin-bottom: 18px;
-  padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-.syncpanel__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.syncpanel__title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.syncpanel__hint {
-  font-size: 13px;
-  color: var(--text2);
-}
-
-.syncpanel__spinner {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  border: 2px solid color-mix(in srgb, var(--brand) 25%, transparent);
-  border-top-color: var(--brand);
-  border-radius: 50%;
-  animation: syncpanel-spin 900ms linear infinite;
-}
-
-@keyframes syncpanel-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.syncpanel__note {
-  margin: 12px 0 0;
-  font-size: 12px;
-  color: var(--text2);
-}
-
-.syncbar + .syncbar {
-  margin-top: 12px;
-}
-
-.syncbar__line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
-  font-size: 13px;
-}
-
-.syncbar__label {
-  color: var(--text2);
-}
-
-/* Tabular figures so a counter climbing through thousands does not shuffle
-   the digits beside it on every page. */
-.syncbar__count {
-  font-variant-numeric: tabular-nums;
-}
-
-.syncbar--active .syncbar__label,
-.syncbar--active .syncbar__count {
-  color: var(--brand);
-}
-
-.syncbar__track {
-  position: relative;
-  overflow: hidden;
-  height: 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--border) 70%, var(--panel));
-}
-
-.syncbar__fill {
-  height: 100%;
-  width: 0;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--brand), var(--brand2));
-  transition: width 400ms ease;
-}
-
-/* No total yet, so no percentage: a stripe that travels says "working"
-   without claiming to know how far along it is. */
-.syncbar__track--unknown .syncbar__fill {
-  width: 35%;
-  animation: syncbar-slide 1400ms ease-in-out infinite;
-}
-
-@keyframes syncbar-slide {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(340%);
-  }
-}
-
 /* An examiner who has turned motion down gets a still bar and the numbers,
    which are the part that actually carries the information. */
 @media (prefers-reduced-motion: reduce) {
-  .syncpanel__spinner,
-  .syncbar__track--unknown .syncbar__fill {
-    animation: none;
-  }
-
-  .syncbar__fill {
+  .home__fill {
     transition: none;
   }
 }

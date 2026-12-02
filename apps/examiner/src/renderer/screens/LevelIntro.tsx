@@ -168,7 +168,7 @@ function Icon({ name }: { name: IconName }) {
 export interface LevelIntroProps {
   scope: Scope
   level: Level
-  /** This session's Level 1 length, so the count on screen is the real one. */
+  /** This session's Round 1 length, so the count on screen is the real one. */
   wordsPerLevel: number
   onStart: () => void
 }
@@ -184,7 +184,7 @@ export function LevelIntro({ scope, level, wordsPerLevel, onStart }: LevelIntroP
           <p className="intro__badges">
             <span className="intro__badge">{intro.round}</span>
             {/* The deck's two promises are different, and the difference
-                  decides a contest: Level 1 is exactly ten words, Level 2
+                  decides a contest: Round 1 is exactly ten words, Round 2
                   at least ten. A child told "10 words" and then asked an
                   eleventh has been told something untrue. */}
             <span className="intro__badge intro__badge--soft">

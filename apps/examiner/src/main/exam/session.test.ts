@@ -59,7 +59,7 @@ describe('ExamSession', () => {
       id: 'session-1',
       pool,
       scope,
-      classNumber: 5,
+      classChoice: '5',
       startLevel,
       wordsPerLevel,
       recorder,
