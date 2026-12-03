@@ -1809,6 +1809,21 @@
         "title": "Envelope[StudentUploadOut]",
         "type": "object"
       },
+      "Envelope_StudentsRemovedOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/StudentsRemovedOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[StudentsRemovedOut]",
+        "type": "object"
+      },
       "Envelope_SyncDeltaOut_": {
         "properties": {
           "data": {
@@ -4251,6 +4266,26 @@
         "title": "RefreshOut",
         "type": "object"
       },
+      "RemoveStudentsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "RemoveStudentsIn",
+        "type": "object"
+      },
       "ReportOut": {
         "properties": {
           "kpis": {
@@ -5719,6 +5754,19 @@
           "duplicate"
         ],
         "title": "StudentUploadOut",
+        "type": "object"
+      },
+      "StudentsRemovedOut": {
+        "properties": {
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "title": "StudentsRemovedOut",
         "type": "object"
       },
       "SummaryOut": {
@@ -7388,6 +7436,48 @@
       }
     },
     "/api/evaluations/{evaluation_id}": {
+      "delete": {
+        "description": "The contest and everything in it: students, folders, papers, sheets,\nmarks, runs, labels printed, pins and grants. Its files in the bucket\nfollow in the background.\n\nAdmin only, on a global grant. Not undoable -- `archive` is. Refused with\n409 while a marking run is going.",
+        "operationId": "delete_evaluation",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_Acknowledged_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete a contest",
+        "tags": [
+          "evaluation"
+        ]
+      },
       "get": {
         "description": "Opening a contest is what makes it 'recent' for this person.",
         "operationId": "get_evaluation",
@@ -11782,6 +11872,60 @@
           }
         },
         "summary": "The student master as CSV",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/students/remove": {
+      "post": {
+        "description": "Take students out of this contest: all of the ids, or none of them.\n\n409 if any of them has sheets already, saying how many -- remove those\nsubmissions first. 404 if any id is not a student of this contest. 409\nas well if the contest is finalised or archived, as for the master.\nA POST rather than a DELETE because it carries a body, which a DELETE\nmay not reliably do.",
+        "operationId": "remove_students",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveStudentsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_StudentsRemovedOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove students from the master",
         "tags": [
           "evaluation"
         ]

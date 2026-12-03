@@ -18,7 +18,9 @@ from openpyxl import Workbook
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session as SyncSession
 
+from extraschool_api.models.audit import AuditLine
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
+from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
 from extraschool_api.security.permissions import Role
@@ -444,3 +446,181 @@ class TestTheFoldersAfterwards:
         assert response.status_code == 200, response.text
         schools = {s.school for s in _students(sync_engine, contest.id).values()}
         assert schools == {"Achyuta Public School"}
+
+
+# ------------------------------------------------------------------ removing
+
+
+def _give_sheet(engine: Engine, evaluation_id: uuid.UUID, student: Student) -> None:
+    """A submission with one page, in the shape intake leaves it."""
+    with SyncSession(engine) as db:
+        batch = UploadBatch(
+            evaluation_id=evaluation_id,
+            filename="bundle.pdf",
+            size_bytes=1,
+            status=BatchStatus.DONE.value,
+        )
+        db.add(batch)
+        db.flush()
+        entry = Entry(
+            evaluation_id=evaluation_id,
+            student_id=student.id,
+            folder_id=student.folder_id,
+            batch_id=batch.id,
+        )
+        db.add(entry)
+        db.flush()
+        db.add(
+            Sheet(
+                evaluation_id=evaluation_id,
+                batch_id=batch.id,
+                page_number=1,
+                image_key="img",
+                thumb_key="img.thumb",
+                reading=Reading.MATCHED.value,
+                reg_no=student.reg_no,
+                student_id=student.id,
+                entry_id=entry.id,
+                joined_by="code",
+            )
+        )
+        db.commit()
+
+
+async def _remove(
+    client: AsyncClient, evaluation_id: uuid.UUID, *students: Student | uuid.UUID
+) -> Response:
+    ids = [str(s.id if isinstance(s, Student) else s) for s in students]
+    return await client.post(f"/api/evaluations/{evaluation_id}/students/remove", json={"ids": ids})
+
+
+class TestRemovingStudents:
+    async def test_it_removes_several_and_every_count_follows(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        sync_engine: Engine,
+    ) -> None:
+        contest = make_evaluation()
+        await signed_in_as(Role.ORGANISER)
+        await _upload(client, contest.id)
+        students = _students(sync_engine, contest.id)
+        assert len(students) == 4
+        before = (await client.get(f"/api/evaluations/{contest.id}/overview")).json()["data"]
+        assert before["students"] == 4
+
+        # A repeat is counted once.
+        response = await _remove(
+            client, contest.id, students["ADW1001"], students["ADW1002"], students["ADW1001"]
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["data"] == {"removed": 2}
+
+        assert set(_students(sync_engine, contest.id)) == {"ADW1005", "ADW1023"}
+        listed = (await client.get(f"/api/evaluations/{contest.id}/students")).json()
+        assert listed["meta"]["total"] == 2
+        summary = (await client.get(f"/api/evaluations/{contest.id}/reconcile")).json()["data"]
+        assert (summary["students"], summary["missing"]) == (2, 2)
+        after = (await client.get(f"/api/evaluations/{contest.id}/overview")).json()["data"]
+        assert after["students"] == 2
+
+        with SyncSession(sync_engine) as db:
+            line = db.scalars(
+                select(AuditLine).where(
+                    AuditLine.evaluation_id == contest.id, AuditLine.action == "students.removed"
+                )
+            ).one()
+        assert line.target == "2 students"
+        assert line.detail == {"removed": 2, "reg_nos": ["ADW1001", "ADW1002"]}
+
+    async def test_one_with_sheets_stops_the_whole_request(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        sync_engine: Engine,
+    ) -> None:
+        """Their work would be orphaned. Nobody goes, and the answer says why."""
+        contest = make_evaluation()
+        await signed_in_as(Role.ORGANISER)
+        await _upload(client, contest.id)
+        students = _students(sync_engine, contest.id)
+        _give_sheet(sync_engine, contest.id, students["ADW1001"])
+
+        response = await _remove(client, contest.id, students["ADW1001"], students["ADW1002"])
+        assert response.status_code == 409
+        assert response.json()["detail"].startswith("1 of these students has sheets already")
+        assert len(_students(sync_engine, contest.id)) == 4
+
+        # Without them, it goes through.
+        response = await _remove(client, contest.id, students["ADW1002"])
+        assert response.json()["data"] == {"removed": 1}
+
+    async def test_a_viewer_and_an_evaluator_cannot(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        sync_engine: Engine,
+    ) -> None:
+        """An Evaluator may upload the master; taking a child out of it is
+        the organiser's decision."""
+        contest = make_evaluation()
+        await signed_in_as(Role.ORGANISER)
+        await _upload(client, contest.id)
+        student = _students(sync_engine, contest.id)["ADW1001"]
+
+        await signed_in_as(Role.VIEWER)
+        assert (await _remove(client, contest.id, student)).status_code == 403
+        await signed_in_as(Role.EVALUATOR, evaluation_id=contest.id)
+        assert (await _remove(client, contest.id, student)).status_code == 403
+        assert len(_students(sync_engine, contest.id)) == 4
+
+    async def test_another_contests_student_is_a_404_and_nothing_goes(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        sync_engine: Engine,
+    ) -> None:
+        mine = make_evaluation("Mine")
+        theirs = make_evaluation("Theirs")
+        await signed_in_as(Role.ORGANISER)
+        await _upload(client, mine.id)
+        await _upload(client, theirs.id)
+        own = _students(sync_engine, mine.id)["ADW1001"]
+        other = _students(sync_engine, theirs.id)["ADW1002"]
+
+        response = await _remove(client, mine.id, own, other)
+        assert response.status_code == 404
+        assert "1 of these students is not in this contest" in response.json()["detail"]
+        assert (await _remove(client, mine.id, uuid.uuid4())).status_code == 404
+        assert len(_students(sync_engine, mine.id)) == 4
+        assert len(_students(sync_engine, theirs.id)) == 4
+
+    async def test_a_finalised_contest_is_refused(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        sync_engine: Engine,
+    ) -> None:
+        contest = make_evaluation()
+        await signed_in_as(Role.ORGANISER)
+        await _upload(client, contest.id)
+        student = _students(sync_engine, contest.id)["ADW1001"]
+        assert (await client.post(f"/api/evaluations/{contest.id}/finalise")).status_code == 200
+
+        response = await _remove(client, contest.id, student)
+        assert response.status_code == 409
+        assert "Reopen" in response.json()["detail"]
+
+    async def test_the_list_is_bounded(
+        self, client: AsyncClient, signed_in_as: SignIn, make_evaluation: MakeEvaluation
+    ) -> None:
+        contest = make_evaluation()
+        await signed_in_as(Role.ORGANISER)
+        assert (await _remove(client, contest.id)).status_code == 422
+        too_many = [uuid.uuid4() for _ in range(501)]
+        assert (await _remove(client, contest.id, *too_many)).status_code == 422

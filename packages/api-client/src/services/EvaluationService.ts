@@ -40,6 +40,7 @@ import type { Envelope_RuleOut_ } from '../models/Envelope_RuleOut_';
 import type { Envelope_RunOut_ } from '../models/Envelope_RunOut_';
 import type { Envelope_ScoredOut_ } from '../models/Envelope_ScoredOut_';
 import type { Envelope_SheetDetailOut_ } from '../models/Envelope_SheetDetailOut_';
+import type { Envelope_StudentsRemovedOut_ } from '../models/Envelope_StudentsRemovedOut_';
 import type { Envelope_StudentUploadOut_ } from '../models/Envelope_StudentUploadOut_';
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
@@ -57,6 +58,7 @@ import type { Page_LabelStudentOut_ } from '../models/Page_LabelStudentOut_';
 import type { Page_StudentRowOut_ } from '../models/Page_StudentRowOut_';
 import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { PaperIn } from '../models/PaperIn';
+import type { RemoveStudentsIn } from '../models/RemoveStudentsIn';
 import type { RuleIn } from '../models/RuleIn';
 import type { StartRunIn } from '../models/StartRunIn';
 import type { CancelablePromise } from '../core/CancelablePromise';
@@ -176,6 +178,33 @@ export class EvaluationService {
     return this.httpRequest.request({
       method: 'GET',
       url: '/api/evaluations/shortlist',
+    });
+  }
+  /**
+   * Delete a contest
+   * The contest and everything in it: students, folders, papers, sheets,
+   * marks, runs, labels printed, pins and grants. Its files in the bucket
+   * follow in the background.
+   *
+   * Admin only, on a global grant. Not undoable -- `archive` is. Refused with
+   * 409 while a marking run is going.
+   * @returns Envelope_Acknowledged_ Successful Response
+   * @throws ApiError
+   */
+  public deleteEvaluation({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_Acknowledged_> {
+    return this.httpRequest.request({
+      method: 'DELETE',
+      url: '/api/evaluations/{evaluation_id}',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
     });
   }
   /**
@@ -1953,6 +1982,38 @@ export class EvaluationService {
         'coordinator': coordinator,
         'status': status,
       },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Remove students from the master
+   * Take students out of this contest: all of the ids, or none of them.
+   *
+   * 409 if any of them has sheets already, saying how many -- remove those
+   * submissions first. 404 if any id is not a student of this contest. 409
+   * as well if the contest is finalised or archived, as for the master.
+   * A POST rather than a DELETE because it carries a body, which a DELETE
+   * may not reliably do.
+   * @returns Envelope_StudentsRemovedOut_ Successful Response
+   * @throws ApiError
+   */
+  public removeStudents({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: RemoveStudentsIn,
+  }): CancelablePromise<Envelope_StudentsRemovedOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/students/remove',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
       errors: {
         422: `Validation Error`,
       },

@@ -141,6 +141,26 @@ export function useCreateEvaluation() {
   })
 }
 
+/**
+ * Delete a contest and everything in it. Admin only, and not undoable.
+ *
+ * The contest's own query is dropped rather than invalidated: it is still
+ * mounted while the screen navigates away, and refetching it would ask for
+ * a row that no longer exists -- a 404, retried twice. Then every list and
+ * count of contests, which all start with EVALUATIONS_KEY, and the shortlist.
+ */
+export function useDeleteEvaluation() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (evaluationId: string) => api.evaluation.deleteEvaluation({ evaluationId }),
+    onSuccess: async (_result, evaluationId) => {
+      queryClient.removeQueries({ queryKey: [...EVALUATIONS_KEY, 'one', evaluationId] })
+      await queryClient.invalidateQueries({ queryKey: EVALUATIONS_KEY })
+      await queryClient.invalidateQueries({ queryKey: SHORTLIST_KEY })
+    },
+  })
+}
+
 export interface LabelChoice {
   state: string
   school: string

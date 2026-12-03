@@ -19,8 +19,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from extraschool_api.api.deps import CurrentUserDep, Principal, require
+from extraschool_api.api.deps import CurrentUserDep, Principal, TaskQueueDep, require
 from extraschool_api.api.envelope import Acknowledged, Envelope, Page, envelope
+from extraschool_api.api.errors import forbidden
 from extraschool_api.api.pagination import (
     DEFAULT_PAGE_SIZE,
     MAX_LIMIT,
@@ -38,7 +39,8 @@ from extraschool_api.models.evaluation import (
     Module,
 )
 from extraschool_api.repositories import evaluations as repo
-from extraschool_api.security.permissions import Permission
+from extraschool_api.security.authorize import load_roles
+from extraschool_api.security.permissions import Permission, allows
 from extraschool_api.services import evaluations as service
 
 router = APIRouter(prefix="/evaluations", tags=["evaluation"])
@@ -46,6 +48,28 @@ router = APIRouter(prefix="/evaluations", tags=["evaluation"])
 ReadDep = Annotated[Principal, Depends(require(Permission.EVALUATIONS_READ))]
 WriteDep = Annotated[Principal, Depends(require(Permission.EVALUATIONS_WRITE))]
 LifecycleDep = Annotated[Principal, Depends(require(Permission.EVALUATIONS_LIFECYCLE))]
+
+
+async def _deleter(
+    principal: Annotated[Principal, Depends(require(Permission.EVALUATIONS_DELETE))],
+    session: SessionDep,
+) -> Principal:
+    """An Admin on a global grant, and nobody else.
+
+    `require` alone would also accept an Admin grant scoped to this very
+    contest, because the route names it. Deleting is the platform's act, as
+    managing accounts is -- and those routes name no contest, so only global
+    grants can reach them. This asks the same question here.
+    """
+    everywhere = await load_roles(session, principal.user.id, None)
+    if not allows(everywhere, Permission.EVALUATIONS_DELETE):
+        # The same words `require` uses: which grant was missing is not the
+        # caller's business.
+        raise forbidden("Your account does not have access to this.")
+    return principal
+
+
+DeleteDep = Annotated[Principal, Depends(_deleter)]
 
 
 class EvaluationOut(BaseModel):
@@ -280,6 +304,27 @@ async def update_evaluation(
         clear_theme="theme" in body.model_fields_set and body.theme is None,
     )
     return envelope(EvaluationOut.of(evaluation), _rid(request))
+
+
+@router.delete(
+    "/{evaluation_id}", summary="Delete a contest", response_model=Envelope[Acknowledged]
+)
+async def delete_evaluation(
+    request: Request,
+    session: SessionDep,
+    queue: TaskQueueDep,
+    _principal: DeleteDep,
+    evaluation_id: uuid.UUID,
+) -> Envelope[Acknowledged]:
+    """The contest and everything in it: students, folders, papers, sheets,
+    marks, runs, labels printed, pins and grants. Its files in the bucket
+    follow in the background.
+
+    Admin only, on a global grant. Not undoable -- `archive` is. Refused with
+    409 while a marking run is going.
+    """
+    await service.delete_evaluation(session, queue, evaluation_id)
+    return envelope(Acknowledged(), _rid(request))
 
 
 @router.post(

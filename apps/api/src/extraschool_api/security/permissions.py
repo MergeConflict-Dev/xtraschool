@@ -65,8 +65,18 @@ class Permission(StrEnum):
     #: Archive, finalise, reopen. Separated from WRITE because these end or
     #: reopen a contest and are not the same risk as renaming one.
     EVALUATIONS_LIFECYCLE = "evaluations:lifecycle"
+    #: Delete a contest and everything under it, sheets included. Not
+    #: undoable, so it is the platform's rather than a contest's: an Admin
+    #: only, and only on a grant that is not scoped to one contest (see
+    #: routers/evaluations.py). Archiving is what everybody else reaches for.
+    EVALUATIONS_DELETE = "evaluations:delete"
     RUBRIC_WRITE = "rubric:write"
     STUDENTS_WRITE = "students:write"
+    #: Take students out of a contest's master. Separate from WRITE, which
+    #: an Evaluator holds to upload the master and print labels: adding and
+    #: correcting rows is routine, deciding a child is not in the contest
+    #: after all is the organiser's call.
+    STUDENTS_REMOVE = "students:remove"
     ENTRIES_READ = "entries:read"
     ENTRIES_WRITE = "entries:write"
     #: Start an AI scoring run.
@@ -121,6 +131,7 @@ _ORGANISER: frozenset[Permission] = _EVALUATOR | {
     Permission.EVALUATIONS_WRITE,
     Permission.EVALUATIONS_LIFECYCLE,
     Permission.RUBRIC_WRITE,
+    Permission.STUDENTS_REMOVE,
     Permission.WORDS_WRITE,
     Permission.EXAMINERS_MANAGE,
 }
@@ -132,6 +143,7 @@ _ADMIN: frozenset[Permission] = _ORGANISER | {
     Permission.USERS_READ,
     Permission.USERS_WRITE,
     Permission.AUDIT_READ,
+    Permission.EVALUATIONS_DELETE,
 }
 
 #: An Examiner is the desktop app, and nothing else. DEVELOPMENT.md 3.3:
