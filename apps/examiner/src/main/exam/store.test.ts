@@ -144,6 +144,41 @@ describe('the pool', () => {
     expect(loadPool(db, 'state', [9, 10, 11, 12])[1].map((w) => w.word)).toEqual(['hotel', 'india'])
   })
 
+  it('counts a merged choice as the pool it will draw from', () => {
+    // The chip under Round 1 says "N words for Classes 9-12", and the
+    // examiner reads it as how many the round can ask. Counting rows said
+    // 1,060 in production where the round could only ask 265.
+    const db = open()
+    db.prepare(
+      `INSERT INTO words (id, level, class_number, scope, word, meaning, version, updated_at)
+       VALUES (20, 1, 9,  'state', 'mike', 'x', 1, '2026-11-08T10:00:00Z'),
+              (21, 1, 10, 'state', 'mike', 'x', 1, '2026-11-08T10:00:00Z'),
+              (22, 1, 11, 'state', 'mike', 'x', 1, '2026-11-08T10:00:00Z'),
+              (23, 1, 12, 'state', 'mike', 'x', 1, '2026-11-08T10:00:00Z')`,
+    ).run()
+
+    expect(poolCounts(db, [9, 10, 11, 12]).state[1]).toBe(1)
+    expect(loadPool(db, 'state', [9, 10, 11, 12])[1]).toHaveLength(1)
+  })
+
+  it('counts every entry when no class is named', () => {
+    // No class means the whole library, not a pool. Classes 3 and 9 are
+    // different contests that happen to share a spelling, so collapsing
+    // them would make the home screen's "words on this computer" count
+    // something nobody stores.
+    const db = open()
+    db.prepare(
+      `INSERT INTO words (id, level, class_number, scope, word, meaning, version, updated_at)
+       VALUES (24, 1, 3, 'state', 'november', 'x', 1, '2026-11-08T10:00:00Z'),
+              (25, 1, 9, 'state', 'november', 'x', 1, '2026-11-08T10:00:00Z')`,
+    ).run()
+
+    const before = poolCounts(db, [3]).state[1] + poolCounts(db, [9]).state[1]
+    expect(before).toBe(2)
+    expect(poolCounts(db).state[1]).toBe(poolCounts(db, null).state[1])
+    expect(poolCounts(db).state[1]).toBeGreaterThanOrEqual(2)
+  })
+
   it('holds a word once however many classes carry it', () => {
     // The portal keeps a row per class, and in production every State
     // Round 1 word exists in all four of 9-12. Left as four entries the
