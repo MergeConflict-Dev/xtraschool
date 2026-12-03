@@ -1,0 +1,829 @@
+/* Contest overview screen: the Dec 2026 redesign (drawing in peach).
+ *
+ * Accents are var(--brand)/var(--brands): orange on a handwriting contest,
+ * rust on peach on a drawing one, rebound by .es-contest[data-module]. */
+
+/* ------------------------------------------------------------- header */
+
+.es-contestHead__top {
+  flex-wrap: wrap;
+}
+
+.es-contestHead__actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.es-contestHead__actions .es-btn svg {
+  flex: none;
+}
+
+/* The four figures read as one line each: the number, then what it
+ * counts, lower case beside it. */
+.es-contestHead__stats .es-stat {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 6px;
+  padding: 12px 22px;
+}
+
+.es-contestHead__stats dt {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: lowercase;
+}
+
+.es-contestHead__stats dd {
+  margin: 0;
+  font-size: 20px;
+}
+
+/* ------------------------------------------------------------ shared */
+
+.es-ovTitle {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-ovLede {
+  margin: -8px 0 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-ovSubtitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.es-ovProgress,
+.es-ovSchools {
+  margin-bottom: 14px;
+}
+
+.es-ovProgress > .es-card__body,
+.es-ovSchools > .es-card__body {
+  padding: 16px 18px 18px;
+}
+
+/* ----------------------------------------------------------- banners */
+
+.es-ovBanners {
+  margin: 0 0 14px;
+}
+
+.es-ovBanners__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-ovBanner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent);
+  border-radius: 12px;
+  background: var(--brands);
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.es-ovBanner[data-tone='danger'] {
+  border-color: color-mix(in srgb, var(--red) 22%, transparent);
+  background: var(--reds);
+}
+
+.es-ovBanner[data-tone='neutral'] {
+  border-color: var(--border);
+  background: var(--sunk, var(--surface-muted));
+}
+
+.es-ovBanner[data-tone='ok'] {
+  border-color: color-mix(in srgb, var(--green) 20%, transparent);
+  background: var(--greens);
+}
+
+.es-ovBanner__icon {
+  flex: none;
+  color: var(--brand);
+}
+
+.es-ovBanner[data-tone='danger'] .es-ovBanner__icon {
+  color: var(--red);
+}
+
+.es-ovBanner[data-tone='neutral'] .es-ovBanner__icon {
+  color: var(--muted);
+}
+
+.es-ovBanner[data-tone='ok'] .es-ovBanner__icon {
+  color: var(--green);
+}
+
+.es-ovBanner__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.es-ovBanner__text strong {
+  color: var(--text);
+}
+
+.es-ovBanner__go {
+  flex: none;
+  text-decoration: none;
+}
+
+/* ------------------------------------------------------------ stages */
+
+.es-ovStages {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.es-ovStage {
+  /* Wraps rather than squeezes: on a narrow column the figure drops under
+   * the name instead of breaking it over two lines. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: space-between;
+  gap: 8px 10px;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sunk, var(--surface-muted));
+}
+
+.es-ovStage__num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--acc);
+  color: var(--panel);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.es-ovStage__label {
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-ovStage__value {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-ovStage__value strong {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.es-ovStage__detail {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.es-ovStage__bar {
+  flex: 1 0 100%;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.es-ovStage__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.es-ovStage__note {
+  flex: 1 0 100%;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.es-ovStages__arrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--faint);
+}
+
+/* ------------------------------------------------------ class tiles */
+
+.es-ovClassHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.es-ovLegend {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.es-ovLegend li::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: -1px;
+  background: var(--k);
+}
+
+.es-ovLegend [data-k='received'],
+.es-ovTile__bar [data-k='received'] {
+  --k: color-mix(in srgb, var(--brand) 38%, var(--panel));
+}
+
+.es-ovLegend [data-k='marked'],
+.es-ovTile__bar [data-k='marked'] {
+  --k: var(--brand);
+}
+
+.es-ovLegend [data-k='checked'],
+.es-ovTile__bar [data-k='checked'] {
+  --k: var(--text);
+}
+
+.es-ovTiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-ovTile {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.es-ovTile__name {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-ovTile__n {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.es-ovTile__bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+/* Received, marked and checked laid over each other: each is a share of
+ * the class, and each is no larger than the one before it. */
+.es-ovTile__bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--k);
+}
+
+.es-ovTile__of {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------- students by school */
+
+.es-sbs {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.8fr) minmax(0, 1.7fr) minmax(230px, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.es-sbs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-sbs__head {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.es-sbs__bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.es-sbs__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+/* States */
+
+.es-sbs__states {
+  padding: 12px 8px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sunk, var(--surface-muted));
+}
+
+.es-sbs__states ul {
+  display: grid;
+  gap: 4px;
+}
+
+.es-sbs__state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.es-sbs__state:hover {
+  background: var(--hover, var(--panel));
+}
+
+.es-sbs__state[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--brands);
+  color: var(--text);
+}
+
+.es-sbs__state:focus-visible,
+.es-sbs__row:focus-visible,
+.es-sbs__more:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.es-sbs__stateName {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-sbs__stateN {
+  font-variant-numeric: tabular-nums;
+}
+
+.es-sbs__bar--state {
+  grid-column: 1 / -1;
+}
+
+/* Schools */
+
+.es-sbs__tools {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.es-sbs__search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.es-sbs__icon {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--faint);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.es-sbs__input,
+.es-sbs__select {
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--line-input, var(--border));
+  border-radius: var(--r-control);
+  background: var(--sunk, var(--surface-muted));
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.es-sbs__input {
+  padding: 0 12px 0 34px;
+}
+
+.es-sbs__select {
+  flex: none;
+  width: auto;
+  max-width: 46%;
+  padding: 0 10px;
+  background: var(--panel);
+}
+
+.es-sbs__head--schools,
+.es-sbs__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 112px 16px;
+  align-items: center;
+  gap: 10px;
+}
+
+.es-sbs__head--schools {
+  padding: 0 14px 8px;
+}
+
+.es-sbs__head--schools span:last-child {
+  grid-column: 3;
+}
+
+.es-sbs__list {
+  display: grid;
+  gap: 6px;
+}
+
+.es-sbs__row {
+  width: 100%;
+  padding: 9px 12px 9px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-control, 160ms) ease;
+}
+
+.es-sbs__row:hover {
+  border-color: color-mix(in srgb, var(--brand) 40%, var(--border));
+}
+
+.es-sbs__row[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  background: var(--brands);
+}
+
+.es-sbs__name {
+  display: grid;
+  min-width: 0;
+}
+
+.es-sbs__school {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-sbs__where {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.es-sbs__classes {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.es-sbs__count {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-sbs__count strong {
+  text-align: right;
+}
+
+.es-sbs__chevron {
+  color: var(--faint);
+}
+
+.es-sbs__more {
+  margin-top: 10px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.es-sbs__more:hover {
+  text-decoration: underline;
+}
+
+.es-sbs__none {
+  padding: 8px 14px;
+}
+
+/* The chosen school */
+
+.es-sbs__detail {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--sunk, var(--surface-muted));
+}
+
+.es-sbs__eyebrow {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.es-sbs__detailName {
+  margin: 2px 0 14px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.es-sbs__figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.es-sbs__figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.es-sbs__figures dd {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.es-sbs__figures dt {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.es-sbs__detailHead {
+  margin: 0 0 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.es-sbs__classBars {
+  display: grid;
+  gap: 6px;
+}
+
+.es-sbs__classBars li {
+  display: grid;
+  grid-template-columns: minmax(56px, auto) minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.es-sbs__bar--class {
+  height: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--border) 60%, transparent);
+}
+
+.es-sbs__classN {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ footer */
+
+.es-ovFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-bottom: 14px;
+  padding: 12px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.es-ovFoot__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-ovFoot__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-ovFoot__list li::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: 1px;
+  background: var(--brand);
+}
+
+.es-ovFoot__what {
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.es-ovFoot__none {
+  margin: 0;
+}
+
+.es-ovFoot__all {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* -------------------------------------------------------- narrow */
+
+@media (max-width: 1100px) {
+  .es-sbs {
+    grid-template-columns: minmax(160px, 0.7fr) minmax(0, 1.6fr);
+  }
+
+  .es-sbs__detail {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .es-ovStages {
+    flex-direction: column;
+  }
+
+  .es-ovStages__arrow {
+    transform: rotate(90deg);
+  }
+}
+
+@media (max-width: 720px) {
+  .es-sbs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .es-sbs__head--schools,
+  .es-sbs__row {
+    grid-template-columns: minmax(0, 1fr) 84px 16px;
+  }
+
+  /* On a phone the class count is in the panel below; the row keeps the
+   * name, the students and the way in. */
+  .es-sbs__classes,
+  .es-sbs__head--schools span:nth-child(2) {
+    display: none;
+  }
+
+  .es-sbs__head--schools span:last-child {
+    grid-column: 2;
+  }
+
+  .es-sbs__count {
+    grid-template-columns: 30px minmax(0, 1fr);
+  }
+
+  .es-ovBanner {
+    flex-wrap: wrap;
+  }
+
+  .es-ovFoot__all {
+    margin-left: 0;
+  }
+}
+
+/* Delete sits last among the header's actions, in red: an admin's escape
+ * hatch for a contest made by mistake, not an everyday action. */
+.es-deleteContest {
+  color: var(--red);
+}
+
+.es-deleteContest__label {
+  display: block;
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.es-deleteContest__input {
+  display: block;
+  width: 100%;
+}
+
+/* The name keeps its line; when the actions do not fit beside it they move
+ * under it, rather than squeezing the name and its date onto three lines. */
+.es-contest > .es-contestHead .es-contestHead__top {
+  flex-wrap: wrap;
+}
+
+.es-contest > .es-contestHead .es-contestHead__title {
+  flex: 1 1 320px;
+}
+
+.es-contest > .es-contestHead .es-contestHead__actions {
+  flex-wrap: wrap;
+  margin-left: auto;
+}

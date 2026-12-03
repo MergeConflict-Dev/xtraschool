@@ -1,0 +1,337 @@
+/* Contest list screen: the Dec 2026 redesign (drawing in peach). */
+
+/* Drawing's card colour, beside Spell Bee's honey and handwriting's mint. */
+.es-module--drawing {
+  --module-bg: var(--peach);
+  --module-ink: var(--peach-ink);
+}
+
+/* ------------------------------------------------------------ the head
+ * The module's card from the chooser, as the head of its own list. */
+
+.es-listHead {
+  margin-bottom: 16px;
+}
+
+.es-listHead .es-module__top h1 {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: inherit;
+}
+
+.es-listHead .es-module__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+}
+
+.es-listHead .es-module__count strong {
+  font-size: 64px;
+}
+
+.es-listHead__actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.es-listHead__switch,
+.es-listHead__new {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-pill);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--dur-control) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+.es-listHead__switch {
+  background: rgb(255 255 255 / 70%);
+  color: var(--module-ink);
+}
+
+.es-listHead__new {
+  background: var(--acc);
+  color: #fff;
+}
+
+.es-listHead__switch:active,
+.es-listHead__new:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-listHead__switch:hover {
+    background: #fff;
+  }
+
+  .es-listHead__new:hover {
+    background: var(--acch);
+  }
+}
+
+.es-listHead__switch:focus-visible,
+.es-listHead__new:focus-visible {
+  outline: 3px solid var(--module-ink);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ the body
+ * Filters and cards share one white panel. */
+
+.es-listBody {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--panel);
+}
+
+/* The filter bar is a card of its own elsewhere; inside the panel it is a
+ * single row: search widest, then the picks and the sort. The picks' own
+ * labels are hidden visually -- "Any year" says what it is -- but stay for
+ * a screen reader. */
+.es-listBody .es-filters {
+  margin: 0 0 16px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.es-listBody .es-filters > .es-card__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+}
+
+.es-listBody .es-filters__top {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+.es-listBody .es-filters__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.es-listBody .es-filters__end {
+  margin-left: 0;
+}
+
+.es-listBody .es-pick__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.es-listBody .es-pager {
+  margin-top: 16px;
+}
+
+/* ------------------------------------------------------------ the cards */
+
+.es-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.es-cards__empty {
+  margin: 8px 0 16px;
+}
+
+.es-contestCard {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 188px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: var(--module-bg);
+  color: var(--module-ink);
+  transition:
+    transform var(--dur-control) var(--ease-out),
+    box-shadow var(--dur-control) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-contestCard:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-hover);
+  }
+}
+
+.es-contestCard__pattern {
+  position: absolute;
+  right: -18px;
+  bottom: -22px;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.es-contestCard__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.es-contestCard__status .es-pill {
+  background: rgb(255 255 255 / 80%);
+}
+
+.es-contestCard__pin {
+  color: var(--module-ink);
+}
+
+.es-contestCard__year {
+  position: relative;
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-contestCard__name {
+  position: relative;
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.es-contestCard__foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid rgb(0 0 0 / 12%);
+}
+
+.es-contestCard__when {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+/* Stretched over the card, so the whole card opens the contest; the star
+ * sits above it (z-index 1 on the top row). */
+.es-contestCard__open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: var(--r-pill);
+  background: var(--acc);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.es-contestCard__open::after {
+  content: '';
+  position: absolute;
+  inset: -400px -40px -40px;
+}
+
+.es-contestCard__open:focus-visible {
+  outline: 3px solid var(--module-ink);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------ new card */
+
+.es-cards__new {
+  display: flex;
+}
+
+.es-cards__newBtn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 188px;
+  border: 1.5px dashed var(--brand);
+  border-radius: 16px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-control) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .es-cards__newBtn:hover {
+    background: var(--brands);
+  }
+}
+
+.es-cards__newBtn:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.es-cards__plus {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--brands);
+  color: var(--brand);
+  font-size: 20px;
+  line-height: 1;
+}
+
+@media (max-width: 760px) {
+  .es-listHead .es-module__top {
+    flex-wrap: wrap;
+  }
+
+  .es-listHead__actions {
+    width: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .es-listHead .es-module__count strong {
+    font-size: 48px;
+  }
+}

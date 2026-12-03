@@ -49,7 +49,7 @@ export function ContestPage({
   }
 
   return (
-    <div className="es-page">
+    <div className="es-page es-contest" data-module={contest?.module}>
       <header className="es-hero es-hero--plain">
         <div className="es-hero__top">
           <div>

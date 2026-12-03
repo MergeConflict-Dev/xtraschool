@@ -1,5 +1,5 @@
 import type { BatchOut, SheetOut } from '@extraschool/api-client'
-import { Card, Pill, SlideOver, type PillTone } from '@extraschool/ui'
+import { Pill, SlideOver, type PillTone } from '@extraschool/ui'
 import { useState } from 'react'
 
 import { isActive, useBatch } from './useBatches'
@@ -55,9 +55,10 @@ export function Bundles({
 
   return (
     <>
-      <Card flush>
+      {/* Sits inside the entries card, under its own tab, which names it. */}
+      <div className="es-bundles">
         <table className="es-runs es-batches">
-          <caption className="es-panelHeading es-batches__caption">Uploaded bundles</caption>
+          <caption className="es-sr-only">Uploaded bundles</caption>
           <thead>
             <tr>
               <th scope="col">File</th>
@@ -125,7 +126,7 @@ export function Bundles({
             )}
           </tbody>
         </table>
-      </Card>
+      </div>
 
       <BatchDetail
         evaluationId={evaluationId}

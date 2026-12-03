@@ -1,5 +1,5 @@
 import type { LabelStudentOut } from '@extraschool/api-client'
-import { Card, Pager, SlideOver } from '@extraschool/ui'
+import { Card, SlideOver } from '@extraschool/ui'
 import { useState } from 'react'
 
 import { errorMessage } from '../api/client'
@@ -47,26 +47,27 @@ export function LabelCodes({
   const list = useLabelStudents(evaluationId, choice, q, page)
   const rows = list.data?.data ?? []
   const total = list.data?.meta?.total ?? 0
+  const pageCount = Math.max(1, Math.ceil(total / LABEL_STUDENT_PAGE_SIZE))
+  const first = total === 0 ? 0 : (page - 1) * LABEL_STUDENT_PAGE_SIZE + 1
+  const last = Math.min(page * LABEL_STUDENT_PAGE_SIZE, total)
 
   return (
     <>
-      <Card flush className="es-people es-codes">
-        <div className="es-people__head">
-          <h2 className="es-people__title">
+      <Card flush className="es-stu es-codes">
+        <div className="es-codesHead">
+          <h2>
             Students and their codes
-            {!list.isPending && <span className="es-people__count">{N.format(total)}</span>}
+            {!list.isPending && <span className="es-codesHead__count">{N.format(total)}</span>}
           </h2>
-          <div className="es-people__tools">
-            <div className="es-people__search">
-              <SearchBox
-                value={q}
-                onSearch={(value) => {
-                  setQ(value)
-                  setPage(1)
-                }}
-                placeholder="Name, REG NO or school"
-              />
-            </div>
+          <div className="es-codesHead__search">
+            <SearchBox
+              value={q}
+              onSearch={(value) => {
+                setQ(value)
+                setPage(1)
+              }}
+              placeholder="Search by name, reg no or school"
+            />
           </div>
         </div>
 
@@ -82,12 +83,11 @@ export function LabelCodes({
           </p>
         ) : (
           <div className="es-table-scroll" aria-busy={list.isFetching}>
-            <table className="es-runs es-studentsTable es-codes__table">
+            <table className="es-stuTable es-codes__table">
               <thead>
                 <tr>
                   <th scope="col">Code</th>
-                  <th scope="col">REG NO</th>
-                  <th scope="col">Name</th>
+                  <th scope="col">Student</th>
                   <th scope="col">Class</th>
                   <th scope="col">School</th>
                   <th scope="col">Coordinator</th>
@@ -102,32 +102,41 @@ export function LabelCodes({
                     <td>
                       <button
                         type="button"
-                        className="es-codes__thumb"
+                        className="es-codesThumb"
                         onClick={() => setOpened(row)}
                         aria-label={`Show ${row.name}'s code`}
                       >
-                        <img src={row.qr} alt="" width={44} height={44} />
+                        <img src={row.qr} alt="" width={32} height={32} />
                       </button>
                     </td>
-                    <td className="es-mono">{row.reg_no}</td>
-                    <td className="es-studentsTable__name">{row.name}</td>
-                    <td>{row.class_label}</td>
                     <td>
-                      <span className="es-studentsTable__school">{row.school}</span>
-                      <span className="es-muted es-studentsTable__state">{row.state}</span>
+                      <span className="es-stuTable__name">{row.name}</span>
+                      <span className="es-stuTable__sub es-mono">{row.reg_no}</span>
                     </td>
-                    <td>{row.coordinator ?? <span className="es-muted">—</span>}</td>
-                    <td className="es-studentsTable__action">
-                      <button type="button" className="es-linkBtn" onClick={() => setOpened(row)}>
+                    <td className="es-stuTable__class">{row.class_label}</td>
+                    <td>
+                      <span className="es-stuTable__main">{row.school}</span>
+                      <span className="es-stuTable__sub">{row.state}</span>
+                    </td>
+                    <td>
+                      {row.coordinator ? (
+                        <span className="es-stuTable__main">{row.coordinator}</span>
+                      ) : (
+                        <span className="es-muted">—</span>
+                      )}
+                    </td>
+                    <td className="es-stuTable__actions">
+                      <button type="button" className="es-codesView" onClick={() => setOpened(row)}>
                         View
                       </button>
                       {mayPrint && (
                         <a
-                          className="es-linkBtn"
+                          className="es-stuAction"
                           href={labelReprintUrl(evaluationId, row.reg_no)}
                           download
                           aria-label={`Print ${row.name}'s label`}
                         >
+                          <PrinterIcon />
                           Print label
                         </a>
                       )}
@@ -138,17 +147,33 @@ export function LabelCodes({
             </table>
           </div>
         )}
-      </Card>
 
-      {total > LABEL_STUDENT_PAGE_SIZE && (
-        <Pager
-          page={page}
-          pageSize={LABEL_STUDENT_PAGE_SIZE}
-          total={total}
-          itemLabel="students"
-          onPageChange={setPage}
-        />
-      )}
+        {total > 0 && (
+          <nav className="es-stuPager" aria-label="Pagination">
+            <p>
+              {N.format(first)} to {N.format(last)} of {N.format(total)} students
+            </p>
+            <div>
+              <button
+                type="button"
+                className="es-stuPager__btn"
+                disabled={page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="es-stuPager__btn"
+                disabled={page >= pageCount}
+                onClick={() => setPage(page + 1)}
+              >
+                Next
+              </button>
+            </div>
+          </nav>
+        )}
+      </Card>
 
       <SlideOver
         open={opened !== null}
@@ -191,5 +216,18 @@ export function LabelCodes({
         )}
       </SlideOver>
     </>
+  )
+}
+
+function PrinterIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }

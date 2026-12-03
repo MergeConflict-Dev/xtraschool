@@ -11,7 +11,7 @@ import { contestStepPath, contestSteps } from '../evaluations/contestSteps'
 import { EntryDetail } from '../evaluations/EntryDetail'
 import { EntryGrid, type Opened } from '../evaluations/EntryGrid'
 import { ENTRIES_KEY, isActive, useBatches, useUploadBatch } from '../evaluations/useBatches'
-import { useEntries, useEntryCounts, useEntryFilters } from '../evaluations/useEntries'
+import { KINDS, useEntries, useEntryCounts, useEntryFilters } from '../evaluations/useEntries'
 import { useEvaluation } from '../evaluations/useEvaluations'
 
 const N = new Intl.NumberFormat('en-IN')
@@ -39,6 +39,7 @@ export function EvaluationEntries() {
   const [progress, setProgress] = useState<{ name: string; fraction: number } | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const [opened, setOpened] = useState<Opened | null>(null)
+  const [over, setOver] = useState(false)
   const { filters, setFilter } = useEntryFilters()
   const reading = (batches.data?.data ?? []).some(isActive)
   const tiles = useEntries(evaluationId, filters, reading)
@@ -60,11 +61,19 @@ export function EvaluationEntries() {
     (role === 'admin' || role === 'organiser' || role === 'evaluator') && contest?.status === 'open'
   const handwriting = contest?.module === 'handwriting'
 
-  async function send(files: FileList | null) {
+  async function send(files: readonly File[]) {
     setFailure(null)
+    // A drop can carry anything; only PDFs are bundles.
+    const pdfs = files.filter(
+      (file) => file.type === 'application/pdf' || /\.pdf$/i.test(file.name),
+    )
+    if (pdfs.length < files.length) {
+      setFailure('Only PDF files can be uploaded as a bundle.')
+      if (pdfs.length === 0) return
+    }
     // One after another, in the order chosen: each is its own batch, and a
     // failure names the file it happened to.
-    for (const file of Array.from(files ?? [])) {
+    for (const file of pdfs) {
       setProgress({ name: file.name, fraction: 0 })
       try {
         await upload.mutateAsync({
@@ -102,9 +111,14 @@ export function EvaluationEntries() {
   }
 
   const rows = batches.data?.data ?? []
+  const pagesOf = new Map<string, number>(
+    rows.flatMap((batch): [string, number][] => (batch.pages ? [[batch.id, batch.pages]] : [])),
+  )
+  const kindCounts = counts.data?.data
+  const allEntries = kindCounts ? KINDS.reduce((sum, kind) => sum + kindCounts[kind], 0) : undefined
 
   return (
-    <div className="es-page">
+    <div className="es-page es-contest" data-module={contest?.module}>
       <header className="es-hero es-hero--plain">
         <div className="es-hero__top">
           <div>
@@ -115,8 +129,7 @@ export function EvaluationEntries() {
                   {contest.name}
                 </Link>
               )}{' '}
-              · Upload the scanner&apos;s PDF, then check what it made: every student&apos;s
-              submission, and the pages that need a person.
+              · Upload the scanner&apos;s PDF, then check what it made.
             </p>
           </div>
         </div>
@@ -133,41 +146,60 @@ export function EvaluationEntries() {
       />
 
       {mayUpload && (
-        <Card>
-          <h2 className="es-panelHeading">Upload a bundle</h2>
-          <div className="es-scan">
-            <div className="es-scan__pick">
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                multiple
-                disabled={progress !== null}
-                aria-label="Scanned PDF"
-                onChange={(event) => {
-                  void send(event.target.files)
-                  event.target.value = ''
-                }}
-              />
-              {progress && (
-                <div className="es-scan__progress" role="status">
-                  <span>
-                    {progress.fraction < 1
-                      ? `Sending ${progress.name}… ${Math.round(progress.fraction * 100)}%`
-                      : `${progress.name} sent. Queuing it to be read…`}
-                  </span>
-                  <span className="es-scan__bar" aria-hidden="true">
-                    <span style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
-                  </span>
-                </div>
-              )}
-              {failure && (
-                <p className="es-signin__failure" role="alert">
-                  {failure}
+        <Card className="es-bundleUp">
+          <div className="es-bundleUp__row">
+            <div
+              className="es-bundleUp__drop"
+              data-over={over || undefined}
+              onDragOver={(event) => {
+                event.preventDefault()
+                if (progress === null) setOver(true)
+              }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(event) => {
+                event.preventDefault()
+                setOver(false)
+                if (progress === null) void send(Array.from(event.dataTransfer.files))
+              }}
+            >
+              <svg
+                className="es-bundleUp__icon"
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" />
+              </svg>
+              <div className="es-bundleUp__text">
+                <h2 className="es-bundleUp__title">Upload a bundle</h2>
+                <p className="es-bundleUp__hint">
+                  Drop the scanner&apos;s PDF here, or choose it from this computer.
                 </p>
-              )}
+              </div>
+              <label className="es-btn es-btn--primary es-bundleUp__pick">
+                Choose PDF
+                <input
+                  type="file"
+                  className="es-sr-only"
+                  accept="application/pdf,.pdf"
+                  multiple
+                  disabled={progress !== null}
+                  aria-label="Scanned PDF"
+                  onChange={(event) => {
+                    void send(Array.from(event.target.files ?? []))
+                    event.target.value = ''
+                  }}
+                />
+              </label>
             </div>
-            <ul className="es-scan__tips">
-              <li>One PDF per bundle, as the scanner makes it — up to 600 pages or 200 MB.</li>
+            <ul className="es-bundleUp__tips">
+              <li>One PDF per bundle, as the scanner makes it. Up to 600 pages or 200 MB.</li>
               <li>Scan at 300 DPI, greyscale or colour. Avoid heavy compression.</li>
               {handwriting ? (
                 <li>
@@ -179,48 +211,75 @@ export function EvaluationEntries() {
               )}
             </ul>
           </div>
+          {progress && (
+            <div className="es-scan__progress es-bundleUp__progress" role="status">
+              <span>
+                {progress.fraction < 1
+                  ? `Sending ${progress.name}… ${Math.round(progress.fraction * 100)}%`
+                  : `${progress.name} sent. Queuing it to be read…`}
+              </span>
+              <span className="es-scan__bar" aria-hidden="true">
+                <span style={{ width: `${Math.round(progress.fraction * 100)}%` }} />
+              </span>
+            </div>
+          )}
+          {failure && (
+            <p className="es-signin__failure es-bundleUp__failure" role="alert">
+              {failure}
+            </p>
+          )}
         </Card>
       )}
 
-      <div className="es-viewSwitch" role="tablist" aria-label="View">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filters.view === 'entries'}
-          onClick={() => setFilter({ view: 'entries' })}
-        >
-          Entries
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filters.view === 'bundles'}
-          onClick={() => setFilter({ view: 'bundles' })}
-        >
-          Uploaded bundles
-          {batches.data && <span className="es-tabs__count">{N.format(rows.length)}</span>}
-        </button>
-      </div>
+      <Card flush className="es-entriesCard">
+        <div className="es-entTabs" role="tablist" aria-label="View">
+          <button
+            type="button"
+            role="tab"
+            className="es-entTabs__tab"
+            aria-selected={filters.view === 'entries'}
+            onClick={() => setFilter({ view: 'entries' })}
+          >
+            Entries
+            {allEntries !== undefined && (
+              <span className="es-entTabs__count">{N.format(allEntries)}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className="es-entTabs__tab"
+            aria-selected={filters.view === 'bundles'}
+            onClick={() => setFilter({ view: 'bundles' })}
+          >
+            Uploaded bundles
+            {batches.data && <span className="es-entTabs__count">{N.format(rows.length)}</span>}
+          </button>
+        </div>
 
-      {filters.view === 'bundles' ? (
-        <Bundles
-          evaluationId={evaluationId}
-          rows={rows}
-          pending={batches.isPending}
-          handwriting={handwriting}
-        />
-      ) : (
-        <EntryGrid
-          filters={filters}
-          setFilter={setFilter}
-          counts={counts.data?.data}
-          rows={tiles.data?.data ?? []}
-          total={tiles.data?.meta?.total ?? 0}
-          pending={tiles.isPending}
-          error={tiles.error}
-          onOpen={setOpened}
-        />
-      )}
+        {filters.view === 'bundles' ? (
+          <Bundles
+            evaluationId={evaluationId}
+            rows={rows}
+            pending={batches.isPending}
+            handwriting={handwriting}
+          />
+        ) : (
+          <EntryGrid
+            evaluationId={evaluationId}
+            filters={filters}
+            setFilter={setFilter}
+            counts={counts.data?.data}
+            rows={tiles.data?.data ?? []}
+            total={tiles.data?.meta?.total ?? 0}
+            pending={tiles.isPending}
+            error={tiles.error}
+            onOpen={setOpened}
+            mayChange={mayUpload}
+            pagesOf={pagesOf}
+          />
+        )}
+      </Card>
 
       <EntryDetail
         evaluationId={evaluationId}

@@ -65,6 +65,16 @@
   --mint: #9fd8c4;
   --mint-ink: #0e3b30;
 
+  /* --- peach: Drawing ------------------------------------------------ *
+   * A drawing contest wears peach, with rust as its accent: the current
+   * step, the progress bars, a selected row. Rust on peach-soft is 5.6:1. */
+  --peach: #f6c7a4;
+  --peach-soft: #fde8da;
+  --peach-wash: #fef5ee;
+  --peach-line: #f2cdb3;
+  --peach-ink: #4a1d06;
+  --rust: #c2410c;
+
   /* --- brand: logo accents, top-priority items ---------------------- */
   --brand: #ea580c;
   --brand2: #f97316;
@@ -154,6 +164,12 @@
   --acci: #c7d2fe;
   --aipill: #1e2140;
   --brands: #3a2412;
+  --peach: #5a2c12;
+  --peach-soft: #3a2214;
+  --peach-wash: #24170f;
+  --peach-line: #4d2a16;
+  --peach-ink: #fde8da;
+  --rust: #fb923c;
   --green: #86efac;
   --greens: #113228;
   --amber: #fcd34d;
@@ -191,6 +207,12 @@
     --acci: #c7d2fe;
     --aipill: #1e2140;
     --brands: #3a2412;
+    --peach: #5a2c12;
+    --peach-soft: #3a2214;
+    --peach-wash: #24170f;
+    --peach-line: #4d2a16;
+    --peach-ink: #fde8da;
+    --rust: #fb923c;
     --green: #86efac;
     --greens: #113228;
     --amber: #fcd34d;

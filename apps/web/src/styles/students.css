@@ -1,0 +1,551 @@
+/* Contest students screen: the Dec 2026 redesign (drawing in peach). */
+
+/* ------------------------------------------------------------ students
+ * One card: the status tabs along its top edge, the filters, a selection
+ * bar while anybody is ticked, the table, and the pager in its footer --
+ * so the count, the filter and the rows are read as one thing.
+ */
+
+.es-stu {
+  overflow: hidden;
+}
+
+.es-contest .es-stu,
+.es-contest .es-print {
+  margin-bottom: 14px;
+}
+
+.es-stuTabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 16px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+}
+
+.es-stuTabs__tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 14px 12px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.es-stuTabs__tab:hover {
+  color: var(--text);
+}
+
+.es-stuTabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--text);
+  color: var(--text);
+}
+
+.es-stuTabs__tab:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.es-stuTabs__count {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.es-stuTabs__count[data-warn] {
+  color: var(--brand);
+}
+
+.es-stuFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.es-stuFilters__search {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.es-stuFilters__search .es-search,
+.es-stuFilters__search input {
+  width: 100%;
+}
+
+.es-stuFilters .es-toolSelect {
+  height: 38px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.es-stuFilters .es-toolSelect select {
+  min-width: 128px;
+  max-width: 170px;
+  padding-right: 28px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%),
+    linear-gradient(135deg, currentcolor 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 52%,
+    calc(100% - 10px) 52%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* --------------------------------------------------- the selection bar */
+
+.es-stuSelection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--sunk, var(--surface-muted));
+}
+
+.es-stuSelection p {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.es-stuSelection__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.es-stuSelection__clear:hover {
+  color: var(--text);
+}
+
+.es-stuSelection__remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--red);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--dur-control, 160ms) ease;
+}
+
+.es-stuSelection__remove:hover {
+  background: var(--reds);
+}
+
+/* ------------------------------------------------------------ the table */
+
+.es-stuTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.es-stuTable th {
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--sunk, var(--surface-muted));
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.es-stuTable td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.es-stuTable th:first-child,
+.es-stuTable td:first-child {
+  padding-left: 16px;
+}
+
+.es-stuTable th:last-child,
+.es-stuTable td:last-child {
+  padding-right: 16px;
+}
+
+.es-stuTable tbody tr {
+  transition: background var(--dur-control, 160ms) ease;
+}
+
+.es-stuTable tbody tr:hover {
+  background: var(--hover);
+}
+
+.es-stuTable tbody tr[data-selected] {
+  background: var(--brands);
+}
+
+.es-stuTable__tick {
+  width: 36px;
+}
+
+.es-stuTable input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.es-stuTable input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.es-stuTable__name,
+.es-stuTable__main {
+  display: block;
+  color: var(--text);
+}
+
+.es-stuTable__name {
+  font-weight: 700;
+}
+
+.es-stuTable__sub {
+  display: block;
+  margin-top: 1px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.es-stuTable__class {
+  white-space: nowrap;
+}
+
+.es-stuTable__actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* The sheet's state as a dot and a word, not a coloured pill: in a long
+ * table of mostly "not received", a column of pills shouts. */
+.es-stuSheet {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.es-stuSheet::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.es-stuSheet[data-tone='missing'] {
+  color: var(--muted);
+}
+
+.es-stuSheet[data-tone='missing']::before {
+  border: 2px solid var(--brand);
+  width: 5px;
+  height: 5px;
+}
+
+.es-stuSheet[data-tone='received']::before {
+  background: var(--green);
+}
+
+.es-stuSheet[data-tone='duplicate'] {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.es-stuSheet[data-tone='duplicate']::before {
+  background: var(--red);
+}
+
+a.es-stuSheet:hover {
+  text-decoration: underline;
+}
+
+.es-stuAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.es-stuAction + .es-stuAction {
+  margin-left: 6px;
+}
+
+.es-stuAction:hover:not(:disabled) {
+  background: var(--brands);
+}
+
+.es-stuAction--danger {
+  color: var(--red);
+}
+
+.es-stuAction--danger:hover:not(:disabled) {
+  background: var(--reds);
+}
+
+.es-stuAction:disabled {
+  color: var(--faint);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.es-stuAction:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------ the pager */
+
+.es-stuPager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.es-stuPager p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-stuPager div {
+  display: flex;
+  gap: 4px;
+}
+
+.es-stuPager__btn {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.es-stuPager__btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.es-stuPager__btn:disabled {
+  color: var(--faint);
+  font-weight: 500;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------ QR labels
+ * The print panel: four choices, then what they come to -- a picture of a
+ * sheet of labels, the count, and the download.
+ */
+
+.es-print__choices {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (width <= 760px) {
+  .es-print__choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.es-print__result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 18px;
+  padding-top: 16px;
+}
+
+.es-print__sheet {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  width: 42px;
+  height: 56px;
+  padding: 4px;
+  border-radius: 4px;
+  background: var(--brands);
+}
+
+.es-print__sheet span {
+  border-radius: 1px;
+  background: var(--peach, var(--brand));
+}
+
+.es-contest:not([data-module='drawing']) .es-print__sheet span {
+  background: color-mix(in srgb, var(--brand) 35%, transparent);
+}
+
+.es-print__what {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.es-print__sheets {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.es-print__detail {
+  margin: 2px 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-print__what .es-check {
+  font-size: 12.5px;
+  color: var(--text2);
+}
+
+.es-print__what .es-check input {
+  accent-color: var(--brand);
+}
+
+.es-print__download {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.es-print .es-notice {
+  margin-top: 12px;
+}
+
+.es-print__role {
+  margin: 10px 0 0;
+}
+
+/* Students and their codes */
+
+.es-codesHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.es-codesHead h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.es-codesHead__count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.es-codesHead__search {
+  flex: 0 1 320px;
+  min-width: 200px;
+}
+
+.es-codesThumb {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: zoom-in;
+}
+
+.es-codesThumb img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+}
+
+.es-codesThumb:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.es-codesView {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.es-codesView:hover {
+  background: var(--hover);
+}
+
+a.es-stuAction {
+  text-decoration: none;
+}

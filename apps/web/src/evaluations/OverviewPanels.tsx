@@ -1,6 +1,7 @@
 import type { ActivityOut, DashboardOut } from '@extraschool/api-client'
 import { Card } from '@extraschool/ui'
 import { useQuery } from '@tanstack/react-query'
+import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
@@ -25,10 +26,10 @@ export function useContestOverview(evaluationId: string) {
 /**
  * PT-037: the rest of the Overview, under the step strip.
  *
- * What needs a person first, as cards that each go to the step that fixes
- * it; then how far each class has got; then the human check's rule and the
- * last things done. Every number comes from the step it summarises, so the
- * Overview cannot disagree with it.
+ * What needs a person first, as one banner per problem, each with the way
+ * to the step that fixes it; then the three stages every sheet goes
+ * through, and how far each class has got. Every number comes from the
+ * step it summarises, so the Overview cannot disagree with it.
  */
 export function OverviewPanels({ evaluationId }: { evaluationId: string }) {
   const overview = useContestOverview(evaluationId)
@@ -46,15 +47,20 @@ export function OverviewPanels({ evaluationId }: { evaluationId: string }) {
   return (
     <>
       <Attention evaluationId={evaluationId} data={data} />
-      <div className="es-ovGrid">
-        <Progress data={data} />
-        <div className="es-ovSide">
-          <CheckRule evaluationId={evaluationId} data={data} />
-          {data.recent && <Recent evaluationId={evaluationId} lines={data.recent} />}
-        </div>
-      </div>
+      <Progress evaluationId={evaluationId} data={data} />
     </>
   )
+}
+
+/**
+ * The last few things done, as one line at the foot of the page. Only an
+ * admin is sent the activity; for anybody else there is nothing to show.
+ */
+export function OverviewRecent({ evaluationId }: { evaluationId: string }) {
+  const overview = useContestOverview(evaluationId)
+  const lines = overview.data?.data.recent
+  if (!lines) return null
+  return <Recent evaluationId={evaluationId} lines={lines} />
 }
 
 // ---------------------------------------------------------- attention
@@ -149,25 +155,36 @@ function problems(evaluationId: string, data: DashboardOut): Problem[] {
   return list.filter((p) => p.count > 0)
 }
 
+/**
+ * One full-width banner per problem, worst-first as listed: a bold count
+ * and what it means, then the one button that goes to the fix. Banners
+ * rather than cards, because each is a sentence to read, not a figure to
+ * compare.
+ */
 function Attention({ evaluationId, data }: { evaluationId: string; data: DashboardOut }) {
   const list = problems(evaluationId, data)
   return (
-    <section className="es-ovAttention" aria-labelledby="ov-attention">
-      <h2 id="ov-attention" className="es-ovHeading">
-        Needs attention
-        {list.length > 0 && <span className="es-people__count">{list.length}</span>}
-      </h2>
+    <section className="es-ovBanners" aria-label="Needs attention">
       {list.length === 0 ? (
-        <p className="es-ovAllClear">Nothing needs attention. Every sheet is where it should be.</p>
+        <p className="es-ovBanner" data-tone="ok">
+          <CheckIcon />
+          <span className="es-ovBanner__text">
+            <strong>Nothing needs attention.</strong> Every sheet is where it should be.
+          </span>
+        </p>
       ) : (
-        <ul className="es-ovCards">
+        <ul className="es-ovBanners__list">
           {list.map((p) => (
-            <li key={p.key} className="es-ovCard" data-tone={p.tone}>
-              <span className="es-ovCard__count">{N.format(p.count)}</span>
-              <span className="es-ovCard__title">{p.title}</span>
-              <span className="es-ovCard__why">{p.why}</span>
-              <Link className="es-ovCard__go" to={p.to}>
-                {p.action} →
+            <li key={p.key} className="es-ovBanner" data-tone={p.tone}>
+              <WarnIcon />
+              <span className="es-ovBanner__text">
+                <strong>
+                  {N.format(p.count)} {p.title}.
+                </strong>{' '}
+                {p.why}
+              </span>
+              <Link className="es-btn es-btn--sm es-ovBanner__go" to={p.to}>
+                {p.action}
               </Link>
             </li>
           ))}
@@ -183,91 +200,139 @@ function pct(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0
 }
 
-function Progress({ data }: { data: DashboardOut }) {
+/**
+ * The three stages a sheet goes through, in order and joined by arrows,
+ * then every class as a tile: how many students, and one bar that shows
+ * received, marked and checked laid over each other against the class.
+ */
+function Progress({ evaluationId, data }: { evaluationId: string; data: DashboardOut }) {
   return (
     <Card className="es-ovProgress">
-      <h2 className="es-panelHeading">Progress</h2>
-      <dl className="es-ovKpis" role="group" aria-label="Progress of the contest">
-        <Kpi label="Sheets received" n={data.received} of={data.students} unit="of students" />
-        <Kpi label="Marked by the AI" n={data.marked} of={data.received} unit="of received" />
-        <Kpi label="Checked by a person" n={data.checked} of={data.marked} unit="of marked" />
-      </dl>
+      <h2 className="es-ovTitle">Progress</h2>
+      <ol className="es-ovStages" aria-label="Progress of the contest">
+        <Stage
+          n={1}
+          label="Sheets received"
+          value={data.received}
+          detail={`of ${N.format(data.students)}`}
+          fraction={pct(data.received, data.students)}
+        />
+        <Arrow />
+        <Stage
+          n={2}
+          label="Marked by the AI"
+          value={data.marked}
+          detail={`${pct(data.marked, data.received)}% of received`}
+          fraction={pct(data.marked, data.received)}
+        />
+        <Arrow />
+        <Stage
+          n={3}
+          label="Checked by a person"
+          value={data.checked}
+          detail={`${pct(data.checked, data.marked)}% of marked`}
+          fraction={pct(data.checked, data.marked)}
+          note={
+            data.in_check > 0 ? (
+              <Link className="es-ovStage__note" to={`/evaluations/${evaluationId}/human-check`}>
+                {N.format(data.in_check)} in the check · {N.format(data.attention.to_check)} left
+              </Link>
+            ) : undefined
+          }
+          title={checkRule(data)}
+        />
+      </ol>
 
-      <table className="es-ovClasses">
-        <caption className="es-sr-only">Progress by class</caption>
-        <thead>
-          <tr>
-            <th scope="col">Class</th>
-            <th scope="col" className="es-ovNum">
-              Students
-            </th>
-            <th scope="col">Received</th>
-            <th scope="col">Marked</th>
-            <th scope="col">Checked</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.by_class.map((c) => (
-            <tr key={c.label}>
-              <th scope="row">{c.label}</th>
-              <td className="es-ovNum">{N.format(c.students)}</td>
-              <td>
-                <Meter n={c.received} of={c.students} label={`${c.label} received`} />
-              </td>
-              <td>
-                <Meter n={c.marked} of={c.received} label={`${c.label} marked`} />
-              </td>
-              <td>
-                <Meter n={c.checked} of={c.marked} label={`${c.label} checked`} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {data.by_class.length > 0 && (
+        <>
+          <div className="es-ovClassHead">
+            <h3 className="es-ovSubtitle">By class · students and sheets received</h3>
+            <ul className="es-ovLegend" aria-hidden="true">
+              <li data-k="received">Received</li>
+              <li data-k="marked">Marked</li>
+              <li data-k="checked">Checked</li>
+            </ul>
+          </div>
+          <ul className="es-ovTiles" aria-label="Progress by class">
+            {data.by_class.map((c) => (
+              <li key={c.label} className="es-ovTile">
+                <span className="es-ovTile__name">{c.label}</span>
+                <span className="es-ovTile__n">{N.format(c.students)}</span>
+                <span
+                  className="es-ovTile__bar"
+                  role="meter"
+                  aria-label={`${c.label} received`}
+                  aria-valuemin={0}
+                  aria-valuemax={c.students}
+                  aria-valuenow={c.received}
+                  title={`Received ${N.format(c.received)} · marked ${N.format(c.marked)} · checked ${N.format(c.checked)}`}
+                >
+                  <span data-k="received" style={{ width: `${pct(c.received, c.students)}%` }} />
+                  <span data-k="marked" style={{ width: `${pct(c.marked, c.students)}%` }} />
+                  <span data-k="checked" style={{ width: `${pct(c.checked, c.students)}%` }} />
+                </span>
+                <span className="es-ovTile__of">
+                  {N.format(c.received)} / {N.format(c.students)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </Card>
   )
 }
 
-function Kpi({ label, n, of, unit }: { label: string; n: number; of: number; unit: string }) {
+function Stage({
+  n,
+  label,
+  value,
+  detail,
+  fraction,
+  note,
+  title,
+}: {
+  n: number
+  label: string
+  value: number
+  detail: string
+  fraction: number
+  note?: ReactNode
+  title?: string
+}) {
   return (
-    <div className="es-ovKpi">
-      <dt>{label}</dt>
-      <dd>
-        <strong>{N.format(n)}</strong>
-        <span className="es-muted">
-          {' '}
-          · {pct(n, of)}% {unit}
-        </span>
-        <span className="es-ovBar" aria-hidden="true">
-          <span style={{ width: `${pct(n, of)}%` }} />
-        </span>
-      </dd>
-    </div>
+    <li className="es-ovStage" title={title}>
+      <span className="es-ovStage__num" aria-hidden="true">
+        {n}
+      </span>
+      <span className="es-ovStage__label">{label}</span>
+      <span className="es-ovStage__value">
+        <strong>{N.format(value)}</strong> <span className="es-ovStage__detail">{detail}</span>
+      </span>
+      <span className="es-ovStage__bar" aria-hidden="true">
+        <span style={{ width: `${fraction}%` }} />
+      </span>
+      {note}
+    </li>
   )
 }
 
-function Meter({ n, of, label }: { n: number; of: number; label: string }) {
+function Arrow() {
   return (
-    <span className="es-ovMeter">
-      <span className="es-ovMeter__n">
-        {N.format(n)}
-        <span className="es-muted">/{N.format(of)}</span>
-      </span>
-      <span
-        className="es-ovBar"
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={of}
-        aria-valuenow={n}
-      >
-        <span style={{ width: `${pct(n, of)}%` }} />
-      </span>
-    </span>
+    <li className="es-ovStages__arrow" aria-hidden="true">
+      <svg viewBox="0 0 16 16" width="14" height="14">
+        <path
+          d="M3 8h10M9 4l4 4-4 4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </li>
   )
 }
-
-// -------------------------------------------------- check rule, recent
 
 const SCOPE: Record<string, string> = {
   class: 'per class',
@@ -275,54 +340,88 @@ const SCOPE: Record<string, string> = {
   overall: 'overall',
 }
 
-function CheckRule({ evaluationId, data }: { evaluationId: string; data: DashboardOut }) {
+/** The human check's rule, as a sentence: the third stage's tooltip. */
+function checkRule(data: DashboardOut): string {
   const r = data.rule
   const parts = [
     r.top_n > 0 ? `the top ${r.top_n} ${SCOPE[r.top_scope] ?? r.top_scope}` : null,
     r.include_flagged ? 'everything the AI flags' : null,
     r.sample_pct > 0 ? `a ${r.sample_pct}% sample of the rest` : null,
   ].filter(Boolean)
-  return (
-    <Card className="es-ovRule">
-      <h2 className="es-panelHeading">Human check</h2>
-      <p className="es-ovRule__text">
-        {parts.length > 0
-          ? `A person checks ${parts.join(', ')}.`
-          : 'No rule yet: nothing is put in front of a person.'}
-      </p>
-      <p className="es-ovRule__n">
-        <strong>{N.format(data.in_check)}</strong> in the check ·{' '}
-        <strong>{N.format(data.attention.to_check)}</strong> left
-      </p>
-      <Link className="es-linkBtn" to={`/evaluations/${evaluationId}/human-check`}>
-        Open human check
-      </Link>
-    </Card>
-  )
+  return parts.length > 0
+    ? `A person checks ${parts.join(', ')}.`
+    : 'No rule yet: nothing is put in front of a person.'
 }
+
+// ------------------------------------------------------------- recent
 
 function Recent({ evaluationId, lines }: { evaluationId: string; lines: ActivityOut[] }) {
   return (
-    <Card className="es-ovRecent">
-      <h2 className="es-panelHeading">Recent activity</h2>
+    <section className="es-ovFoot" aria-labelledby="ov-recent">
+      <h2 id="ov-recent" className="es-ovFoot__title">
+        Recent activity
+      </h2>
       {lines.length === 0 ? (
-        <p className="es-muted">Nothing done yet.</p>
+        <p className="es-ovFoot__none">Nothing done yet.</p>
       ) : (
-        <ol className="es-ovRecent__list">
-          {lines.map((line) => (
+        <ol className="es-ovFoot__list">
+          {lines.slice(0, 3).map((line) => (
             <li key={line.id}>
-              <span className="es-ovRecent__what">
-                <strong>{line.actor_name}</strong> · {line.what}
-                {line.target ? ` · ${line.target}` : ''}
-              </span>
-              <span className="es-muted es-ovRecent__when">{WHEN.format(new Date(line.at))}</span>
+              <span className="es-ovFoot__what">{line.what}</span>
+              {line.target ? <Fragment> · {line.target}</Fragment> : null} · {line.actor_name} ·{' '}
+              <time dateTime={line.at}>{WHEN.format(new Date(line.at))}</time>
             </li>
           ))}
         </ol>
       )}
-      <Link className="es-linkBtn" to={`/evaluations/${evaluationId}/audit`}>
+      <Link className="es-ovFoot__all" to={`/evaluations/${evaluationId}/audit`}>
         See all in Audit
       </Link>
-    </Card>
+    </section>
+  )
+}
+
+// -------------------------------------------------------------- icons
+
+function WarnIcon() {
+  return (
+    <svg
+      className="es-ovBanner__icon"
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+    >
+      <path
+        d="M8 2.2 14.5 13.5h-13L8 2.2Z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M8 6.5v3.2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="8" cy="11.6" r="0.8" fill="currentColor" />
+    </svg>
+  )
+}
+
+function CheckIcon() {
+  return (
+    <svg
+      className="es-ovBanner__icon"
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      aria-hidden="true"
+    >
+      <path
+        d="M3.5 8.5l3 3 6-7"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
