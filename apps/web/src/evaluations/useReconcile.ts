@@ -1,8 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { api } from '../api/client'
+import { OVERVIEW_KEY } from './OverviewPanels'
+import { ENTRIES_KEY } from './useBatches'
+import { FOLDERS_KEY, LABELS_KEY } from './useEvaluations'
 
 /**
  * Every reconcile and students query starts here, so a master upload or an
@@ -116,6 +119,29 @@ export function useStudents(evaluationId: string, filters: StudentFilters) {
         ...filterParams(filters),
       }),
     placeholderData: (previous) => previous,
+  })
+}
+
+/**
+ * Take students out of the master: all of the ids, or none. Organiser and
+ * Admin only (students:remove); a 409 says how many already have sheets.
+ *
+ * Every count of students moves with it: the list and the reconcile totals
+ * (both under RECONCILE_KEY), the Overview, the folder tree's counts, the
+ * label selections and the student search on Entries.
+ */
+export function useRemoveStudents(evaluationId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      api.evaluation.removeStudents({ evaluationId, requestBody: { ids } }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [...RECONCILE_KEY, evaluationId] })
+      await queryClient.invalidateQueries({ queryKey: [...OVERVIEW_KEY, evaluationId] })
+      await queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
+      await queryClient.invalidateQueries({ queryKey: LABELS_KEY })
+      await queryClient.invalidateQueries({ queryKey: [...ENTRIES_KEY, evaluationId] })
+    },
   })
 }
 

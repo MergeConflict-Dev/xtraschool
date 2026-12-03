@@ -91,13 +91,16 @@ const STUDENTS = [
   }),
 ]
 
-function render(route: string, { roles = ['organiser'], summary = SUMMARY } = {}) {
+function render(
+  route: string,
+  { roles = ['organiser'], summary = SUMMARY, students = STUDENTS } = {},
+) {
   signedInAs(aUser({ roles: roles as never }))
   vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({ data: CONTEST, meta: META })
   vi.spyOn(api.evaluation, 'reconcileSummary').mockResolvedValue({ data: summary, meta: META })
   const listStudents = vi.spyOn(api.evaluation, 'listStudents').mockResolvedValue({
-    data: STUDENTS,
-    meta: { request_id: null, total: STUDENTS.length, has_more: false, next_cursor: null },
+    data: students,
+    meta: { request_id: null, total: students.length, has_more: false, next_cursor: null },
   })
   renderApp(
     <Routes>
@@ -177,6 +180,33 @@ describe('reconcile (PT-016)', () => {
     })
     expect(await screen.findByText(/Upload the student master/)).toBeInTheDocument()
   })
+
+  it('pages through the schools, eight at a time, and narrows to one state', async () => {
+    const schools = Array.from({ length: 10 }, (_, i) => ({
+      state: i < 7 ? 'KARNATAKA' : 'TAMIL NADU',
+      school: `SCHOOL ${String(i + 1).padStart(2, '0')}`,
+      students: 5,
+      received: 0,
+      missing: 5,
+    }))
+    render('/evaluations/e-1/reconcile', { summary: { ...SUMMARY, by_school: schools } })
+    const user = userEvent.setup()
+
+    expect(await screen.findByText('Showing 1 to 8 of 10 schools')).toBeInTheDocument()
+    expect(screen.getByText('SCHOOL 08')).toBeInTheDocument()
+    expect(screen.queryByText('SCHOOL 09')).toBeNull()
+    // A state's line counts all its schools, wherever the page breaks.
+    const tamil = screen.getByText('TAMIL NADU', { selector: 'th' }).closest('tr') as HTMLElement
+    expect(within(tamil).getByRole('link', { name: '15 missing' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByText('SCHOOL 09')).toBeInTheDocument()
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'State' }), 'KARNATAKA')
+    expect(screen.getByText('Showing 1 to 7 of 7 schools')).toBeInTheDocument()
+    expect(screen.queryByText('SCHOOL 09')).toBeNull()
+  })
 })
 
 describe('students (PT-007)', () => {
@@ -184,7 +214,7 @@ describe('students (PT-007)', () => {
     render('/evaluations/e-1/students')
 
     const missing = (await screen.findByText('RIYA K')).closest('tr') as HTMLElement
-    expect(within(missing).getByText('Missing')).toBeInTheDocument()
+    expect(within(missing).getByText('Not received')).toBeInTheDocument()
     const twice = screen.getByText('NILA S').closest('tr') as HTMLElement
     expect(within(twice).getByRole('link', { name: '2 — duplicate' })).toHaveAttribute(
       'href',
@@ -255,6 +285,99 @@ describe('students (PT-007)', () => {
     render('/evaluations/e-1/students', { roles: ['viewer'] })
     await screen.findByText('RIYA K')
     expect(screen.queryByRole('button', { name: 'Upload student master' })).toBeNull()
+  })
+})
+
+describe('removing students', () => {
+  const WITHOUT_SHEETS = [
+    ...STUDENTS,
+    aStudent({ id: 's-4', reg_no: 'ADW1004', name: 'KAVIN R', entries: 0 }),
+  ]
+
+  it('removes the ticked students, after asking', async () => {
+    const remove = vi
+      .spyOn(api.evaluation, 'removeStudents')
+      .mockResolvedValue({ data: { removed: 2 }, meta: META })
+    render('/evaluations/e-1/students', { students: WITHOUT_SHEETS })
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByLabelText('Select RIYA K'))
+    await user.click(screen.getByLabelText('Select KAVIN R'))
+    expect(screen.getByText('2 students selected')).toBeInTheDocument()
+    expect(screen.getByText('RIYA K').closest('tr')).toHaveAttribute('data-selected', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Remove 2 students' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Remove 2 students?')
+    expect(dialog).toHaveTextContent(/cannot be removed until that sheet is removed/)
+    await user.click(within(dialog).getByRole('button', { name: 'Remove 2 students' }))
+
+    await waitFor(() =>
+      expect(remove).toHaveBeenCalledWith({
+        evaluationId: 'e-1',
+        requestBody: { ids: ['s-3', 's-4'] },
+      }),
+    )
+    await waitFor(() => expect(screen.queryByText('2 students selected')).toBeNull())
+  })
+
+  it('removes one from its row, by name', async () => {
+    const remove = vi
+      .spyOn(api.evaluation, 'removeStudents')
+      .mockResolvedValue({ data: { removed: 1 }, meta: META })
+    render('/evaluations/e-1/students')
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Remove RIYA K' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Remove RIYA K?')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove student' }))
+    await waitFor(() =>
+      expect(remove).toHaveBeenCalledWith({ evaluationId: 'e-1', requestBody: { ids: ['s-3'] } }),
+    )
+  })
+
+  /** Their drawing would go with them, so the sheet is removed first, from Entries. */
+  it('cannot tick or remove a student whose sheet has arrived', async () => {
+    render('/evaluations/e-1/students')
+    expect(await screen.findByLabelText('Select DHANISH A')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove NILA S' })).toBeDisabled()
+    // Select-all takes only the one without a sheet.
+    await userEvent.setup().click(screen.getByLabelText(/Select every student on this page/))
+    expect(screen.getByText('1 student selected')).toBeInTheDocument()
+  })
+
+  it('says why when the API refuses', async () => {
+    vi.spyOn(api.evaluation, 'removeStudents').mockRejectedValue(
+      new Error('Two of them have sheets.'),
+    )
+    const said = vi.spyOn(toast, 'error')
+    render('/evaluations/e-1/students')
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Remove RIYA K' }))
+    await user.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Remove student',
+      }),
+    )
+    await waitFor(() => expect(said).toHaveBeenCalled())
+  })
+
+  it('offers no ticks or removal to a viewer', async () => {
+    render('/evaluations/e-1/students', { roles: ['viewer'] })
+    await screen.findByText('RIYA K')
+    expect(screen.queryByLabelText('Select RIYA K')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove RIYA K' })).toBeNull()
+  })
+
+  /** An evaluator uploads sheets and prints labels; taking a child out is not theirs. */
+  it('offers an evaluator uploads, but no removal', async () => {
+    render('/evaluations/e-1/students', { roles: ['evaluator'] })
+    await screen.findByText('RIYA K')
+    expect(screen.getByRole('button', { name: 'Upload student master' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Select RIYA K')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Remove RIYA K' })).toBeNull()
   })
 })
 

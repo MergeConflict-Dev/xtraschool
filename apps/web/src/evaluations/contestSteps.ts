@@ -3,10 +3,9 @@ import { EVALUATION_STEPS, type Step } from '@extraschool/ui'
 /**
  * The step strip for one contest, with the steps that exist made reachable.
  *
- * `evaluationSteps` in the UI package marks every step before the current
- * one as done, which would tick Setup and Students on the labels page when
- * neither has been built. Here a step is current, reachable or not yet
- * built -- which is the true picture.
+ * Every step before the current one is ticked, as the path a contest walks:
+ * the strip says where you are and what is behind you. Every step now has a
+ * screen, so a step without a route is the only one left unreachable.
  */
 const ROUTES: Partial<Record<(typeof EVALUATION_STEPS)[number], string>> = {
   Overview: '',
@@ -23,10 +22,11 @@ const ROUTES: Partial<Record<(typeof EVALUATION_STEPS)[number], string>> = {
 }
 
 export function contestSteps(current: (typeof EVALUATION_STEPS)[number]): Step[] {
-  return EVALUATION_STEPS.map((label) => ({
+  const here = EVALUATION_STEPS.indexOf(current)
+  return EVALUATION_STEPS.map((label, index) => ({
     key: label,
     label,
-    state: label === current ? 'current' : 'upcoming',
+    state: index < here ? 'done' : index === here ? 'current' : 'upcoming',
     disabled: label !== current && ROUTES[label] === undefined,
   }))
 }

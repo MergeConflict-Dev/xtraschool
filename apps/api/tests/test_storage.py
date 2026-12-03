@@ -24,6 +24,7 @@ from extraschool_api.services.storage import (
     GcsObjectStore,
     UnsupportedContentType,
     entry_key,
+    evaluation_prefix,
     export_key,
     safe_filename,
     word_audio_key,
@@ -159,6 +160,85 @@ class TestFilenames:
 
     def test_a_very_long_name_is_cut(self) -> None:
         assert len(safe_filename("x" * 500)) == 120
+
+
+# ------------------------------------------------------------------ deleting
+
+
+@dataclass
+class ListedBlob:
+    name: str
+
+
+@dataclass
+class DeletingBucket:
+    """Lists by prefix and deletes, from a set of names."""
+
+    names: set[str]
+    calls: int = 0
+
+    def blob(self, name: str) -> ListedBlob:
+        return ListedBlob(name)
+
+    def list_blobs(self, *, prefix: str) -> list[ListedBlob]:
+        return [ListedBlob(name) for name in sorted(self.names) if name.startswith(prefix)]
+
+    def delete_blobs(self, blobs: list[ListedBlob], *, on_error: Any) -> None:
+        self.calls += 1
+        for blob in blobs:
+            if blob.name in self.names:
+                self.names.remove(blob.name)
+            else:
+                on_error(blob)
+
+
+class TestDeletingAContestsFiles:
+    def _store(self, settings: Settings, names: set[str]) -> tuple[GcsObjectStore, DeletingBucket]:
+        bucket = DeletingBucket(names)
+        store = GcsObjectStore(
+            settings=settings,
+            bucket=bucket,
+            signer_email="es-staging-api@example.iam.gserviceaccount.com",
+            access_token=CountingToken(),
+        )
+        return store, bucket
+
+    def test_it_deletes_one_contest_and_nothing_else(self, settings: Settings) -> None:
+        mine, theirs = uuid4(), uuid4()
+        names = {
+            entry_key(mine, uuid4(), uuid4(), variant="original", content_type="image/png"),
+            export_key(mine, uuid4(), fmt="xlsx"),
+            f"evaluations/{mine}/batches/{uuid4()}/source.pdf",
+            export_key(theirs, uuid4(), fmt="pdf"),
+            f"words/{uuid4()}/{HASH}.mp3",
+        }
+        store, bucket = self._store(settings, set(names))
+
+        assert store.delete_prefix(evaluation_prefix(mine)) == 3
+        assert all(str(mine) not in name for name in bucket.names)
+        assert len(bucket.names) == 2
+        # Run again, as a retried task would: nothing left, nothing wrong.
+        assert store.delete_prefix(evaluation_prefix(mine)) == 0
+
+    def test_it_deletes_in_chunks(self, settings: Settings) -> None:
+        contest = uuid4()
+        names = {f"evaluations/{contest}/batches/b/pages/{n:04}.jpg" for n in range(1, 1201)}
+        store, bucket = self._store(settings, names)
+        assert store.delete_prefix(evaluation_prefix(contest)) == 1200
+        assert bucket.calls == 3
+        assert bucket.names == set()
+
+    @pytest.mark.parametrize(
+        "prefix",
+        ["", "evaluations/", "words/", f"evaluations/{UUID(int=1)}", "evaluations/../"],
+    )
+    def test_it_refuses_anything_wider_than_one_contest(
+        self, settings: Settings, prefix: str
+    ) -> None:
+        store, bucket = self._store(settings, {f"evaluations/{UUID(int=1)}/x", "words/y"})
+        with pytest.raises(ValueError, match="refusing"):
+            store.delete_prefix(prefix)
+        assert len(bucket.names) == 2
 
 
 # ------------------------------------------------------------------- signing

@@ -1,6 +1,6 @@
 import type { StudentRowOut } from '@extraschool/api-client'
-import { Button, Card, Pager, Pill } from '@extraschool/ui'
-import { useState } from 'react'
+import { Button, Card, ConfirmModal, toast } from '@extraschool/ui'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { errorMessage } from '../api/client'
@@ -10,15 +10,16 @@ import { ContestPage } from '../evaluations/ContestPage'
 import { UploadMaster } from '../evaluations/UploadMaster'
 import { UploadStudentSheets, type UploadFor } from '../evaluations/UploadStudentSheets'
 import {
-  STATUSES,
   STATUS_LABEL,
+  STATUSES,
   STUDENT_PAGE_SIZE,
   STUDENT_SORTS,
   studentsCsvUrl,
+  type StudentSort,
   useReconcile,
+  useRemoveStudents,
   useStudentFilters,
   useStudents,
-  type StudentSort,
 } from '../evaluations/useReconcile'
 
 const N = new Intl.NumberFormat('en-IN')
@@ -28,6 +29,11 @@ const N = new Intl.NumberFormat('en-IN')
  *
  * Reconcile's "missing" numbers open this page filtered, and the filtered
  * list downloads as a CSV for whoever has to chase it.
+ *
+ * Students can be taken out of the master here, one or a ticked handful
+ * at a time: a child entered twice, or one who is not sitting. Only those
+ * whose sheet has not arrived; a received sheet is removed first, from
+ * Entries, so a drawing is never lost as a side effect.
  */
 export function EvaluationStudents() {
   const { evaluationId = '' } = useParams()
@@ -36,6 +42,9 @@ export function EvaluationStudents() {
   const [uploadFor, setUploadFor] = useState<UploadFor | null>(null)
   const { filters } = useStudentFilters()
   const mayUpload = role === 'admin' || role === 'organiser' || role === 'evaluator'
+  // Removing a child from the master is an organiser's decision, as ending a
+  // contest is: an evaluator uploads and prints, and does not take anyone out.
+  const mayRemove = role === 'admin' || role === 'organiser'
 
   return (
     <ContestPage
@@ -61,6 +70,7 @@ export function EvaluationStudents() {
           <Body
             evaluationId={evaluationId}
             onUpload={mayUpload && contest.status === 'open' ? setUploadFor : null}
+            mayRemove={mayRemove && contest.status === 'open'}
           />
           {mayUpload && contest.status === 'open' && (
             <UploadStudentSheets
@@ -86,16 +96,23 @@ export function EvaluationStudents() {
 function Body({
   evaluationId,
   onUpload,
+  mayRemove,
 }: {
   evaluationId: string
   /** Null when this person, or this contest, takes no uploads. */
   onUpload: ((student: UploadFor) => void) | null
+  mayRemove: boolean
 }) {
   const { filters, setFilter, reset } = useStudentFilters()
   const summary = useReconcile(evaluationId).data?.data
   const list = useStudents(evaluationId, filters)
+  const remove = useRemoveStudents(evaluationId)
   const rows = list.data?.data ?? []
   const total = list.data?.meta?.total ?? 0
+  // Ticked students, kept across pages and filters by id, with their names
+  // so the confirmation can say who goes when it is one.
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
+  const [confirming, setConfirming] = useState<ReadonlyMap<string, string> | null>(null)
   const filtered =
     filters.q !== '' ||
     filters.state !== null ||
@@ -114,89 +131,155 @@ function Body({
     duplicate: summary.duplicates,
   }
 
+  // Only a student with no sheet can go, so only they can be ticked.
+  const removable = rows.filter((row) => row.entries === 0)
+  const allTicked = removable.length > 0 && removable.every((row) => selected.has(row.id))
+  const someTicked = removable.some((row) => selected.has(row.id))
+
+  function toggle(row: StudentRowOut) {
+    const next = new Map(selected)
+    if (next.has(row.id)) next.delete(row.id)
+    else next.set(row.id, row.name)
+    setSelected(next)
+  }
+
+  function toggleAll() {
+    const next = new Map(selected)
+    for (const row of removable) {
+      if (allTicked) next.delete(row.id)
+      else next.set(row.id, row.name)
+    }
+    setSelected(next)
+  }
+
+  async function confirmRemove() {
+    if (!confirming) return
+    const ids = [...confirming.keys()]
+    try {
+      await remove.mutateAsync([...ids])
+      toast.success(
+        ids.length === 1
+          ? `${[...confirming.values()][0] ?? 'The student'} is out of the master.`
+          : `${N.format(ids.length)} students are out of the master.`,
+      )
+      const next = new Map(selected)
+      for (const id of ids) next.delete(id)
+      setSelected(next)
+    } catch (error) {
+      toast.error(errorMessage(error, 'The students could not be removed. Try again.'))
+    } finally {
+      setConfirming(null)
+    }
+  }
+
+  const pageCount = Math.max(1, Math.ceil(total / STUDENT_PAGE_SIZE))
+  const first = total === 0 ? 0 : (filters.page - 1) * STUDENT_PAGE_SIZE + 1
+  const last = Math.min(filters.page * STUDENT_PAGE_SIZE, total)
+  const going = confirming?.size ?? 0
+  const onlyName = going === 1 ? [...(confirming?.values() ?? [])][0] : undefined
+
   return (
     <>
-      <div className="es-tabs" role="tablist" aria-label="Sheet status">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={filters.status === null}
-          className="es-tabs__tab"
-          onClick={() => setFilter({ status: null })}
-        >
-          All
-          {summary && <span className="es-tabs__count">{N.format(summary.students)}</span>}
-        </button>
-        {STATUSES.map((status) => (
+      <Card flush className="es-stu">
+        <div className="es-stuTabs" role="tablist" aria-label="Sheet status">
           <button
-            key={status}
             type="button"
             role="tab"
-            aria-selected={filters.status === status}
-            className="es-tabs__tab"
-            onClick={() => setFilter({ status })}
+            aria-selected={filters.status === null}
+            className="es-stuTabs__tab"
+            onClick={() => setFilter({ status: null })}
           >
-            {STATUS_LABEL[status]}
-            {counts && (
-              <span
-                className="es-tabs__count"
-                data-warn={(status !== 'received' && counts[status] > 0) || undefined}
-              >
-                {N.format(counts[status])}
-              </span>
-            )}
+            All
+            {summary && <span className="es-stuTabs__count">{N.format(summary.students)}</span>}
           </button>
-        ))}
-      </div>
+          {STATUSES.map((status) => (
+            <button
+              key={status}
+              type="button"
+              role="tab"
+              aria-selected={filters.status === status}
+              className="es-stuTabs__tab"
+              onClick={() => setFilter({ status })}
+            >
+              {STATUS_LABEL[status]}
+              {counts && (
+                <span
+                  className="es-stuTabs__count"
+                  data-warn={(status !== 'received' && counts[status] > 0) || undefined}
+                >
+                  {N.format(counts[status])}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
 
-      <Card flush className="es-people">
-        <div className="es-people__head">
-          <h2 className="es-people__title">
-            Students
-            {!list.isPending && <span className="es-people__count">{N.format(total)}</span>}
-          </h2>
-          <div className="es-people__tools">
-            <div className="es-people__search">
-              <SearchBox
-                value={filters.q}
-                onSearch={(value) => setFilter({ q: value })}
-                placeholder="Name, REG NO or school"
-              />
-            </div>
-            <Choose
-              label="State"
-              value={filters.state ?? ''}
-              onChange={(value) => setFilter({ state: value || null })}
-              options={[['', 'Every state'], ...states.map((s): [string, string] => [s, s])]}
-            />
-            <Choose
-              label="School"
-              value={filters.school ?? ''}
-              onChange={(value) => setFilter({ school: value || null })}
-              options={[
-                ['', 'Every school'],
-                ...schools.map((r): [string, string] => [r.school, r.school]),
-              ]}
-            />
-            <Choose
-              label="Coordinator"
-              value={filters.coordinator ?? '\u0000'}
-              onChange={(value) => setFilter({ coordinator: value === '\u0000' ? null : value })}
-              options={[
-                ['\u0000', 'Every coordinator'],
-                ...[...new Set(coordinators.map((r) => r.coordinator ?? ''))].map(
-                  (c): [string, string] => [c, c || 'No coordinator'],
-                ),
-              ]}
-            />
-            <Choose
-              label="Sort"
-              value={filters.sort}
-              onChange={(value) => setFilter({ sort: value as StudentSort })}
-              options={STUDENT_SORTS.map((s): [string, string] => [s.value, s.label])}
+        <div className="es-stuFilters">
+          <div className="es-stuFilters__search">
+            <SearchBox
+              value={filters.q}
+              onSearch={(value) => setFilter({ q: value })}
+              placeholder="Search by name, reg no or school"
             />
           </div>
+          <Choose
+            label="State"
+            value={filters.state ?? ''}
+            onChange={(value) => setFilter({ state: value || null })}
+            options={[['', 'All states'], ...states.map((s): [string, string] => [s, s])]}
+          />
+          <Choose
+            label="School"
+            value={filters.school ?? ''}
+            onChange={(value) => setFilter({ school: value || null })}
+            options={[
+              ['', 'All schools'],
+              ...schools.map((r): [string, string] => [r.school, r.school]),
+            ]}
+          />
+          <Choose
+            label="Coordinator"
+            value={filters.coordinator ?? NONE}
+            onChange={(value) => setFilter({ coordinator: value === NONE ? null : value })}
+            options={[
+              [NONE, 'All coordinators'],
+              ...[...new Set(coordinators.map((r) => r.coordinator ?? ''))].map(
+                (c): [string, string] => [c, c || 'No coordinator'],
+              ),
+            ]}
+          />
+          <Choose
+            label="Sort"
+            value={filters.sort}
+            onChange={(value) => setFilter({ sort: value as StudentSort })}
+            options={STUDENT_SORTS.map((s): [string, string] => [s.value, s.label])}
+          />
         </div>
+
+        {mayRemove && selected.size > 0 && (
+          <div className="es-stuSelection">
+            <p role="status">
+              <strong>
+                {N.format(selected.size)} {selected.size === 1 ? 'student' : 'students'} selected
+              </strong>
+              <button
+                type="button"
+                className="es-stuSelection__clear"
+                onClick={() => setSelected(new Map())}
+              >
+                Clear
+              </button>
+            </p>
+            <button
+              type="button"
+              className="es-stuSelection__remove"
+              onClick={() => setConfirming(new Map(selected))}
+            >
+              <TrashIcon />
+              Remove {N.format(selected.size)} {selected.size === 1 ? 'student' : 'students'}
+            </button>
+          </div>
+        )}
 
         {list.isError ? (
           <p className="es-notice es-people__notice" role="alert">
@@ -218,97 +301,250 @@ function Body({
             )}
           </p>
         ) : (
-          <div className="es-table-scroll">
-            <table className="es-runs es-studentsTable">
+          <div className="es-table-scroll" aria-busy={list.isFetching}>
+            <table className="es-stuTable">
               <thead>
                 <tr>
-                  <th scope="col">REG NO</th>
-                  <th scope="col">Name</th>
+                  {mayRemove && (
+                    <th scope="col" className="es-stuTable__tick">
+                      <HeaderTick
+                        checked={allTicked}
+                        mixed={someTicked && !allTicked}
+                        disabled={removable.length === 0}
+                        onChange={toggleAll}
+                      />
+                    </th>
+                  )}
+                  <th scope="col">Student</th>
                   <th scope="col">Class</th>
                   <th scope="col">School</th>
                   <th scope="col">Coordinator</th>
                   <th scope="col">Sheet</th>
-                  {onUpload && (
+                  {(onUpload !== null || mayRemove) && (
                     <th scope="col">
-                      <span className="es-sr-only">Upload</span>
+                      <span className="es-sr-only">Actions</span>
                     </th>
                   )}
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <Row key={row.id} evaluationId={evaluationId} row={row} onUpload={onUpload} />
+                  <Row
+                    key={row.id}
+                    evaluationId={evaluationId}
+                    row={row}
+                    onUpload={onUpload}
+                    ticked={selected.has(row.id)}
+                    onTick={mayRemove ? () => toggle(row) : null}
+                    onRemove={mayRemove ? () => setConfirming(new Map([[row.id, row.name]])) : null}
+                  />
                 ))}
               </tbody>
             </table>
           </div>
         )}
+
+        {total > 0 && (
+          <nav className="es-stuPager" aria-label="Pagination">
+            <p>
+              {N.format(first)} to {N.format(last)} of {N.format(total)} students
+            </p>
+            <div>
+              <button
+                type="button"
+                className="es-stuPager__btn"
+                disabled={filters.page <= 1}
+                onClick={() => setFilter({ page: filters.page - 1 })}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="es-stuPager__btn"
+                disabled={filters.page >= pageCount}
+                onClick={() => setFilter({ page: filters.page + 1 })}
+              >
+                Next
+              </button>
+            </div>
+          </nav>
+        )}
       </Card>
 
-      {total > STUDENT_PAGE_SIZE && (
-        <Pager
-          page={filters.page}
-          pageSize={STUDENT_PAGE_SIZE}
-          total={total}
-          itemLabel="students"
-          onPageChange={(page) => setFilter({ page })}
-        />
-      )}
+      <ConfirmModal
+        open={confirming !== null}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => void confirmRemove()}
+        loading={remove.isPending}
+        destructive
+        title={onlyName ? `Remove ${onlyName}?` : `Remove ${N.format(going)} students?`}
+        message={
+          <>
+            {going === 1 ? 'This student comes' : 'These students come'} out of this contest&apos;s
+            student master. Uploading the master again brings them back. A student whose sheet has
+            arrived cannot be removed until that sheet is removed, from Entries.
+          </>
+        }
+        confirmLabel={going === 1 ? 'Remove student' : `Remove ${N.format(going)} students`}
+      />
     </>
   )
 }
+
+/** The coordinator select's "anyone" value: "" already means "no coordinator". */
+const NONE = '\u0000'
 
 function Row({
   evaluationId,
   row,
   onUpload,
+  ticked,
+  onTick,
+  onRemove,
 }: {
   evaluationId: string
   row: StudentRowOut
   onUpload: ((student: UploadFor) => void) | null
+  ticked: boolean
+  /** Null when this person cannot remove students. */
+  onTick: (() => void) | null
+  onRemove: (() => void) | null
 }) {
   const toEntries = `/evaluations/${evaluationId}/entries?q=${encodeURIComponent(row.reg_no)}`
+  const hasSheet = row.entries > 0
+  const why = 'Their sheet has arrived. Remove it from Entries first.'
   return (
-    <tr>
-      <td className="es-mono">{row.reg_no}</td>
-      <td className="es-studentsTable__name">{row.name}</td>
-      <td>{row.class_label}</td>
+    <tr data-selected={ticked || undefined}>
+      {onTick && (
+        <td className="es-stuTable__tick">
+          <input
+            type="checkbox"
+            checked={ticked}
+            onChange={onTick}
+            disabled={hasSheet}
+            aria-label={`Select ${row.name}`}
+            title={hasSheet ? why : undefined}
+          />
+        </td>
+      )}
       <td>
-        <span className="es-studentsTable__school">{row.school}</span>
-        <span className="es-muted es-studentsTable__state">{row.state}</span>
+        <span className="es-stuTable__name">{row.name}</span>
+        <span className="es-stuTable__sub es-mono">{row.reg_no}</span>
+      </td>
+      <td className="es-stuTable__class">{row.class_label}</td>
+      <td>
+        <span className="es-stuTable__main">{row.school}</span>
+        <span className="es-stuTable__sub">{row.state}</span>
       </td>
       <td>
-        {row.coordinator ?? <span className="es-muted">—</span>}
+        {row.coordinator ? (
+          <span className="es-stuTable__main">{row.coordinator}</span>
+        ) : (
+          <span className="es-muted">—</span>
+        )}
         {row.coordinator_mobile && (
-          <span className="es-muted es-mono es-studentsTable__state">{row.coordinator_mobile}</span>
+          <span className="es-stuTable__sub es-mono">{row.coordinator_mobile}</span>
         )}
       </td>
       <td>
         {row.entries === 0 ? (
-          <Pill tone="warning">Missing</Pill>
+          <span className="es-stuSheet" data-tone="missing">
+            Not received
+          </span>
         ) : row.entries === 1 ? (
-          <Link to={toEntries} className="es-studentsTable__link">
-            <Pill tone="success">Received</Pill>
+          <Link to={toEntries} className="es-stuSheet" data-tone="received">
+            Received
           </Link>
         ) : (
-          <Link to={toEntries} className="es-studentsTable__link">
-            <Pill tone="danger">{row.entries} — duplicate</Pill>
+          <Link to={toEntries} className="es-stuSheet" data-tone="duplicate">
+            {row.entries} — duplicate
           </Link>
         )}
       </td>
-      {onUpload && (
-        <td className="es-studentsTable__action">
-          <Button
-            size="sm"
-            variant={row.entries === 0 ? 'secondary' : 'ghost'}
-            aria-label={`Upload a sheet for ${row.name}`}
-            onClick={() => onUpload({ ...row, entries: row.entries })}
-          >
-            Upload
-          </Button>
+      {(onUpload !== null || onRemove !== null) && (
+        <td className="es-stuTable__actions">
+          {onUpload && (
+            <button
+              type="button"
+              className="es-stuAction"
+              aria-label={`Upload a sheet for ${row.name}`}
+              onClick={() => onUpload({ ...row, entries: row.entries })}
+            >
+              <UploadIcon />
+              Upload
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              className="es-stuAction es-stuAction--danger"
+              aria-label={`Remove ${row.name}`}
+              title={hasSheet ? why : 'Remove from the master'}
+              disabled={hasSheet}
+              onClick={onRemove}
+            >
+              <TrashIcon />
+            </button>
+          )}
         </td>
       )}
     </tr>
+  )
+}
+
+/** Select every removable student on this page; "mixed" when some are. */
+function HeaderTick({
+  checked,
+  mixed,
+  disabled,
+  onChange,
+}: {
+  checked: boolean
+  mixed: boolean
+  disabled: boolean
+  onChange: () => void
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = mixed
+  }, [mixed])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+      aria-label="Select every student on this page whose sheet has not arrived"
+    />
+  )
+}
+
+function UploadIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 

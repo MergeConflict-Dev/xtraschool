@@ -34,6 +34,7 @@ first opened and found to be a 4 GB zip rather than a photograph.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
@@ -77,6 +78,14 @@ _EXPORT_CONTENT_TYPES: dict[str, str] = {
 
 #: sha256, lowercase hex. Fixed shape because it lands in a path.
 _HASH = re.compile(r"^[0-9a-f]{64}$")
+
+#: What `delete_prefix` will act on: one contest's directory and nothing
+#: wider. Checked against the builder's output, not instead of it.
+_DELETABLE_PREFIX = re.compile(r"^evaluations/[0-9a-f-]{36}/$")
+
+#: Objects per delete call. Each is still a request to Google; the chunk only
+#: bounds how much is held in memory between listing and deleting.
+_DELETE_CHUNK = 500
 
 #: Content-Disposition is a header, and a filename with a quote or a newline
 #: in it is a header injection. Anything outside this is replaced.
@@ -160,6 +169,18 @@ def export_key(evaluation_id: UUID, export_id: UUID, *, fmt: ExportFormat) -> st
     return f"evaluations/{evaluation_id}/exports/{export_id}.{fmt}"
 
 
+def evaluation_prefix(evaluation_id: UUID) -> str:
+    """`evaluations/{id}/` -- every object one contest owns, and nothing else.
+
+    Its entries, its scanned batches and their pages, its exports: the key
+    scheme above puts all of them under this, which is what lets deleting a
+    contest be one prefix delete. The trailing slash is load-bearing -- without
+    it the prefix for one uuid would also be the start of no other, but only
+    by luck of uuids being fixed-length.
+    """
+    return f"evaluations/{evaluation_id}/"
+
+
 def export_content_type(fmt: ExportFormat) -> str:
     return _EXPORT_CONTENT_TYPES[fmt]
 
@@ -205,6 +226,15 @@ class ObjectStore(Protocol):
         """Store an object the server made, such as a page image."""
         ...
 
+    def delete_prefix(self, prefix: str) -> int:
+        """Delete every object under `prefix`; how many went.
+
+        Only ever given a prefix from a builder here (`evaluation_prefix`),
+        for the same reason keys are never accepted from a caller. Objects
+        already gone are not an error, so a retried delete finishes the job.
+        """
+        ...
+
 
 # ------------------------------------------------- what we use from the client
 
@@ -221,6 +251,8 @@ class _Blob(Protocol):
 
 class _Bucket(Protocol):
     def blob(self, name: str) -> _Blob: ...
+    def list_blobs(self, *, prefix: str) -> Iterable[_Blob]: ...
+    def delete_blobs(self, blobs: list[_Blob], *, on_error: Callable[[_Blob], None]) -> None: ...
 
 
 class _TokenSource(Protocol):
@@ -399,6 +431,30 @@ class GcsObjectStore:
     def write(self, key: str, data: bytes, *, content_type: str) -> None:
         self.bucket.blob(key).upload_from_string(data, content_type=content_type)
 
+    def delete_prefix(self, prefix: str) -> int:
+        # A prefix that is not a directory -- "", "evaluations/", a key
+        # missing its slash -- would reach far more than one contest. Refused
+        # here as well as never built, because this one cannot be taken back.
+        if not _DELETABLE_PREFIX.match(prefix):
+            raise ValueError(f"refusing to delete under {prefix!r}")
+        deleted = 0
+        chunk: list[_Blob] = []
+
+        def gone(_blob: _Blob) -> None:
+            """Already deleted, by a retry or by hand: that is the goal anyway."""
+
+        for blob in self.bucket.list_blobs(prefix=prefix):
+            chunk.append(blob)
+            if len(chunk) >= _DELETE_CHUNK:
+                self.bucket.delete_blobs(chunk, on_error=gone)
+                deleted += len(chunk)
+                chunk = []
+        if chunk:
+            self.bucket.delete_blobs(chunk, on_error=gone)
+            deleted += len(chunk)
+        log.info("objects_deleted", prefix=prefix, count=deleted)
+        return deleted
+
 
 def word_audio_base_url(settings: Settings) -> str | None:
     """Where word recordings are served from, or None while still signed.
@@ -469,6 +525,7 @@ __all__ = [
     "build_object_store",
     "build_word_audio_store",
     "entry_key",
+    "evaluation_prefix",
     "export_content_type",
     "export_key",
     "safe_filename",

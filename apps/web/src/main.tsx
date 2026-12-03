@@ -3,6 +3,11 @@ import { createRoot } from 'react-dom/client'
 
 import '@extraschool/ui/styles.css'
 import './app.css'
+import './styles/list.css'
+import './styles/overview.css'
+import './styles/setup.css'
+import './styles/students.css'
+import './styles/entries.css'
 
 import { App } from './App'
 

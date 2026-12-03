@@ -23,11 +23,14 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
+import anyio
 import structlog
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
+from extraschool_api.api.errors import ErrorCode, ProblemError, conflict, not_found
 from extraschool_api.api.pagination import (
     OffsetParams,
     OffsetResult,
@@ -38,8 +41,14 @@ from extraschool_api.api.pagination import (
     paginate_by_offset,
 )
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
+from extraschool_api.models.intake import Entry
+from extraschool_api.models.scoring_run import RunStatus, ScoringRun
+from extraschool_api.models.student import Student
 from extraschool_api.repositories import evaluations as repo
-from extraschool_api.services import audit
+from extraschool_api.services import audit, intake
+from extraschool_api.services.storage import evaluation_prefix
+from extraschool_api.services.tasks import TaskQueue, task
+from extraschool_api.settings import Settings
 
 log = structlog.get_logger()
 
@@ -354,15 +363,130 @@ async def set_pinned(
     return evaluation
 
 
+# ---------------------------------------------------------------- deleting
+
+#: The task that empties a deleted contest's corner of the bucket. The name
+#: is in Cloud Tasks' URLs, so it is API surface: never rename it.
+PURGE_FILES_TASK = "purge_evaluation_files"
+
+
+async def delete_evaluation(db: AsyncSession, queue: TaskQueue, evaluation_id: uuid.UUID) -> None:
+    """The contest and everything under it, for good.
+
+    The product archives; this is for a contest that should never have
+    existed -- a test, a duplicate made by mistake. Who may is decided in
+    the router (an Admin, on a global grant).
+
+    **The rows.** Nearly every table hangs off `evaluations` with ON DELETE
+    CASCADE, but three links in the middle are RESTRICT on purpose -- an
+    entry's student and folder, a mark's rubric version -- so that nothing
+    *else* can take a submission or a marked paper away by accident. A bare
+    `DELETE FROM evaluations` gets past them today only because of the order
+    Postgres happens to fire its cascade triggers in, which is not a thing to
+    rely on. Deleting the submissions first (which takes their marks, reviews
+    and run items with them) and then the students means the cascade never
+    meets a RESTRICT at all. One transaction: it all goes, or none of it.
+
+    **The files.** Sheet images, scanned PDFs and exports are under one
+    prefix in the bucket. Deleting twenty thousand objects is not work for a
+    request, so it is a task, enqueued after the commit as every task here
+    is -- a task that ran first would find the contest still there and, by
+    design, do nothing.
+
+    **The audit lines** stay; the log is append-only and its foreign key is
+    SET NULL. The line written here has no contest to belong to by the time
+    it is read, so it names the contest in `target` and keeps the id in its
+    detail.
+
+    Refused while a marking run is going: its next chunk would be writing
+    marks for entries that no longer exist. Stop it first. The row lock is
+    the one `runs.start` takes, so a run cannot begin halfway through.
+    """
+    evaluation = await db.scalar(
+        select(Evaluation).where(Evaluation.id == evaluation_id).with_for_update()
+    )
+    if evaluation is None:
+        raise not_found("That contest")
+
+    going = await db.scalar(
+        select(ScoringRun.id).where(
+            ScoringRun.evaluation_id == evaluation_id,
+            ScoringRun.status == RunStatus.RUNNING.value,
+        )
+    )
+    if going is not None:
+        raise conflict(
+            f"{evaluation.name} is being marked right now. Stop the run, then delete the contest."
+        )
+
+    students = await db.scalar(
+        select(func.count()).select_from(Student).where(Student.evaluation_id == evaluation_id)
+    )
+    entries = await db.scalar(
+        select(func.count()).select_from(Entry).where(Entry.evaluation_id == evaluation_id)
+    )
+    name, year, module = evaluation.name, evaluation.year, evaluation.module
+
+    await db.execute(delete(Entry).where(Entry.evaluation_id == evaluation_id))
+    await db.execute(delete(Student).where(Student.evaluation_id == evaluation_id))
+    await db.execute(delete(Evaluation).where(Evaluation.id == evaluation_id))
+    audit.note(
+        db,
+        "contest.deleted",
+        evaluation_id=None,
+        target=f"{name} {year}",
+        contest_id=evaluation_id,
+        module=module,
+        students=int(students or 0),
+        submissions=int(entries or 0),
+    )
+    await db.commit()
+    log.info(
+        "evaluation_deleted",
+        evaluation_id=str(evaluation_id),
+        students=students,
+        submissions=entries,
+    )
+
+    await queue.enqueue(
+        PURGE_FILES_TASK,
+        {"evaluation_id": str(evaluation_id)},
+        key=f"{PURGE_FILES_TASK}:{evaluation_id}",
+    )
+
+
+@task(PURGE_FILES_TASK)
+async def purge_evaluation_files(
+    session: AsyncSession, payload: dict[str, Any], settings: Settings
+) -> None:
+    """Every object under the contest's prefix.
+
+    Does nothing while the contest still exists. The payload is only an id,
+    and a task that deleted a live contest's sheets because somebody sent it
+    the wrong one would be the worst bug this module could have.
+    """
+    evaluation_id = uuid.UUID(str(payload["evaluation_id"]))
+    if await session.get(Evaluation, evaluation_id) is not None:
+        log.warning("purge_refused_contest_exists", evaluation_id=str(evaluation_id))
+        return
+    store = intake.object_store_for(settings)
+    # The storage client is synchronous and this can be thousands of calls.
+    deleted = await anyio.to_thread.run_sync(store.delete_prefix, evaluation_prefix(evaluation_id))
+    log.info("evaluation_files_purged", evaluation_id=str(evaluation_id), objects=deleted)
+
+
 __all__ = [
+    "PURGE_FILES_TASK",
     "SHORTLIST_LIMIT",
     "SORTING",
     "archive",
     "create_evaluation",
+    "delete_evaluation",
     "finalise",
     "get_evaluation",
     "list_evaluations",
     "list_evaluations_by_page",
+    "purge_evaluation_files",
     "reopen",
     "set_pinned",
     "shortlist",

@@ -14,6 +14,9 @@ nothing for the rows already in and adds the ones that were refused.
 
 `dry_run` is the same code path up to the commit, so the preview is made by
 the code that does the work.
+
+Taking a student out is therefore its own act, `remove_students`, chosen
+row by row -- and refused for anyone whose sheets have arrived.
 """
 
 from __future__ import annotations
@@ -23,12 +26,13 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus
 from extraschool_api.models.folder import Folder, FolderKind
+from extraschool_api.models.intake import Entry, Sheet
 from extraschool_api.models.student import Student
 from extraschool_api.services import audit, reconcile
 from extraschool_api.services import student_sheets as sheets
@@ -41,6 +45,10 @@ log = structlog.get_logger()
 MAX_REPORTED_ROWS = 500
 
 Action = Literal["added", "updated", "unchanged", "rejected"]
+
+#: Students one request may remove. A screen's worth of ticked rows, several
+#: times over; emptying a whole contest is what deleting it is for.
+MAX_REMOVE = 500
 
 
 @dataclass
@@ -309,6 +317,90 @@ async def import_master(
     return report
 
 
+async def remove_students(
+    db: AsyncSession, evaluation_id: uuid.UUID, student_ids: list[uuid.UUID]
+) -> int:
+    """Take these students out of the contest's master. All of them, or none.
+
+    **Anyone with sheets is refused, and so is the whole request.** A sheet
+    is the child's work; removing the student would orphan it (the sheet's
+    link is SET NULL) or fail on the submission's RESTRICT. The person is
+    told how many, removes those submissions first if that is really what
+    they mean, and asks again. Partly applying a list somebody ticked would
+    leave them to work out which half went.
+
+    **An id that is not a student of this contest is a 404**, likewise for
+    the whole request: another contest's id, or one already removed, means
+    the screen is out of date, and quietly removing the rest would hide it.
+
+    The students' rows are locked before the sheets are counted. Intake
+    writes a submission against a student by foreign key, which waits on
+    that lock -- so a sheet read in the same moment either lands first and
+    is counted here, or lands after and fails on a student who is gone,
+    never both missed and orphaned.
+
+    Every count that mentions students -- reconcile, the folder tree, the
+    overview, label selections -- is computed from the rows when asked, so
+    there is nothing else to keep in step.
+    """
+    await _lock_open_contest(db, evaluation_id)
+    wanted = set(student_ids)
+    if not wanted:
+        return 0
+    rows = (
+        await db.execute(
+            select(Student.id, Student.name, Student.reg_no)
+            .where(Student.evaluation_id == evaluation_id, Student.id.in_(wanted))
+            .order_by(Student.reg_no)
+            .with_for_update()
+        )
+    ).all()
+    missing = len(wanted) - len(rows)
+    if missing:
+        raise ProblemError(
+            404,
+            ErrorCode.NOT_FOUND,
+            f"{missing} of these students {'is' if missing == 1 else 'are'} not in this "
+            "contest. Reload the list and try again.",
+        )
+
+    with_sheets = await db.scalar(
+        select(func.count())
+        .select_from(Student)
+        .where(
+            Student.id.in_(wanted),
+            or_(
+                select(Entry.id).where(Entry.student_id == Student.id).exists(),
+                select(Sheet.id).where(Sheet.student_id == Student.id).exists(),
+            ),
+        )
+    )
+    if with_sheets:
+        has = "has" if with_sheets == 1 else "have"
+        raise ProblemError(
+            409,
+            ErrorCode.CONFLICT,
+            f"{with_sheets} of these students {has} sheets already. Remove their submissions first "
+            "if they really should go, then remove the students.",
+        )
+
+    await db.execute(
+        delete(Student).where(Student.evaluation_id == evaluation_id, Student.id.in_(wanted))
+    )
+    [first, *_] = rows
+    audit.note(
+        db,
+        "students.removed",
+        evaluation_id=evaluation_id,
+        target=f"{first.name} ({first.reg_no})" if len(rows) == 1 else f"{len(rows)} students",
+        removed=len(rows),
+        reg_nos=[row.reg_no for row in rows],
+    )
+    await db.commit()
+    log.info("students_removed", evaluation_id=str(evaluation_id), removed=len(rows))
+    return len(rows)
+
+
 async def counts_by_folder(db: AsyncSession, evaluation_id: uuid.UUID) -> dict[uuid.UUID, int]:
     """Students directly in each folder. The tree sums them upwards."""
     rows = await db.execute(
@@ -328,10 +420,12 @@ async def count_in_folder(db: AsyncSession, folder_id: uuid.UUID) -> int:
 
 
 __all__ = [
+    "MAX_REMOVE",
     "MAX_REPORTED_ROWS",
     "MasterReport",
     "RowOutcome",
     "count_in_folder",
     "counts_by_folder",
     "import_master",
+    "remove_students",
 ]

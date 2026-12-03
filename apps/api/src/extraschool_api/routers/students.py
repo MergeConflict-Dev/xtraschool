@@ -11,7 +11,7 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from extraschool_api.api.deps import Principal, require
 from extraschool_api.api.envelope import Envelope, envelope
@@ -94,3 +94,38 @@ async def upload_master(
     return envelope(
         MasterReportOut.model_validate(report), getattr(request.state, "request_id", None)
     )
+
+
+class RemoveStudentsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: Repeats are counted once.
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=service.MAX_REMOVE)
+
+
+class StudentsRemovedOut(BaseModel):
+    removed: int
+
+
+@router.post(
+    "/students/remove",
+    summary="Remove students from the master",
+    response_model=Envelope[StudentsRemovedOut],
+)
+async def remove_students(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    session: SessionDep,
+    _principal: Annotated[Principal, Depends(require(Permission.STUDENTS_REMOVE))],
+    body: RemoveStudentsIn,
+) -> Envelope[StudentsRemovedOut]:
+    """Take students out of this contest: all of the ids, or none of them.
+
+    409 if any of them has sheets already, saying how many -- remove those
+    submissions first. 404 if any id is not a student of this contest. 409
+    as well if the contest is finalised or archived, as for the master.
+    A POST rather than a DELETE because it carries a body, which a DELETE
+    may not reliably do.
+    """
+    removed = await service.remove_students(session, evaluation_id, body.ids)
+    return envelope(StudentsRemovedOut(removed=removed), getattr(request.state, "request_id", None))

@@ -2147,43 +2147,6 @@ a.es-btn {
 
 /* --------------------------------------- evaluations list (PT-004) */
 
-/* Pinned and recent, above the table. A row of shortcuts, not a second
-   table: it answers "take me back to what I was doing", and anything that
-   needed scanning would be the list again. */
-.es-shortlist {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.es-shortlist__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--panel);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.es-shortlist__item:hover {
-  border-color: var(--text);
-}
-
-.es-shortlist__name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 500;
-}
-
-.es-shortlist__star {
-  color: var(--gold, #b8860b);
-}
-
 /* The pin lives inside a clickable row, so it needs its own hit area and
    its own focus ring -- a star that only worked by mouse would be a control
    a keyboard user can see and cannot reach. */
@@ -2241,8 +2204,7 @@ a.es-btn {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .es-chevron,
-  .es-schools__row {
+  .es-chevron {
     transition: none;
   }
 }
@@ -2366,20 +2328,6 @@ a.es-btn {
   }
 }
 
-/* ------------------------------------------- scanned sheets (PT-012) */
-
-.es-scan {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 24px;
-}
-
-.es-scan__pick {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-}
-
 .es-scan__progress {
   display: grid;
   gap: 6px;
@@ -2400,14 +2348,6 @@ a.es-btn {
   height: 100%;
   background: var(--acc);
   transition: width var(--dur-control) var(--ease-out);
-}
-
-.es-scan__tips {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 13.5px;
-  line-height: 1.55;
-  color: var(--muted);
 }
 
 .es-batches__caption {
@@ -2436,10 +2376,6 @@ a.es-btn {
 }
 
 @media (max-width: 720px) {
-  .es-scan {
-    grid-template-columns: 1fr;
-  }
-
   .es-batches th:nth-child(2),
   .es-batches td:nth-child(2),
   .es-batches th:nth-child(4),
@@ -3280,70 +3216,6 @@ a.es-reconcile__figure:hover {
   }
 }
 
-/* --- setup: question papers (PT-018) ---------------------------------- *
- * The papers down the left, one open on the right. A paper is short -- five
- * or six criteria -- so the editor is a plain table, not a wizard. */
-
-.es-setup {
-  display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
-}
-
-.es-setup__papers ul {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-}
-
-.es-setup__paper {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  width: 100%;
-  padding: 11px 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--dur-control) ease,
-    background var(--dur-control) ease;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .es-setup__paper:hover {
-    background: var(--hover);
-  }
-}
-
-.es-setup__paper[aria-current='true'] {
-  border-color: var(--acc);
-  box-shadow: inset 0 0 0 1px var(--acc);
-}
-
-.es-setup__paperName {
-  font-weight: 600;
-}
-
-.es-setup__paperMeta {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.es-setup__add {
-  width: 100%;
-  justify-content: center;
-}
-
 .es-setup__empty {
   max-width: 720px;
   padding: 24px 26px;
@@ -3359,60 +3231,6 @@ a.es-reconcile__figure:hover {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 16px;
-}
-
-.es-paper {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 20px 22px;
-}
-
-.es-paper__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.es-paper__head h2 {
-  margin: 0 0 4px;
-  font-size: 18px;
-}
-
-.es-paper__head p {
-  margin: 0;
-  font-size: 13px;
-}
-
-.es-paper__total {
-  flex: none;
-  font-size: 26px;
-  font-weight: 800;
-  font-feature-settings: 'tnum' 1;
-}
-
-.es-paper__total .es-muted {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.es-paper .es-notice {
-  margin: 0;
-}
-
-.es-paper__classes {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.es-paper__classes legend {
-  margin-bottom: 8px;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .es-chips {
@@ -3463,198 +3281,12 @@ a.es-reconcile__figure:hover {
   color: var(--muted);
 }
 
-.es-criteria td {
-  vertical-align: top;
-}
-
-.es-criteria td:first-child,
-.es-criteria th:first-child {
-  width: 44px;
-}
-
-.es-criteria td:nth-child(3) {
-  width: 92px;
-}
-
-.es-criteria .es-field {
-  margin: 0;
-}
-
-.es-criteria__guide {
-  margin-top: 6px;
-}
-
-.es-criteria td:nth-child(2) {
-  width: 100%;
-}
-
-/* Optional, so it reads as a note under the criterion rather than a second
- * field to fill in: no box until it is pointed at or typed in. */
-.es-criteria__guide .es-input {
-  min-height: 30px;
-  border-color: transparent;
-  background: transparent;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.es-criteria__guide .es-input:hover:not(:disabled),
-.es-criteria__guide .es-input:focus {
-  border-color: var(--line-input, var(--border));
-  background: var(--panel);
-  color: var(--text);
-}
-
-.es-criteria .es-num {
-  text-align: right;
-  font-feature-settings: 'tnum' 1;
-}
-
-.es-criteria__total {
-  font-weight: 800;
-  font-size: 15px;
-}
-
-.es-criteria__add {
-  align-self: flex-start;
-}
-
-.es-paper__foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-top: 14px;
-  border-top: 1px solid var(--rule, var(--border));
-}
-
 .es-spacer {
   flex: 1;
 }
 
 .es-danger {
   color: var(--red);
-}
-
-@media (max-width: 860px) {
-  .es-setup {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* One row of papers that scrolls, so the open paper is not pushed a
-   * screen below its own list. */
-  .es-setup__papers {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    padding-bottom: 4px;
-  }
-
-  .es-setup__papers ul {
-    flex-direction: row;
-    margin: 0;
-  }
-
-  .es-setup__papers li {
-    flex: none;
-    width: 200px;
-  }
-
-  .es-setup__paper {
-    height: 100%;
-  }
-
-  .es-setup__add {
-    flex: none;
-    width: auto;
-  }
-}
-
-@media (max-width: 640px) {
-  .es-paper {
-    padding: 16px;
-  }
-
-  .es-paper__foot {
-    flex-wrap: wrap;
-  }
-
-  /* A row per criterion is too narrow on a phone for a name worth reading.
-   * Each one stacks instead: the name across the full width, its marks and
-   * remove underneath. (.es-runs drops its second column here; in this
-   * table that is the criterion itself, so it is put back.) */
-  .es-criteria,
-  .es-criteria tbody,
-  .es-criteria tfoot {
-    display: block;
-  }
-
-  .es-criteria thead {
-    display: none;
-  }
-
-  .es-criteria tbody tr {
-    display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) auto;
-    grid-template-areas:
-      'no text text'
-      '. marks remove';
-    gap: 6px 8px;
-    padding: 12px 0;
-    border-bottom: 1px solid var(--rule, var(--border));
-  }
-
-  .es-runs.es-criteria td {
-    display: block;
-    width: auto;
-    padding: 0;
-    border: 0;
-  }
-
-  .es-criteria td:nth-child(1) {
-    grid-area: no;
-    padding-top: 9px;
-  }
-
-  .es-runs.es-criteria td:nth-child(2) {
-    display: block;
-    grid-area: text;
-  }
-
-  .es-runs.es-criteria td:nth-child(3) {
-    display: flex;
-    grid-area: marks;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .es-criteria tbody td:nth-child(3)::before {
-    content: 'Marks';
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .es-criteria td:nth-child(3) .es-field {
-    width: 64px;
-  }
-
-  .es-criteria td:nth-child(4) {
-    grid-area: remove;
-  }
-
-  .es-criteria tfoot tr {
-    display: flex;
-    justify-content: space-between;
-    padding: 12px 0 0 30px;
-  }
-
-  .es-runs.es-criteria tfoot :is(td, th) {
-    padding: 0;
-    border: 0;
-  }
-
-  .es-criteria tfoot td:empty {
-    display: none;
-  }
 }
 
 /* ------------------------------------------------------------ Evaluate (PT-023) */
@@ -5159,351 +4791,6 @@ a.es-reconcile__figure:hover {
   }
 }
 
-/* --------------------------------------------- Overview: students by school */
-
-.es-schools {
-  display: grid;
-  gap: 14px;
-}
-
-.es-schools__tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.es-schools__search {
-  position: relative;
-  flex: 0 1 380px;
-  min-width: 0;
-}
-
-.es-schools__icon {
-  position: absolute;
-  top: 50%;
-  left: 12px;
-  transform: translateY(-50%);
-  color: var(--faint);
-  pointer-events: none;
-}
-
-.es-schools__input {
-  width: 100%;
-  height: 38px;
-  padding: 0 12px 0 34px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-control);
-  background: var(--sunk, var(--surface-muted));
-  font: inherit;
-  font-size: 13.5px;
-  color: var(--text);
-}
-
-.es-schools__input:focus,
-.es-schools__select:focus {
-  outline: 2px solid var(--acc);
-  outline-offset: 1px;
-}
-
-.es-schools__select {
-  height: 38px;
-  padding: 0 10px;
-  border: 1px solid var(--line-input, var(--border));
-  border-radius: var(--r-control);
-  background: var(--panel);
-  font: inherit;
-  font-size: 13.5px;
-  color: var(--text);
-}
-
-/* Columns shared by the head, each state row and the total: chevron,
- * name, schools, students, share. */
-.es-schools__table {
-  --cols: 22px minmax(0, 1fr) 90px 90px minmax(140px, 1.1fr);
-  margin: 0 -18px -16px;
-  border-top: 1px solid var(--border);
-}
-
-.es-schools__head,
-.es-schools__stateRow,
-.es-schools__total {
-  display: grid;
-  grid-template-columns: var(--cols);
-  align-items: center;
-  gap: 12px;
-  padding: 0 18px;
-}
-
-.es-schools__head {
-  min-height: 36px;
-  background: var(--sunk, var(--surface-muted));
-  border-bottom: 1px solid var(--border);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.es-schools__num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.es-schools__state + .es-schools__state {
-  border-top: 1px solid var(--border);
-}
-
-.es-schools__stateRow {
-  width: 100%;
-  min-height: 54px;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 14px;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .es-schools__stateRow:hover {
-    background: var(--hover);
-  }
-}
-
-.es-schools__stateRow:focus-visible,
-.es-schools__row:focus-visible,
-.es-schools__more:focus-visible {
-  outline: 2px solid var(--acc);
-  outline-offset: -2px;
-}
-
-.es-schools__stateName {
-  font-weight: 600;
-}
-
-.es-schools__soft {
-  color: var(--muted);
-}
-
-.es-schools__strong {
-  font-weight: 700;
-}
-
-.es-schools__share {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.es-schools__bar {
-  flex: 1;
-  height: 6px;
-  border-radius: var(--r-pill);
-  background: var(--sunk, var(--surface-muted));
-  overflow: hidden;
-}
-
-.es-schools__bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-}
-
-.es-schools__pct {
-  min-width: 36px;
-  font-size: 12.5px;
-  text-align: right;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.es-schools__totalPct {
-  text-align: left;
-}
-
-/* A state's schools: cards on a sunk panel, under their own small head. */
-.es-schools__inside {
-  padding: 4px 18px 16px 52px;
-  background: var(--sunk, var(--surface-muted));
-  border-top: 1px solid var(--border);
-}
-
-.es-schools__subhead,
-.es-schools__row {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) 110px 70px;
-  align-items: center;
-  gap: 12px;
-}
-
-.es-schools__subhead {
-  min-height: 34px;
-  padding: 0 14px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.es-schools__list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.es-schools__item {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--panel);
-  overflow: hidden;
-}
-
-.es-schools__row {
-  width: 100%;
-  min-height: 46px;
-  padding: 0 14px;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .es-schools__row:hover {
-    background: var(--hover);
-  }
-}
-
-.es-schools__name {
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.es-schools__range {
-  font-size: 13px;
-  text-align: right;
-  color: var(--acci, var(--acc));
-}
-
-.es-schools__count {
-  font-weight: 700;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.es-schools__more {
-  margin-top: 10px;
-  padding: 2px 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 12.5px;
-  color: var(--acci, var(--acc));
-  cursor: pointer;
-}
-
-.es-schools__total {
-  min-height: 46px;
-  border-top: 1px solid var(--border);
-  background: var(--sunk, var(--surface-muted));
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.es-schools__none {
-  padding: 16px 18px;
-}
-
-/* The table runs to the card's edges, so the card clips its corners. */
-.es-card:has(.es-schools__table) {
-  overflow: hidden;
-}
-
-/* A school's classes: one strip of tiles, label above, count below. */
-.es-classes {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  margin: 0 14px 14px 48px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--sunk, var(--surface-muted));
-  list-style: none;
-  overflow: hidden;
-}
-
-.es-classes__cell {
-  display: grid;
-  gap: 2px;
-  padding: 8px 12px;
-  border-left: 1px solid var(--border);
-  margin-left: -1px;
-}
-
-.es-classes__name {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.es-classes__count {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 720px) {
-  .es-schools__table {
-    --cols: 18px minmax(0, 1fr) 0 64px 64px;
-  }
-
-  .es-schools__head > :nth-child(3),
-  .es-schools__stateRow > :nth-child(3),
-  .es-schools__total > :nth-child(3) {
-    visibility: hidden;
-  }
-
-  .es-schools__share .es-schools__bar {
-    display: none;
-  }
-
-  .es-schools__shareHead {
-    font-size: 0;
-  }
-
-  .es-schools__inside {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-
-  .es-schools__subhead,
-  .es-schools__row {
-    grid-template-columns: 18px minmax(0, 1fr) 56px;
-  }
-
-  .es-schools__subhead > :nth-child(3),
-  .es-schools__range {
-    display: none;
-  }
-
-  .es-classes {
-    margin-left: 14px;
-  }
-}
-
 /* On a phone the heading took a third of the row and wrapped a word to a
  * line; the buttons go under it instead. */
 @media (max-width: 720px) {
@@ -5623,114 +4910,6 @@ a.es-reconcile__figure:hover {
   font-size: 13.5px;
 }
 
-.es-ovCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.es-ovCard {
-  display: grid;
-  grid-template-rows: auto auto 1fr auto;
-  gap: 2px;
-  padding: 14px 16px 12px;
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--faint);
-  border-radius: 12px;
-  background: var(--panel);
-}
-
-.es-ovCard[data-tone='danger'] {
-  border-left-color: var(--red);
-}
-
-.es-ovCard[data-tone='warning'] {
-  border-left-color: var(--amber);
-}
-
-.es-ovCard[data-tone='neutral'] {
-  border-left-color: var(--brand);
-}
-
-.es-ovCard__count {
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.es-ovCard__title {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.es-ovCard__why {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.es-ovCard__go {
-  margin-top: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--brand);
-  text-decoration: none;
-}
-
-.es-ovCard__go:hover {
-  text-decoration: underline;
-}
-
-.es-ovGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
-  align-items: start;
-}
-
-.es-ovSide {
-  display: grid;
-  gap: 16px;
-}
-
-.es-ovKpis {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 8px 0 18px;
-}
-
-.es-ovKpi dt {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.es-ovKpi dd {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-}
-
-.es-ovKpi strong {
-  font-size: 22px;
-  font-weight: 800;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.es-ovKpi .es-ovBar {
-  display: block;
-  margin-top: 8px;
-}
-
 .es-ovBar {
   display: inline-block;
   width: 100%;
@@ -5748,110 +4927,85 @@ a.es-reconcile__figure:hover {
   background: var(--brand);
 }
 
-.es-ovClasses {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-
-.es-ovClasses th,
-.es-ovClasses td {
-  padding: 8px 10px 8px 0;
-  border-top: 1px solid var(--border);
-  text-align: left;
-  font-weight: 400;
-}
-
-.es-ovClasses thead th {
-  border-top: 0;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.es-ovClasses tbody th {
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-}
-
 .es-ovNum {
   text-align: right !important;
   font-variant-numeric: tabular-nums;
 }
 
-.es-ovMeter {
-  display: grid;
-  grid-template-columns: auto minmax(40px, 1fr);
-  align-items: center;
-  gap: 8px;
+/* ------------------------------------------------ contest pages: the frame
+ * Every step of a contest opens the same way: a compact white heading card
+ * (the step, the contest it belongs to, the step's own actions) and then
+ * the phased strip. The big display heading belonged to the module pages;
+ * here the work is the point, so the heading is a label, not a poster.
+ */
+
+.es-contest > .es-hero--plain {
+  margin-bottom: 14px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: none;
 }
 
-.es-ovMeter__n {
-  min-width: 52px;
-  font-size: 12px;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
+.es-contest > .es-hero--plain .es-hero__top {
+  margin-bottom: 0;
 }
 
-.es-ovRule__text {
-  margin: 6px 0;
-  font-size: 13.5px;
-  color: var(--text);
+.es-contest > .es-hero--plain h1 {
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-.es-ovRule__n {
-  margin: 0 0 10px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.es-ovRule__n strong {
-  color: var(--text);
-}
-
-.es-ovRecent__list {
-  display: grid;
-  gap: 10px;
-  margin: 8px 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.es-ovRecent__list li {
-  display: grid;
-  gap: 2px;
+.es-contest > .es-hero--plain .es-hero__lede {
+  margin-top: 2px;
   font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  opacity: 1;
 }
 
-.es-ovRecent__what {
-  overflow-wrap: anywhere;
+.es-contest > .es-hero--plain .es-hero__lede .es-linkBtn {
+  font-weight: 600;
+  color: var(--brand);
 }
 
-.es-ovRecent__when {
-  font-size: 11.5px;
+.es-contest > .es-contestHead {
+  box-shadow: none;
 }
 
-@media (max-width: 960px) {
-  .es-ovGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.es-contest > .es-contestHead h1 {
+  font-family: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
-@media (max-width: 640px) {
-  .es-ovKpis {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.es-contest .es-phases {
+  margin-bottom: 14px;
+}
 
-  .es-ovClasses thead th:nth-child(2),
-  .es-ovClasses tbody td:nth-child(2) {
-    display: none;
-  }
+/* A step behind you is ticked in ink, and so is the line that led to the
+ * next one: the path reads as walked. */
+.es-contest .es-steps--line .es-steps__item[data-state='done'] .es-steps__marker {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--panel);
+}
 
-  .es-ovMeter {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
+.es-contest .es-steps--line .es-steps__item[data-state='done'] + .es-steps__item::before {
+  background: var(--acc);
+}
+
+/* ------------------------------------------------ the drawing palette
+ * A drawing contest wears peach with rust as its accent. Rebinding the
+ * brand pair here carries it into everything that already speaks brand:
+ * the current step, the current phase, the progress bars, the links.
+ */
+.es-contest[data-module='drawing'],
+.es-drawing {
+  --brand: var(--rust);
+  --brand2: var(--rust);
+  --brands: var(--peach-soft);
 }

@@ -14,8 +14,9 @@ import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { contestStepPath, contestSteps } from '../evaluations/contestSteps'
 import { MODULE_LABEL, STATUS_LABEL, STATUS_TONE } from '../evaluations/EvaluationTable'
+import { DeleteContest } from '../evaluations/DeleteContest'
 import { ModuleIcon } from '../evaluations/ModuleIcon'
-import { OverviewPanels } from '../evaluations/OverviewPanels'
+import { OverviewPanels, OverviewRecent } from '../evaluations/OverviewPanels'
 import { StudentsBySchool, studentTotals } from '../evaluations/StudentsBySchool'
 import { UploadMaster } from '../evaluations/UploadMaster'
 import {
@@ -115,7 +116,7 @@ export function EvaluationOverview() {
   }
 
   return (
-    <div className="es-page">
+    <div className="es-page es-contest" data-module={contest.module}>
       <header className="es-contestHead">
         <div className="es-contestHead__top">
           <span className="es-contestHead__icon" aria-hidden="true">
@@ -129,37 +130,49 @@ export function EvaluationOverview() {
               </Pill>
             </div>
             <p className="es-contestHead__sub">
-              {MODULE_LABEL[contest.module] ?? contest.module} · {contest.year}
-              {contest.theme ? ` · ${contest.theme}` : ''} · added{' '}
+              {MODULE_LABEL[contest.module] ?? contest.module} · {contest.year} · added{' '}
               {WHEN.format(new Date(contest.created_at))}
             </p>
           </div>
 
-          {mayEnd && (
-            <div className="es-contestHead__actions">
-              {contest.status === 'open' ? (
+          <div className="es-contestHead__actions">
+            {/* The two uploads lead the row: a contest is a master and then
+                its sheets. Before there are students, the empty card below
+                offers the master upload instead. */}
+            {mayUpload && totals.students > 0 && (
+              <Button variant="secondary" onClick={() => setUploading(true)}>
+                <UploadIcon /> Upload student master
+              </Button>
+            )}
+            {mayUpload && totals.students > 0 && (
+              <Link className="es-btn es-btn--primary" to={`/evaluations/${evaluationId}/entries`}>
+                <UploadIcon /> Upload scanned sheets
+              </Link>
+            )}
+            {mayEnd &&
+              (contest.status === 'open' ? (
                 <>
-                  <Button variant="secondary" onClick={() => setPending('archive')}>
+                  <Button variant="ghost" onClick={() => setPending('archive')}>
                     Archive
                   </Button>
-                  <Button variant="primary" onClick={() => setPending('finalise')}>
+                  <Button variant="secondary" onClick={() => setPending('finalise')}>
                     Finalise
                   </Button>
                 </>
               ) : (
                 <>
                   {contest.status === 'finalised' && (
-                    <Button variant="secondary" onClick={() => setPending('archive')}>
+                    <Button variant="ghost" onClick={() => setPending('archive')}>
                       Archive
                     </Button>
                   )}
-                  <Button variant="primary" onClick={() => setPending('reopen')}>
+                  <Button variant="secondary" onClick={() => setPending('reopen')}>
                     Reopen
                   </Button>
                 </>
-              )}
-            </div>
-          )}
+              ))}
+            {role === 'admin' && <DeleteContest contest={contest} />}
+          </div>
         </div>
 
         {/* DESIGN.md 3.6 opens the Overview on a row of figures, joined to
@@ -189,25 +202,14 @@ export function EvaluationOverview() {
 
       <OverviewPanels evaluationId={evaluationId} />
 
-      <Card>
-        <div className="es-panelHead">
-          <h2 className="es-panelHeading">Students by school</h2>
-          {totals.students > 0 && (
-            <div className="es-panelHead__actions">
-              {mayUpload && (
-                <Button variant="secondary" onClick={() => setUploading(true)}>
-                  Upload student master
-                </Button>
-              )}
-              <Link className="es-btn" to={`/evaluations/${evaluationId}/barcodes`}>
-                Print QR labels
-              </Link>
-              <Link className="es-btn es-btn--primary" to={`/evaluations/${evaluationId}/entries`}>
-                Upload scanned sheets
-              </Link>
-            </div>
-          )}
-        </div>
+      <Card className="es-ovSchools">
+        <h2 className="es-ovTitle">Students by school</h2>
+        {totals.students > 0 && (
+          <p className="es-ovLede">
+            {plural(totals.students, 'student')} in {plural(totals.schools, 'school')} across{' '}
+            {plural(totals.states, 'state')}
+          </p>
+        )}
         {folders.isPending ? (
           <p className="es-muted">Loading…</p>
         ) : folders.isError ? (
@@ -230,6 +232,8 @@ export function EvaluationOverview() {
           <StudentsBySchool tree={tree} />
         )}
       </Card>
+
+      <OverviewRecent evaluationId={evaluationId} />
 
       <UploadMaster
         evaluationId={evaluationId}
@@ -258,5 +262,24 @@ function Figure({ label, value }: { label: string; value: number }) {
       <dt>{label}</dt>
       <dd>{COUNT.format(value)}</dd>
     </div>
+  )
+}
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${COUNT.format(n)} ${n === 1 ? one : many}`
+}
+
+function UploadIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        d="M8 10.5V2.5M4.5 6 8 2.5 11.5 6M2.5 11v2.5h11V11"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }

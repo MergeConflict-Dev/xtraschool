@@ -104,6 +104,7 @@ function renderOverview({
       <Route element={<RequireAuth />}>
         <Route path="/evaluations/:evaluationId" element={<EvaluationOverview />} />
         <Route path="/evaluations" element={<p>the list</p>} />
+        <Route path="/evaluations/drawing" element={<p>the drawing list</p>} />
       </Route>
     </Routes>,
     { route: '/evaluations/e-1' },
@@ -120,23 +121,25 @@ describe('one contest', () => {
     renderOverview()
 
     expect(await screen.findByRole('heading', { name: 'Drawing 2026' })).toBeInTheDocument()
-    expect(screen.getByText(/Drawing · 2026 · My Village/)).toBeInTheDocument()
+    // The theme is no longer asked for, so the line does not show it.
+    expect(screen.getByText(/Drawing · 2026 · added/)).toBeInTheDocument()
+    expect(screen.queryByText(/My Village/)).toBeNull()
     expect(screen.getByText('Open')).toBeInTheDocument()
   })
 
   /**
-   * A real master is over a thousand students. Every school starts closed,
-   * so the page is a row per school rather than a row per section.
+   * A real master is over a thousand students in thirty-odd schools. The
+   * page shows the schools as a list and one school's classes beside it,
+   * the largest school chosen on arrival.
    */
-  it('lists schools under the first state, closed until opened', async () => {
+  it('lists the schools and shows the chosen one’s classes beside them', async () => {
     renderOverview({ tree: [TAMIL_NADU] })
 
-    const school = await screen.findByRole('button', { name: /ACHYUTA PUBLIC SCHOOL/ })
-    expect(school).toHaveAttribute('aria-expanded', 'false')
+    const schools = await screen.findByRole('list', { name: 'Schools' })
+    const school = within(schools).getByRole('button', { name: /ACHYUTA PUBLIC SCHOOL/ })
+    expect(school).toHaveAttribute('aria-pressed', 'true')
     expect(within(school).getByText('2 classes')).toBeInTheDocument()
-    expect(screen.queryByText('LKG')).toBeNull()
 
-    await userEvent.setup().click(school)
     const classes = screen.getByRole('list', { name: /Classes at ACHYUTA/ })
     const lkg = within(classes).getByText('LKG').closest('li') as HTMLElement
     expect(within(lkg).getByText('23')).toBeInTheDocument()
@@ -150,7 +153,7 @@ describe('one contest', () => {
     renderOverview({ tree: [folder('k', 'KARNATAKA', 'state', 80, schools)] })
 
     await userEvent.setup().type(await screen.findByLabelText('Find a school'), 'hebbal')
-    const rows = screen.getAllByRole('button', { expanded: false })
+    const rows = within(screen.getByRole('list', { name: 'Schools' })).getAllByRole('button')
     expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining('KENDRIYA')])
   })
 
@@ -241,6 +244,54 @@ describe('ending a contest', () => {
   })
 })
 
+describe('deleting a contest', () => {
+  it('is offered to an admin only', async () => {
+    renderOverview({ roles: ['organiser'] })
+
+    await screen.findByRole('heading', { name: 'Drawing 2026' })
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+
+  /** Everything under it goes, so the name has to be typed before it will. */
+  it('asks for the name to be typed, then deletes and returns to the list', async () => {
+    const remove = vi
+      .spyOn(api.evaluation, 'deleteEvaluation')
+      .mockResolvedValue({ data: { ok: true }, meta: { request_id: null } })
+    renderOverview()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Delete Drawing 2026?')
+    const confirm = within(dialog).getByRole('button', { name: 'Delete contest' })
+    expect(confirm).toBeDisabled()
+
+    await user.type(within(dialog).getByLabelText(/to confirm/), 'Drawing 202')
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText(/to confirm/), '6')
+    expect(confirm).toBeEnabled()
+    await user.click(confirm)
+
+    expect(remove).toHaveBeenCalledWith({ evaluationId: 'e-1' })
+    expect(await screen.findByText('the drawing list')).toBeInTheDocument()
+  })
+
+  it('stays on the contest when the API refuses', async () => {
+    vi.spyOn(api.evaluation, 'deleteEvaluation').mockRejectedValue(anApiError('conflict', 409))
+    renderOverview()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.type(within(dialog).getByLabelText(/to confirm/), 'Drawing 2026')
+    await user.click(within(dialog).getByRole('button', { name: 'Delete contest' }))
+
+    expect(await screen.findByRole('heading', { name: 'Drawing 2026' })).toBeInTheDocument()
+    expect(screen.queryByText('the drawing list')).toBeNull()
+  })
+})
+
 function aReport(overrides: Partial<MasterReportOut> = {}): MasterReportOut {
   return {
     dry_run: true,
@@ -326,37 +377,44 @@ describe('students by school', () => {
     folder('k-2', 'GOVT SCHOOL, KOCHI', 'school', 10, [folder('k-3', 'Class 1', 'class', 10)]),
   ])
 
-  it('shows each state’s share, opens the first, and totals the rest', async () => {
+  it('lists every state with its students, and narrows the schools to one', async () => {
     renderOverview({ tree: [TAMIL_NADU, KERALA] })
 
-    const tamil = await screen.findByRole('button', { name: /Tamil Nadu/ })
-    expect(tamil).toHaveAttribute('aria-expanded', 'true')
-    expect(tamil).toHaveTextContent('74%')
-    const kerala = screen.getByRole('button', { name: /Kerala/ })
-    expect(kerala).toHaveAttribute('aria-expanded', 'false')
-    expect(kerala).toHaveTextContent('26%')
-    expect(screen.queryByRole('button', { name: /GOVT SCHOOL/ })).toBeNull()
-    const totalRow = screen.getByText('All states', { selector: 'span' }).parentElement
-    expect(totalRow).toHaveTextContent('All states239100%')
+    const states = await screen.findByRole('navigation', { name: 'States' })
+    const all = within(states).getByRole('button', { name: /All states/ })
+    expect(all).toHaveAttribute('aria-pressed', 'true')
+    expect(all).toHaveTextContent('39')
+    const tamil = within(states).getByRole('button', { name: /Tamil Nadu/ })
+    expect(tamil).toHaveTextContent('29')
+    expect(tamil).toHaveTextContent('74% of students')
+    const schools = screen.getByRole('list', { name: 'Schools' })
+    expect(within(schools).getByRole('button', { name: /GOVT SCHOOL/ })).toBeVisible()
 
-    await userEvent.setup().click(kerala)
-    expect(screen.getByRole('button', { name: /GOVT SCHOOL/ })).toBeVisible()
+    await userEvent.setup().click(within(states).getByRole('button', { name: /Kerala/ }))
+    expect(within(schools).queryByRole('button', { name: /ACHYUTA/ })).toBeNull()
+    expect(within(schools).getByRole('button', { name: /GOVT SCHOOL/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
   })
 
-  it('narrows to one state, and says how many more schools a long state has', async () => {
+  it('puts the largest school first, shows the first five, and says how many more', async () => {
     const schools = Array.from({ length: 8 }, (_, i) =>
-      folder(`s-${i}`, `SCHOOL ${i}, TOWN`, 'school', 10),
+      folder(`s-${i}`, `SCHOOL ${i}, TOWN`, 'school', 10 + i),
     )
-    renderOverview({ tree: [folder('ka', 'KARNATAKA', 'state', 80, schools), KERALA] })
+    renderOverview({ tree: [folder('ka', 'KARNATAKA', 'state', 108, schools), KERALA] })
     const user = userEvent.setup()
 
-    const more = await screen.findByRole('button', { name: '+ 3 more schools' })
-    await user.click(more)
-    expect(screen.getByRole('button', { name: /SCHOOL 7, TOWN/ })).toBeVisible()
+    const list = await screen.findByRole('list', { name: 'Schools' })
+    const first = within(list).getAllByRole('button')[0]
+    expect(first).toHaveTextContent('SCHOOL 7, TOWN')
+    expect(within(list).queryByRole('button', { name: /SCHOOL 0, TOWN/ })).toBeNull()
 
-    await user.selectOptions(screen.getByLabelText('State'), 'k-1')
-    expect(screen.queryByRole('button', { name: /Karnataka/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /Kerala/ })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Show 4 more schools' }))
+    expect(within(list).getByRole('button', { name: /SCHOOL 0, TOWN/ })).toBeVisible()
+
+    await user.selectOptions(screen.getByLabelText('Order'), 'name')
+    expect(within(list).getAllByRole('button')[0]).toHaveTextContent('GOVT SCHOOL')
   })
 })
 
@@ -396,33 +454,43 @@ describe('overview progress (PT-037)', () => {
 
   it('lists only what needs attention, each with the way to fix it', async () => {
     renderOverview({ tree: [TAMIL_NADU], dashboard: BUSY })
-    const section = await screen.findByRole('region', { name: /Needs attention/ })
-    const cards = within(section).getAllByRole('listitem')
-    expect(cards).toHaveLength(4)
-    expect(within(section).getByText('students have no sheet').closest('li')).toHaveTextContent(
-      '25',
-    )
-    expect(within(section).getByRole('link', { name: 'See who →' })).toHaveAttribute(
+    const section = await screen.findByRole('region', { name: 'Needs attention' })
+    const banners = within(section).getAllByRole('listitem')
+    expect(banners).toHaveLength(4)
+    expect(
+      within(section)
+        .getByText(/students have no sheet/)
+        .closest('li'),
+    ).toHaveTextContent('25 students have no sheet.')
+    expect(within(section).getByRole('link', { name: 'See who' })).toHaveAttribute(
       'href',
       '/evaluations/e-1/students?status=missing',
     )
-    expect(within(section).getByRole('link', { name: 'Resolve →' })).toHaveAttribute(
+    expect(within(section).getByRole('link', { name: 'Resolve' })).toHaveAttribute(
       'href',
       '/evaluations/e-1/entries?kind=duplicate',
     )
     expect(within(section).queryByText(/unknown label/)).toBeNull()
   })
 
-  it('shows progress overall and by class, the check rule and recent activity', async () => {
+  it('shows the three stages, each class, the check and recent activity', async () => {
     renderOverview({ tree: [TAMIL_NADU], dashboard: BUSY })
-    const figures = await screen.findByRole('group', { name: 'Progress of the contest' })
-    expect(figures).toHaveTextContent('Sheets received5 · 17% of students')
-    expect(figures).toHaveTextContent('Checked by a person1 · 50% of marked')
+    const stages = await screen.findByRole('list', { name: 'Progress of the contest' })
+    expect(stages).toHaveTextContent('Sheets received5 of 30')
+    expect(stages).toHaveTextContent('Checked by a person1 50% of marked')
+    expect(
+      within(stages)
+        .getByText(/Checked by a person/)
+        .closest('li'),
+    ).toHaveAttribute('title', expect.stringMatching(/A person checks the top 10 per class/))
+    expect(within(stages).getByRole('link', { name: '2 in the check · 1 left' })).toHaveAttribute(
+      'href',
+      '/evaluations/e-1/human-check',
+    )
     expect(screen.getByRole('meter', { name: 'LKG received' })).toHaveAttribute(
       'aria-valuenow',
       '4',
     )
-    expect(screen.getByText(/A person checks the top 10 per class/)).toBeVisible()
     expect(screen.getByText(/NILA S \(ADW1002\)/)).toBeVisible()
     expect(screen.getByRole('link', { name: 'See all in Audit' })).toBeVisible()
   })

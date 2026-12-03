@@ -1,0 +1,748 @@
+/* Contest entries screen: the Dec 2026 redesign (drawing in peach).
+ * Also the reconcile screen, which shares its tabs. Accents come from
+ * --brand / --brands, which a drawing contest rebinds to rust and peach. */
+
+/* ------------------------------------------------------- upload a bundle */
+
+.es-bundleUp {
+  margin-bottom: 14px;
+}
+
+.es-bundleUp__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+/* The drop zone reads as a place to put something: sunk, dashed, and it
+ * lights up in the module's colour while a file is held over it. */
+.es-bundleUp__drop {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  background: var(--sunk, var(--surface-muted));
+  transition:
+    background var(--dur-control, 160ms) ease,
+    border-color var(--dur-control, 160ms) ease;
+}
+
+.es-bundleUp__drop[data-over] {
+  border-color: var(--brand);
+  background: var(--brands);
+}
+
+.es-bundleUp__icon {
+  flex: none;
+  color: var(--text2, var(--text));
+}
+
+.es-bundleUp__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.es-bundleUp__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-bundleUp__hint {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-bundleUp__pick {
+  flex: none;
+  cursor: pointer;
+}
+
+/* The real input is hidden; the label is what is seen and focused. */
+.es-bundleUp__pick:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.es-bundleUp__pick:has(input:disabled) {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.es-bundleUp__tips {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text2, var(--text));
+}
+
+.es-bundleUp__progress,
+.es-bundleUp__failure {
+  margin-top: 12px;
+}
+
+@media (width <= 760px) {
+  .es-bundleUp__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .es-bundleUp__drop {
+    flex-wrap: wrap;
+  }
+}
+
+/* --------------------------------------------- underline tabs in a card */
+
+.es-entTabs {
+  display: flex;
+  gap: 22px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.es-entTabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 13px 0 11px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.es-entTabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--text);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-entTabs__tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.es-entTabs__count {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* --------------------------------------------------------- entries card */
+
+.es-entriesCard {
+  overflow: hidden;
+}
+
+.es-entryBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+}
+
+/* The kinds as plain words with their counts: a quieter row than the
+ * tabs above it, because it narrows the list rather than changing it. */
+.es-ktabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+
+.es-ktabs__tab {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text2, var(--text));
+  cursor: pointer;
+}
+
+.es-ktabs__tab[aria-selected='true'] {
+  border-bottom-color: var(--text);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-ktabs__tab:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.es-ktabs__count {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.es-ktabs__count[data-warn] {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.es-entryBar__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.es-entryBar__search {
+  width: min(240px, 100%);
+}
+
+.es-entryBar__sort select,
+.es-rtable__select select,
+.es-rtable__per select {
+  height: 36px;
+  padding: 0 28px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control, 8px);
+  background: var(--panel);
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* -------------------------------------------------------- selection bar */
+
+.es-entSel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 52px;
+  padding: 8px 18px;
+  border-top: 1px solid var(--rule, var(--border));
+  border-bottom: 1px solid var(--rule, var(--border));
+  background: var(--sunk, var(--surface-muted));
+  font-size: 13px;
+}
+
+.es-entSel__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text2, var(--text));
+  cursor: pointer;
+}
+
+.es-entSel input[type='checkbox'],
+.es-ecard__check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.es-entSel__count {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-entSel__clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.es-entSel__clear:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.es-entSel__remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--red) 55%, transparent);
+  border-radius: var(--r-control, 8px);
+  background: var(--panel);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--red);
+  cursor: pointer;
+}
+
+.es-entSel__remove:hover {
+  background: var(--reds);
+}
+
+/* ----------------------------------------------------------- entry cards */
+
+.es-ecards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 16px 18px 18px;
+  list-style: none;
+}
+
+.es-ecard {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow: hidden;
+  transition:
+    border-color var(--dur-control, 160ms) ease,
+    box-shadow var(--dur-control, 160ms) ease;
+}
+
+.es-ecard:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+.es-ecard[data-selected] {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
+.es-ecard__open {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.es-ecard__open:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+.es-ecard__picture {
+  position: relative;
+  display: block;
+  aspect-ratio: 210 / 220;
+  background: var(--sunk, var(--surface-muted));
+  border-bottom: 1px solid var(--rule, var(--border));
+}
+
+.es-ecard__picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.es-ecard__tags {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.es-ecard__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 8px 9px;
+  min-width: 0;
+}
+
+.es-ecard__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The dot says the kind at a glance: green found its student, rust needs
+ * a person, amber is a second submission. */
+.es-ecard__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--brand);
+  border-radius: 50%;
+}
+
+.es-ecard[data-kind='matched'] .es-ecard__dot {
+  border-color: var(--green);
+  background: var(--green);
+}
+
+.es-ecard[data-kind='duplicate'] .es-ecard__dot {
+  border-color: var(--amber);
+}
+
+.es-ecard__title {
+  overflow: hidden;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-ecard[data-kind='no_code'] .es-ecard__title,
+.es-ecard[data-kind='unknown'] .es-ecard__title {
+  color: var(--brand);
+}
+
+.es-ecard__meta {
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-ecard__check {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+}
+
+.es-ecard__trash {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--red);
+  cursor: pointer;
+}
+
+.es-ecard__trash:hover {
+  background: var(--reds);
+  border-color: color-mix(in srgb, var(--red) 40%, transparent);
+}
+
+.es-ecard__trash:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.es-entryGrid__notice {
+  margin: 12px 18px;
+}
+
+.es-entryGrid__pager {
+  padding: 4px 18px 16px;
+}
+
+.es-bundles .es-batches {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------- reconcile */
+
+.es-rfig {
+  margin-bottom: 14px;
+}
+
+.es-rfig__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+
+.es-rfig__figure {
+  display: block;
+  padding: 2px 18px 4px;
+  border-left: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+}
+
+.es-rfig__figure:first-child {
+  padding-left: 2px;
+  border-left: 0;
+}
+
+a.es-rfig__figure:hover dd {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+a.es-rfig__figure:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.es-rfig__figure dt {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text2, var(--text));
+}
+
+.es-rfig__figure dd {
+  margin: 2px 0 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.es-rfig__figure[data-tone='warn'] dd {
+  color: var(--brand);
+}
+
+.es-rfig__note {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.es-rfig__bar {
+  display: block;
+  height: 5px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: var(--sunk, var(--surface-muted));
+  overflow: hidden;
+}
+
+.es-rfig__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+@media (width <= 760px) {
+  .es-rfig__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+  }
+
+  .es-rfig__figure:nth-child(3) {
+    padding-left: 2px;
+    border-left: 0;
+  }
+}
+
+.es-rtable {
+  overflow: hidden;
+}
+
+.es-rtable__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px;
+}
+
+.es-rtable__search {
+  flex: 1;
+  min-width: 200px;
+}
+
+.es-rtable__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.es-rtable__table th,
+.es-rtable__table td {
+  padding: 11px 18px;
+  border-top: 1px solid var(--rule, var(--border));
+  text-align: left;
+  vertical-align: middle;
+}
+
+.es-rtable__table thead th {
+  padding-top: 9px;
+  padding-bottom: 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.es-rtable__table .es-rtable__end {
+  text-align: right;
+}
+
+.es-rtable__table .es-rtable__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-rtable__state th {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.es-rtable__state td {
+  font-weight: 700;
+}
+
+.es-rtable__sub {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.es-rtable__table .es-rtable__school {
+  padding-left: 30px;
+  color: var(--text2, var(--text));
+}
+
+.es-rtable__received {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.es-rtable__of {
+  flex: none;
+  min-width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-rtable__bar {
+  flex: 1;
+  max-width: 200px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--sunk, var(--surface-muted));
+  overflow: hidden;
+}
+
+.es-rtable__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+
+.es-rtable__bar > span[data-done] {
+  background: var(--green);
+}
+
+.es-rtable__missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--red);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.es-rtable__missing:hover {
+  text-decoration: underline;
+}
+
+.es-rtable__missing:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.es-rtable__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--rule, var(--border));
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-rtable__showing {
+  margin: 0;
+}
+
+.es-rtable__paging {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.es-rtable__per {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 6px;
+}
+
+.es-rtable__arrow {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control, 8px);
+  background: var(--panel);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.es-rtable__arrow:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+
+.es-rtable__page {
+  font-weight: 700;
+  color: var(--text);
+}
+
+@media (width <= 760px) {
+  .es-rtable__table thead {
+    display: none;
+  }
+
+  .es-rtable__bar {
+    display: none;
+  }
+}

@@ -23,6 +23,11 @@ export interface ConfirmModalProps {
   cancelLabel?: string
   destructive?: boolean
   loading?: boolean
+  /**
+   * Holds the confirm button back until the person has done what the
+   * message asks -- typed the contest's name, say, before it is deleted.
+   */
+  confirmDisabled?: boolean
 }
 
 /**
@@ -48,6 +53,7 @@ export function ConfirmModal({
   cancelLabel = 'Cancel',
   destructive = false,
   loading = false,
+  confirmDisabled = false,
 }: ConfirmModalProps) {
   const titleId = useId()
   const messageId = useId()
@@ -93,6 +99,7 @@ export function ConfirmModal({
             variant={destructive ? 'danger' : 'primary'}
             onClick={onConfirm}
             loading={loading}
+            disabled={confirmDisabled}
           >
             {confirmLabel}
           </Button>

@@ -76,9 +76,9 @@ class RoleGrant(Base, UUIDPrimaryKey, Timestamped):
     #: constraint cannot reference a table that is not there. CASCADE
     #: because a grant scoped to a contest that has been deleted authorises
     #: nothing and is left behind to confuse the next person reading the
-    #: table. Deleting an evaluation is a hard delete done by hand -- the
-    #: product archives rather than deletes -- so this fires rarely and
-    #: should be tidy when it does.
+    #: table. Deleting an evaluation is an Admin's rare act -- the product
+    #: archives rather than deletes -- so this fires rarely and should be
+    #: tidy when it does.
     evaluation_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("evaluations.id", ondelete="CASCADE"),

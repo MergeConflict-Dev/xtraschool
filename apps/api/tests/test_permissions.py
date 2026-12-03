@@ -92,6 +92,18 @@ class TestTheMatrix:
         assert not allows(frozenset({Role.ORGANISER}), Permission.USERS_WRITE)
         assert not allows(frozenset({Role.ORGANISER}), Permission.AUDIT_READ)
 
+    def test_only_an_admin_may_delete_a_contest(self) -> None:
+        """It cannot be taken back. Everybody else archives."""
+        holders = {
+            role for role in Role if allows(frozenset({role}), Permission.EVALUATIONS_DELETE)
+        }
+        assert holders == {Role.ADMIN}
+
+    def test_an_evaluator_may_upload_the_master_but_not_remove_students(self) -> None:
+        assert allows(frozenset({Role.EVALUATOR}), Permission.STUDENTS_WRITE)
+        assert not allows(frozenset({Role.EVALUATOR}), Permission.STUDENTS_REMOVE)
+        assert allows(frozenset({Role.ORGANISER}), Permission.STUDENTS_REMOVE)
+
     def test_the_roles_nest(self) -> None:
         """Viewer ⊆ Evaluator ⊆ Organiser ⊆ Admin.
 

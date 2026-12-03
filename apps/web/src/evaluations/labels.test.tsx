@@ -99,8 +99,8 @@ function download() {
 describe('QR labels', () => {
   it('says how much paper a selection takes', async () => {
     render()
-    expect(await screen.findByText(/1,295/)).toBeInTheDocument()
-    expect(screen.getByText('54')).toBeInTheDocument()
+    expect(await screen.findByText('54 sheets of A4')).toBeInTheDocument()
+    expect(screen.getByText(/1,295 labels for 1,295 students/)).toBeInTheDocument()
     expect(download()).toHaveAttribute('href', '/api/evaluations/e-1/labels.pdf?copies=1')
   })
 
@@ -238,10 +238,11 @@ describe('students and their codes', () => {
     )
 
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /next/i }))
+    expect(screen.getByText('1 to 24 of 60 students')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
     await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
 
-    await user.type(screen.getByPlaceholderText('Name, REG NO or school'), 'ravi{Enter}')
+    await user.type(screen.getByPlaceholderText('Search by name, reg no or school'), 'ravi{Enter}')
     await waitFor(() =>
       expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'ravi', page: 1 })),
     )

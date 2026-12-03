@@ -100,7 +100,7 @@ export function EvaluationLabels() {
   }
 
   return (
-    <div className="es-page">
+    <div className="es-page es-contest" data-module={contest?.module}>
       <header className="es-hero es-hero--plain">
         <div className="es-hero__top">
           <div>
@@ -113,7 +113,7 @@ export function EvaluationLabels() {
               ) : (
                 ' '
               )}{' '}
-              · A4, 24 labels a sheet. Stick one on the front sheet of each student&apos;s work.
+              · Stick one on the front sheet of each student&apos;s work.
             </p>
           </div>
         </div>
@@ -129,8 +129,8 @@ export function EvaluationLabels() {
         }}
       />
 
-      <Card>
-        <h2 className="es-panelHeading">Choose what to print</h2>
+      <Card className="es-print">
+        <h2 className="es-panelHeading">Print labels</h2>
         {summary.isError ? (
           <p className="es-notice" role="alert">
             {errorMessage(summary.error, 'The students could not be counted.')}
@@ -145,7 +145,7 @@ export function EvaluationLabels() {
           </p>
         ) : (
           <>
-            <div className="es-labels__choices">
+            <div className="es-print__choices">
               <Select
                 label="State"
                 value={choice.state}
@@ -187,29 +187,25 @@ export function EvaluationLabels() {
               </Select>
             </div>
 
-            <div className="es-labels__result" aria-live="polite" aria-busy={summary.isFetching}>
-              {data && (
-                <p className="es-labels__count">
-                  <strong>{N.format(data.students)}</strong>{' '}
-                  {data.students === 1 ? 'student' : 'students'}
-                  {choice.copies > 1 && (
-                    <>
-                      {' '}
-                      · <strong>{N.format(data.labels)}</strong> labels
-                    </>
-                  )}{' '}
-                  · <strong>{N.format(data.pages)}</strong> {data.pages === 1 ? 'sheet' : 'sheets'}{' '}
-                  of A4
-                </p>
-              )}
-              {tooMany && data && (
-                <p className="es-notice" role="alert">
-                  One file holds at most {N.format(data.max_labels)} labels. Choose a state, school
-                  or coordinator to print in parts.
-                </p>
-              )}
-
-              <div className="es-labels__actions">
+            <div className="es-print__result" aria-live="polite" aria-busy={summary.isFetching}>
+              <span className="es-print__sheet" aria-hidden="true">
+                {Array.from({ length: 24 }, (_, index) => (
+                  <span key={index} />
+                ))}
+              </span>
+              <div className="es-print__what">
+                {data && (
+                  <>
+                    <p className="es-print__sheets">
+                      {N.format(data.pages)} {data.pages === 1 ? 'sheet' : 'sheets'} of A4
+                    </p>
+                    <p className="es-print__detail">
+                      {N.format(data.labels)} {data.labels === 1 ? 'label' : 'labels'} for{' '}
+                      {N.format(data.students)} {data.students === 1 ? 'student' : 'students'}, 24
+                      labels a sheet
+                    </p>
+                  </>
+                )}
                 <label className="es-check">
                   <input
                     type="checkbox"
@@ -218,25 +214,38 @@ export function EvaluationLabels() {
                   />
                   Outline each label, for a test print on plain paper
                 </label>
-                {canDownload ? (
-                  <a
-                    className="es-btn es-btn--primary"
-                    href={labelPdfUrl(evaluationId, choice, guides)}
-                    download
-                    onClick={afterDownload}
-                  >
-                    Download PDF
-                  </a>
-                ) : (
-                  <span className="es-btn es-btn--primary" aria-disabled="true">
-                    Download PDF
-                  </span>
-                )}
               </div>
-              {!mayPrint && (
-                <p className="es-muted">Printing labels needs the evaluator role or above.</p>
+              {canDownload ? (
+                <a
+                  className="es-btn es-btn--primary es-btn--lg es-print__download"
+                  href={labelPdfUrl(evaluationId, choice, guides)}
+                  download
+                  onClick={afterDownload}
+                >
+                  <DownloadIcon />
+                  Download PDF
+                </a>
+              ) : (
+                <span
+                  className="es-btn es-btn--primary es-btn--lg es-print__download"
+                  aria-disabled="true"
+                >
+                  <DownloadIcon />
+                  Download PDF
+                </span>
               )}
             </div>
+            {tooMany && data && (
+              <p className="es-notice" role="alert">
+                One file holds at most {N.format(data.max_labels)} labels. Choose a state, school or
+                coordinator to print in parts.
+              </p>
+            )}
+            {!mayPrint && (
+              <p className="es-muted es-print__role">
+                Printing labels needs the evaluator role or above.
+              </p>
+            )}
           </>
         )}
       </Card>
@@ -288,6 +297,20 @@ export function EvaluationLabels() {
         )}
       </Card>
     </div>
+  )
+}
+
+function DownloadIcon() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 

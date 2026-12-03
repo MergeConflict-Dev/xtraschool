@@ -326,7 +326,7 @@ describe('entries (PT-014)', () => {
     expect(await screen.findByText('DHANISH A')).toBeInTheDocument()
     expect(screen.getByText('3 sheets')).toBeInTheDocument()
     expect(screen.getByText('Label says ADW9999')).toBeInTheDocument()
-    const thumbs = document.querySelectorAll('.es-tile img')
+    const thumbs = document.querySelectorAll('.es-ecard img')
     expect(thumbs[0]).toHaveAttribute(
       'src',
       'https://storage.googleapis.com/bucket/sh-1-thumb.jpg?sig',
@@ -399,6 +399,65 @@ describe('entries (PT-014)', () => {
     await within(panel).findByText(/has 2 submissions/)
     expect(within(panel).queryByRole('button', { name: 'Keep this one' })).toBeNull()
     expect(within(panel).queryByRole('button', { name: 'Remove submission' })).toBeNull()
+  })
+
+  it('removes the ticked entries together, a submission and a loose page each their own way', async () => {
+    const deleteEntry = vi
+      .spyOn(api.evaluation, 'deleteEntry')
+      .mockResolvedValue({ data: { ok: true }, meta: META })
+    const deleteSheet = vi
+      .spyOn(api.evaluation, 'deleteSheet')
+      .mockResolvedValue({ data: { ok: true }, meta: META })
+    render()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Select NILA S' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select Label says ADW9999' }))
+    expect(screen.getByText('2 entries selected')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Remove 2 entries' }))
+    expect(deleteEntry).not.toHaveBeenCalled()
+    const confirm = await screen.findByRole('alertdialog')
+    await user.click(within(confirm).getByRole('button', { name: 'Remove' }))
+
+    await waitFor(() =>
+      expect(deleteEntry).toHaveBeenCalledWith({ evaluationId: 'e-1', entryId: 'en-2' }),
+    )
+    expect(deleteSheet).toHaveBeenCalledWith({ evaluationId: 'e-1', sheetId: 'sh-9' })
+    expect(deleteEntry).toHaveBeenCalledTimes(1)
+  })
+
+  it('selects every card on the page at once, and clears them', async () => {
+    render()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('checkbox', { name: /Select all 3/ }))
+    expect(screen.getByText('3 entries selected')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(screen.queryByText(/entries selected/)).toBeNull()
+  })
+
+  it('removes one card from its own bin', async () => {
+    const deleteEntry = vi
+      .spyOn(api.evaluation, 'deleteEntry')
+      .mockResolvedValue({ data: { ok: true }, meta: META })
+    render()
+    const user = userEvent.setup()
+
+    await user.click(await screen.findByRole('button', { name: 'Remove DHANISH A' }))
+    const confirm = await screen.findByRole('alertdialog')
+    expect(within(confirm).getByText('Remove DHANISH A?')).toBeInTheDocument()
+    await user.click(within(confirm).getByRole('button', { name: 'Remove' }))
+    await waitFor(() =>
+      expect(deleteEntry).toHaveBeenCalledWith({ evaluationId: 'e-1', entryId: 'en-1' }),
+    )
+  })
+
+  it('offers no ticking or removing to a viewer', async () => {
+    render({ roles: ['viewer'] })
+    await screen.findByText('DHANISH A')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull()
   })
 
   it('says what to do when nothing has been uploaded', async () => {

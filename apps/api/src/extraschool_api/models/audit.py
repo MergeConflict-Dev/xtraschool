@@ -6,9 +6,9 @@ labels, downloaded the results. Written in the same transaction as the
 change, so a change without its line cannot happen.
 
 Append-only, and the database says so: a trigger refuses UPDATE and DELETE
-on this table, whoever asks (migration 0025). A contest is archived, never
-deleted, so its lines stay; were one ever deleted, its lines would keep the
-id and lose nothing else.
+on this table, whoever asks (migration 0025). A contest is normally
+archived, so its lines stay; when an Admin deletes one, its lines lose the
+link (SET NULL) and nothing else, and the deletion's own line names it.
 
 Who did it is kept twice: the account, for filtering, and the name as it
 was, so a line still says who after the account is renamed or removed.

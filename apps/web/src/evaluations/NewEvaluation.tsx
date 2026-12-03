@@ -2,7 +2,7 @@ import type { Module } from '@extraschool/api-client'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Button, Input, Select, SlideOver } from '@extraschool/ui'
 import { useState } from 'react'
-import { useForm, useWatch } from 'react-hook-form'
+import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 
 import { errorMessage } from '../api/client'
@@ -20,17 +20,9 @@ const schema = z
       .min(2000, 'Between 2000 and 2100.')
       .max(2100, 'Between 2000 and 2100.'),
     module: z.enum(['drawing', 'handwriting']),
-    theme: z.string().trim().max(200),
     description: z.string().trim().max(2000),
   })
-  // The API refuses a theme on a handwriting contest. The field is hidden
-  // for handwriting, but a value typed before switching would still be
-  // sent, so it is dropped here rather than turned into an error.
-  .transform((fields) => ({
-    ...fields,
-    theme: fields.module === 'drawing' && fields.theme ? fields.theme : null,
-    description: fields.description || null,
-  }))
+  .transform((fields) => ({ ...fields, description: fields.description || null }))
 
 type Input = z.input<typeof schema>
 type Output = z.output<typeof schema>
@@ -39,7 +31,6 @@ const EMPTY: Input = {
   name: '',
   year: String(THIS_YEAR),
   module: 'drawing',
-  theme: '',
   description: '',
 }
 
@@ -77,7 +68,6 @@ export function NewEvaluation({
     register,
     handleSubmit,
     reset,
-    control,
     formState: { errors },
   } = useForm<Input, unknown, Output>({ resolver: zodResolver(schema), defaultValues: empty })
 
@@ -98,8 +88,6 @@ export function NewEvaluation({
       setFailure(errorMessage(error, 'The contest could not be created. Try again.'))
     }
   })
-
-  const isDrawing = useWatch({ control, name: 'module' }) === 'drawing'
 
   return (
     <SlideOver
@@ -159,16 +147,6 @@ export function NewEvaluation({
           error={errors.year?.message}
           {...register('year')}
         />
-
-        {isDrawing && (
-          <Input
-            label="Theme"
-            autoComplete="off"
-            hint="Optional. The brief the children draw to, e.g. My Village."
-            error={errors.theme?.message}
-            {...register('theme')}
-          />
-        )}
 
         <Input
           label="Description"
