@@ -126,11 +126,43 @@ export function poolCounts(db: Database, classes?: readonly number[] | null): Po
   // because 9-12 is offered as one choice.
   const narrow = classes != null && classes.length > 0
   const where = narrow ? `AND class_number IN (${classes.map(() => '?').join(', ')})` : ''
+
+  /*
+   * One row per word, but **only when the call names classes**.
+   *
+   * A named set is one contest's pool, and 9-12 are run as a single
+   * contest: the portal's four rows for a word are four copies of one
+   * question, and `loadPool` collapses them. The chip has to say the same
+   * number, or the setup screen promises 1,060 words for a round that can
+   * only ask 265 -- which is what it did.
+   *
+   * Without classes it is the whole library, not a pool. Classes 3 and 9
+   * are different contests that happen to share a spelling, and collapsing
+   * those would make "words on this computer" count something nobody
+   * stores. So the home screen keeps counting entries.
+   *
+   * Scope is in the partition because a word offered at both national and
+   * state is two entries to ask and two to record, exactly as the grouping
+   * below already treats it.
+   */
+  const source = narrow
+    ? `(SELECT level, scope, audio_url, phonetic
+          FROM (
+            SELECT level, scope, audio_url, phonetic,
+                   ROW_NUMBER() OVER (
+                     PARTITION BY level, scope, word
+                         ORDER BY (audio_url IS NULL), id
+                   ) AS rank
+              FROM words
+             WHERE deleted_at IS NULL ${where}
+          )
+         WHERE rank = 1)`
+    : `(SELECT level, scope, audio_url, phonetic FROM words WHERE deleted_at IS NULL)`
+
   const rows = db
     .prepare(
       `SELECT level, scope, count(*) AS n
-         FROM words
-        WHERE deleted_at IS NULL ${where}
+         FROM ${source}
         GROUP BY level, scope`,
     )
     .all(...(narrow ? classes : [])) as {
@@ -146,9 +178,8 @@ export function poolCounts(db: Database, classes?: readonly number[] | null): Po
   const silent = db
     .prepare(
       `SELECT count(*) AS n
-         FROM words
-        WHERE deleted_at IS NULL ${where}
-          AND audio_url IS NULL
+         FROM ${source}
+        WHERE audio_url IS NULL
           AND NOT (level = 1 AND phonetic IS NOT NULL)`,
     )
     .get(...(narrow ? classes : [])) as { n: number }
