@@ -61,12 +61,39 @@ export function loadPool(db: Database, scope: Scope, classes: readonly number[])
   // nothing, which is exactly right: an unassigned word is not "any class",
   // it is a word nobody has decided about, and guessing would put the wrong
   // words in front of a child.
+  /*
+   * One entry per word, not one per class.
+   *
+   * Classes 9-12 are offered as a single choice, and the portal holds a
+   * separate row per class: in production today State Round 1 is the same
+   * 265 words in all four, so the merged pool was 1,060 entries covering
+   * 265 words, each of them four times over. `#draw` marks a word used by
+   * its **id**, and the four rows carry four different ids, so the same word
+   * could be put to the same child more than once. Measured against the live
+   * list, a ten-word round repeated a word in about an eighth of sessions.
+   *
+   * Partitioned by level as well as word, so a word that exists at both
+   * levels still appears in both pools -- it is a different question there.
+   *
+   * The row kept is the one most able to be asked: a recording first, then
+   * the lowest id so the choice is stable between runs. Today the four rows
+   * of a word never disagree on meaning, phonetic or recording, so this
+   * only decides which id is carried; it matters the day they do.
+   */
   const slots = classes.map(() => '?').join(', ')
   const rows = db
     .prepare(
       `SELECT id, word, meaning, phonetic, level
-         FROM words
-        WHERE deleted_at IS NULL AND class_number IN (${slots}) ${sql}
+         FROM (
+           SELECT id, word, meaning, phonetic, level,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY level, word
+                        ORDER BY (audio_url IS NULL), id
+                  ) AS rank
+             FROM words
+            WHERE deleted_at IS NULL AND class_number IN (${slots}) ${sql}
+         )
+        WHERE rank = 1
         ORDER BY id`,
     )
     .all(...classes, ...params) as WordRow[]

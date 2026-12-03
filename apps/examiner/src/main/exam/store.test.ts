@@ -144,6 +144,53 @@ describe('the pool', () => {
     expect(loadPool(db, 'state', [9, 10, 11, 12])[1].map((w) => w.word)).toEqual(['hotel', 'india'])
   })
 
+  it('holds a word once however many classes carry it', () => {
+    // The portal keeps a row per class, and in production every State
+    // Round 1 word exists in all four of 9-12. Left as four entries the
+    // pool would offer the same word four times, and `#draw` marks a word
+    // used by its id -- so a child could be asked it twice in one round.
+    const db = open()
+    db.prepare(
+      `INSERT INTO words (id, level, class_number, scope, word, meaning, version, updated_at)
+       VALUES (10, 1, 9,  'state', 'juliet', 'x', 1, '2026-11-08T10:00:00Z'),
+              (11, 1, 10, 'state', 'juliet', 'x', 1, '2026-11-08T10:00:00Z'),
+              (12, 1, 11, 'state', 'juliet', 'x', 1, '2026-11-08T10:00:00Z'),
+              (13, 1, 12, 'state', 'juliet', 'x', 1, '2026-11-08T10:00:00Z')`,
+    ).run()
+
+    expect(loadPool(db, 'state', [9, 10, 11, 12])[1].map((w) => w.word)).toEqual(['juliet'])
+  })
+
+  it('keeps the recorded row of a word the classes disagree about', () => {
+    // Whichever row survives is the one the session will try to play, so a
+    // silent row must not win over one that has a recording: the examiner
+    // would get Piper reading a word the portal already has a voice for.
+    const db = open()
+    db.prepare(
+      `INSERT INTO words (id, level, class_number, scope, word, meaning, audio_url, version, updated_at)
+       VALUES (14, 1, 9,  'state', 'kilo', 'x', NULL, 1, '2026-11-08T10:00:00Z'),
+              (15, 1, 10, 'state', 'kilo', 'x', 'https://words/kilo.mp3', 1, '2026-11-08T10:00:00Z')`,
+    ).run()
+
+    const drawn = loadPool(db, 'state', [9, 10, 11, 12])[1].filter((w) => w.word === 'kilo')
+    expect(drawn.map((w) => w.id)).toEqual(['15'])
+  })
+
+  it('keeps a word that exists at both levels in both pools', () => {
+    // The dedupe is per level. The same word asked at Round 1 and Round 2 is
+    // two different questions -- spell it, and spell it knowing the meaning.
+    const db = open()
+    db.prepare(
+      `INSERT INTO words (id, level, class_number, scope, word, meaning, version, updated_at)
+       VALUES (16, 1, 9, 'state', 'lima', 'x', 1, '2026-11-08T10:00:00Z'),
+              (17, 2, 9, 'state', 'lima', 'x', 1, '2026-11-08T10:00:00Z')`,
+    ).run()
+
+    const pool = loadPool(db, 'state', [9, 10, 11, 12])
+    expect(pool[1].map((w) => w.word)).toContain('lima')
+    expect(pool[2].map((w) => w.word)).toContain('lima')
+  })
+
   it('counts nothing when there are no words', () => {
     const db = openDatabase({ file: join(dir, 'empty.db') })
     opened.push(db)
