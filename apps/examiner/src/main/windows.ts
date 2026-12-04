@@ -22,6 +22,17 @@ const DEV_SERVER = process.env['ELECTRON_RENDERER_URL']
 let stage: BrowserWindow | null = null
 
 /**
+ * What the title bar and the taskbar say.
+ *
+ * Read at window-creation time rather than held in a constant: `app.setName`
+ * runs in main/index.ts, and a constant evaluated when this module is first
+ * imported could be read before it.
+ */
+function titleFor(): string {
+  return `${app.getName()} ${app.getVersion()}`
+}
+
+/**
  * The stage, or null before it exists.
  *
  * Held here rather than passed around because the overlay (EX-010) needs to
@@ -48,7 +59,14 @@ export function createStageWindow(): BrowserWindow {
     // identity in main/index.ts, so a staging window says so in its title bar
     // and in the taskbar, which is the whole point of installing the two side
     // by side.
-    title: app.getName(),
+    //
+    // With the version on the end, because the first question asked of an
+    // examiner on the phone is which build they are running, and the only
+    // answers before this were to open the About box or to read it off
+    // Add or remove programs while the app was in front of them. It is the
+    // same string `app.getVersion()` gives the updater and the audio-cache
+    // check, which is stamped from the release tag.
+    title: titleFor(),
     webPreferences: {
       preload: PRELOAD,
       // The three that matter, stated rather than inherited. They are the
@@ -69,6 +87,18 @@ export function createStageWindow(): BrowserWindow {
   // Shown on ready-to-show rather than immediately, so the first paint is the
   // app and not an empty frame.
   win.once('ready-to-show', () => win.show())
+
+  // Electron hands the window title to the page by default, and
+  // renderer/index.html has a <title>. So the title set above survived only
+  // until the first paint, and then the document replaced it -- which went
+  // unnoticed because the two strings happened to match. A staging build
+  // never did say "(Staging)" in its title bar, whatever the comment above
+  // claimed, and a version appended here would have lasted a few hundred
+  // milliseconds. The title is main's to decide: it is the one place that
+  // knows which app this is and what version it was stamped with.
+  win.on('page-title-updated', (event) => {
+    event.preventDefault()
+  })
 
   // Defence in depth: the guards in security.ts cover this too, but a window
   // that opens its own popups is worth refusing at the window as well.
