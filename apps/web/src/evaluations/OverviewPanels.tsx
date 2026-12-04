@@ -283,6 +283,9 @@ function Progress({ evaluationId, data }: { evaluationId: string; data: Dashboar
   )
 }
 
+/** Each stage's bar wears its own colour, the same as in the class tiles. */
+const STAGE_KIND = ['received', 'marked', 'checked'] as const
+
 function Stage({
   n,
   label,
@@ -301,7 +304,7 @@ function Stage({
   title?: string
 }) {
   return (
-    <li className="es-ovStage" title={title}>
+    <li className="es-ovStage" data-k={STAGE_KIND[n - 1]} title={title}>
       <span className="es-ovStage__num" aria-hidden="true">
         {n}
       </span>

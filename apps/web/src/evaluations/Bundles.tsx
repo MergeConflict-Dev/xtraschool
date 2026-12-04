@@ -1,5 +1,5 @@
 import type { BatchOut, SheetOut } from '@extraschool/api-client'
-import { Pill, SlideOver, type PillTone } from '@extraschool/ui'
+import { Pager, Pill, SlideOver, type PillTone } from '@extraschool/ui'
 import { useState } from 'react'
 
 import { isActive, useBatch } from './useBatches'
@@ -39,6 +39,12 @@ export function statusOf(batch: BatchOut): { tone: PillTone; label: string } {
  * Every PDF uploaded to a contest, and what was read off each (PT-012).
  * Moved out of the page when PT-014 put the entries beside it.
  */
+/**
+ * Bundles a page. The API returns every bundle of a contest -- a state
+ * scans a few dozen -- so the paging is here; newest first, as it comes.
+ */
+const BUNDLE_PAGE_SIZE = 20
+
 export function Bundles({
   evaluationId,
   rows,
@@ -51,7 +57,11 @@ export function Bundles({
   handwriting: boolean
 }) {
   const [opened, setOpened] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
   const batches = { isPending: pending }
+  const pageCount = Math.max(1, Math.ceil(rows.length / BUNDLE_PAGE_SIZE))
+  const current = Math.min(page, pageCount)
+  const shown = rows.slice((current - 1) * BUNDLE_PAGE_SIZE, current * BUNDLE_PAGE_SIZE)
 
   return (
     <>
@@ -89,7 +99,7 @@ export function Bundles({
                 </td>
               </tr>
             ) : (
-              rows.map((batch) => {
+              shown.map((batch) => {
                 const status = statusOf(batch)
                 const waiting = needsPerson(batch)
                 return (
@@ -126,6 +136,16 @@ export function Bundles({
             )}
           </tbody>
         </table>
+        {rows.length > 0 && (
+          <Pager
+            className="es-bundles__pager"
+            page={current}
+            pageSize={BUNDLE_PAGE_SIZE}
+            total={rows.length}
+            itemLabel={rows.length === 1 ? 'bundle' : 'bundles'}
+            onPageChange={setPage}
+          />
+        )}
       </div>
 
       <BatchDetail

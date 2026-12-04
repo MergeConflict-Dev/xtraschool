@@ -8,7 +8,12 @@ export interface PagerProps {
   /** What is being counted. "students", "words", "sheets". */
   itemLabel?: string
   className?: string
+  /** Given with onPageSizeChange, a "Rows per page" choice: [25, 50, 100]. */
+  pageSizes?: readonly number[]
+  onPageSizeChange?: (pageSize: number) => void
 }
+
+const COUNT = new Intl.NumberFormat('en-IN')
 
 const GAP = 'gap' as const
 type Slot = number | typeof GAP
@@ -58,6 +63,8 @@ export function Pager({
   onPageChange,
   itemLabel = 'results',
   className,
+  pageSizes,
+  onPageSizeChange,
 }: PagerProps) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const current = Math.min(Math.max(1, page), pageCount)
@@ -67,8 +74,29 @@ export function Pager({
   return (
     <nav className={cx('es-pager', className)} aria-label="Pagination">
       <p className="es-pager__summary">
-        {total === 0 ? `No ${itemLabel}` : `Showing ${first}–${last} of ${total} ${itemLabel}`}
+        {total === 0
+          ? `No ${itemLabel}`
+          : `Showing ${COUNT.format(first)}–${COUNT.format(last)} of ${COUNT.format(total)} ${itemLabel}`}
       </p>
+
+      {pageSizes && onPageSizeChange ? (
+        <label className="es-pager__size">
+          <span>Rows per page</span>
+          <select
+            className="es-select es-select--sm"
+            value={pageSize}
+            onChange={(event) => {
+              onPageSizeChange(Number(event.target.value))
+            }}
+          >
+            {pageSizes.map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
 
       <div className="es-pager__pages">
         <button

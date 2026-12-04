@@ -75,6 +75,23 @@
   --peach-ink: #4a1d06;
   --rust: #c2410c;
 
+  /* --- roles: one colour, one meaning -------------------------------- *
+   * A colour says what something is, never only that it matters:
+   *   sel    selected, or where you are -- a tab, a row, the current step
+   *   link   something to do -- Upload, See who, a link
+   *   green  done, received       amber  missing, waiting
+   *   red    a problem, or delete
+   * The module's own colour (peach, mint, honey) is identity only. */
+  --sel: #1c1b18;
+  --sel-wash: #ebe9e2;
+  --link: #1d4ed8;
+  --links: #e8efff;
+  --warn-dot: #d97706;
+  --bar-received: #16a34a;
+  --bar-marked: #2563eb;
+  --bar-checked: #1c1b18;
+  --bar-neutral: #8a8478;
+
   /* --- brand: logo accents, top-priority items ---------------------- */
   --brand: #ea580c;
   --brand2: #f97316;
@@ -170,6 +187,15 @@
   --peach-line: #4d2a16;
   --peach-ink: #fde8da;
   --rust: #fb923c;
+  --sel: #f3f4f6;
+  --sel-wash: #262b38;
+  --link: #93c5fd;
+  --links: #172554;
+  --warn-dot: #fbbf24;
+  --bar-received: #4ade80;
+  --bar-marked: #60a5fa;
+  --bar-checked: #e5e7eb;
+  --bar-neutral: #6b7280;
   --green: #86efac;
   --greens: #113228;
   --amber: #fcd34d;
@@ -213,6 +239,15 @@
     --peach-line: #4d2a16;
     --peach-ink: #fde8da;
     --rust: #fb923c;
+    --sel: #f3f4f6;
+    --sel-wash: #262b38;
+    --link: #93c5fd;
+    --links: #172554;
+    --warn-dot: #fbbf24;
+    --bar-received: #4ade80;
+    --bar-marked: #60a5fa;
+    --bar-checked: #e5e7eb;
+    --bar-neutral: #6b7280;
     --green: #86efac;
     --greens: #113228;
     --amber: #fcd34d;

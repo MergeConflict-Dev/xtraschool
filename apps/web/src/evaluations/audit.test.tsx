@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
 import { EvaluationAudit } from '../screens/EvaluationAudit'
-import { aUser, renderApp, signedInAs } from '../test-utils'
+import { aUser, choose, renderApp, signedInAs } from '../test-utils'
 
 const META = { request_id: null }
 
@@ -101,11 +101,11 @@ describe('audit (PT-036)', () => {
     const user = userEvent.setup()
     await screen.findByText('NILA S (ADW1002)')
 
-    await user.selectOptions(screen.getByLabelText('What'), 'mark')
+    await choose(user, 'What', 'Mark decisions')
     await waitFor(() =>
       expect(lines).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'mark', page: 1 })),
     )
-    await user.selectOptions(screen.getByLabelText('Who'), 'u-1')
+    await choose(user, 'Who', 'Asha Organiser')
     await waitFor(() =>
       expect(lines).toHaveBeenLastCalledWith(
         expect.objectContaining({ action: 'mark', actor: 'u-1' }),

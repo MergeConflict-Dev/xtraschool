@@ -14,7 +14,7 @@ import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
 import { EvaluationReconcile } from '../screens/EvaluationReconcile'
 import { EvaluationStudents } from '../screens/EvaluationStudents'
-import { aUser, renderApp, signedInAs } from '../test-utils'
+import { aUser, choose, renderApp, signedInAs } from '../test-utils'
 
 const META = { request_id: null }
 
@@ -203,7 +203,7 @@ describe('reconcile (PT-016)', () => {
     expect(screen.getByText('SCHOOL 09')).toBeInTheDocument()
     expect(screen.getByText('Page 2 of 2')).toBeInTheDocument()
 
-    await user.selectOptions(screen.getByRole('combobox', { name: 'State' }), 'KARNATAKA')
+    await choose(user, 'State', 'KARNATAKA')
     expect(screen.getByText('Showing 1 to 7 of 7 schools')).toBeInTheDocument()
     expect(screen.queryByText('SCHOOL 09')).toBeNull()
   })

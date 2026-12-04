@@ -22,6 +22,11 @@ export {
   type InputProps,
   type SelectProps,
 } from './components/Field'
+export {
+  SearchSelect,
+  type SearchSelectOption,
+  type SearchSelectProps,
+} from './components/SearchSelect'
 export { NumericInput, type NumericInputProps } from './components/NumericInput'
 export { Pill, type PillProps, type PillTone } from './components/Pill'
 export { Card, type CardProps } from './components/Card'

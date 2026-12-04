@@ -594,7 +594,7 @@ function CheckAStudent({
         </table>
       )}
 
-      {total > PAGE_SIZE && (
+      {total > 0 && (
         <Pager
           page={page}
           pageSize={PAGE_SIZE}

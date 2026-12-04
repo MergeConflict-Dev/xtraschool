@@ -147,7 +147,7 @@ export const EVALUATION_STEPS = [
   'Overview',
   'Setup',
   'Students',
-  'Barcodes',
+  'QR codes',
   'Entries',
   'Reconcile',
   'Evaluate',
@@ -164,7 +164,7 @@ export type EvaluationStep = (typeof EVALUATION_STEPS)[number]
  * get ready, collect the sheets, mark them, publish.
  */
 export const EVALUATION_PHASES: readonly StepPhase[] = [
-  { label: 'Prepare', keys: ['Overview', 'Setup', 'Students', 'Barcodes'] },
+  { label: 'Prepare', keys: ['Overview', 'Setup', 'Students', 'QR codes'] },
   { label: 'Collect', keys: ['Entries', 'Reconcile'] },
   { label: 'Mark', keys: ['Evaluate', 'Human check'] },
   { label: 'Publish', keys: ['Results', 'Merged report', 'Audit'] },

@@ -232,7 +232,7 @@ function Body({
           </div>
         )}
 
-        {data.total > data.page_size && (
+        {data.total > 0 && (
           <Pager
             page={page}
             pageSize={data.page_size}

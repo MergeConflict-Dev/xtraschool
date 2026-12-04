@@ -1,12 +1,12 @@
 import type { ActionOut, AuditLineOut } from '@extraschool/api-client'
-import { Card, Pager } from '@extraschool/ui'
+import { Card, Pager, SearchSelect } from '@extraschool/ui'
 import { useParams } from 'react-router'
 
 import { errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { ContestPage } from '../evaluations/ContestPage'
 import {
-  AUDIT_PAGE_SIZE,
+  AUDIT_PAGE_SIZES,
   auditCsvUrl,
   useAudit,
   useAuditFilters,
@@ -113,6 +113,7 @@ function Body({ evaluationId }: { evaluationId: string }) {
             </div>
             <Choose
               label="Who"
+              search="Search people"
               value={filters.actor ?? ''}
               onChange={(value) => setFilter({ actor: value || null })}
               options={[
@@ -122,6 +123,7 @@ function Body({ evaluationId }: { evaluationId: string }) {
             />
             <Choose
               label="What"
+              search="Search actions"
               value={filters.action ?? ''}
               onChange={(value) => setFilter({ action: value || null })}
               options={[['', 'Every action'], ...whatOptions(options?.actions ?? [])]}
@@ -188,13 +190,15 @@ function Body({ evaluationId }: { evaluationId: string }) {
         )}
       </Card>
 
-      {total > AUDIT_PAGE_SIZE && (
+      {total > 0 && (
         <Pager
           page={filters.page}
-          pageSize={AUDIT_PAGE_SIZE}
+          pageSize={filters.size}
           total={total}
           itemLabel="lines"
           onPageChange={(page) => setFilter({ page })}
+          pageSizes={AUDIT_PAGE_SIZES}
+          onPageSizeChange={(size) => setFilter({ size })}
         />
       )}
     </>
@@ -295,25 +299,24 @@ function Choose({
   value,
   onChange,
   options,
+  search,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   options: readonly (readonly [string, string])[]
+  /** The search box's placeholder, for a list long enough to have one. */
+  search?: string
 }) {
   return (
-    <label
-      className="es-toolSelect es-toolSelect--plain"
-      data-active={value !== options[0]?.[0] || undefined}
-    >
-      <span className="es-sr-only">{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SearchSelect
+      label={label}
+      labelHidden
+      value={value}
+      onChange={onChange}
+      options={options.map(([v, text]) => ({ value: v, label: text }))}
+      searchPlaceholder={search ?? `Search ${label.toLowerCase()}`}
+      fieldClassName="es-choose"
+    />
   )
 }

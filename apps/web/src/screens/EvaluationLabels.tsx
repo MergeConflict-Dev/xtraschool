@@ -1,5 +1,12 @@
 import type { FacetOut } from '@extraschool/api-client'
-import { Card, EVALUATION_PHASES, Select, StepStrip } from '@extraschool/ui'
+import {
+  Card,
+  EVALUATION_PHASES,
+  SearchSelect,
+  type SearchSelectOption,
+  Select,
+  StepStrip,
+} from '@extraschool/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -104,7 +111,7 @@ export function EvaluationLabels() {
       <header className="es-hero es-hero--plain">
         <div className="es-hero__top">
           <div>
-            <h1>QR labels</h1>
+            <h1>QR codes</h1>
             <p className="es-hero__lede">
               {contest ? (
                 <Link className="es-linkBtn" to={`/evaluations/${evaluationId}`}>
@@ -122,7 +129,7 @@ export function EvaluationLabels() {
       <StepStrip
         label="Steps of this contest"
         phases={EVALUATION_PHASES}
-        steps={contestSteps('Barcodes')}
+        steps={contestSteps('QR codes')}
         onStepClick={(step) => {
           const path = contestStepPath(evaluationId, step)
           if (path) void navigate(path)
@@ -146,32 +153,6 @@ export function EvaluationLabels() {
         ) : (
           <>
             <div className="es-print__choices">
-              <Select
-                label="State"
-                value={choice.state}
-                onChange={(event) => choose('state', event.target.value)}
-              >
-                <option value="">All states</option>
-                {options(data?.states, choice.state)}
-              </Select>
-              <Select
-                label="School"
-                value={choice.school}
-                onChange={(event) => choose('school', event.target.value)}
-              >
-                <option value="">
-                  {choice.state ? `All schools in ${choice.state}` : 'All schools'}
-                </option>
-                {options(data?.schools, choice.school, !choice.state)}
-              </Select>
-              <Select
-                label="Coordinator"
-                value={choice.coordinator}
-                onChange={(event) => choose('coordinator', event.target.value)}
-              >
-                <option value="">All coordinators</option>
-                {options(data?.coordinators, choice.coordinator)}
-              </Select>
               <Select
                 label="Labels per student"
                 value={String(choice.copies)}
@@ -202,7 +183,7 @@ export function EvaluationLabels() {
                     <p className="es-print__detail">
                       {N.format(data.labels)} {data.labels === 1 ? 'label' : 'labels'} for{' '}
                       {N.format(data.students)} {data.students === 1 ? 'student' : 'students'}, 24
-                      labels a sheet
+                      labels a sheet. Narrow the list below to print a state, school or coordinator.
                     </p>
                   </>
                 )}
@@ -238,7 +219,7 @@ export function EvaluationLabels() {
             {tooMany && data && (
               <p className="es-notice" role="alert">
                 One file holds at most {N.format(data.max_labels)} labels. Choose a state, school or
-                coordinator to print in parts.
+                coordinator in the list below to print in parts.
               </p>
             )}
             {!mayPrint && (
@@ -251,7 +232,54 @@ export function EvaluationLabels() {
       </Card>
 
       {data && data.states.length > 0 && (
-        <LabelCodes evaluationId={evaluationId} choice={choice} mayPrint={mayPrint} />
+        <LabelCodes
+          evaluationId={evaluationId}
+          choice={choice}
+          mayPrint={mayPrint}
+          filters={
+            <>
+              <SearchSelect
+                labelHidden
+                fieldClassName="es-choose"
+                label="State"
+                value={choice.state}
+                onChange={(value) => choose('state', value)}
+                searchPlaceholder="Search states"
+                options={[
+                  { value: '', label: 'All states' },
+                  ...options(data?.states, choice.state),
+                ]}
+              />
+              <SearchSelect
+                labelHidden
+                fieldClassName="es-choose"
+                label="School"
+                value={choice.school}
+                onChange={(value) => choose('school', value)}
+                searchPlaceholder="Search schools"
+                options={[
+                  {
+                    value: '',
+                    label: choice.state ? `All schools in ${choice.state}` : 'All schools',
+                  },
+                  ...options(data?.schools, choice.school, !choice.state),
+                ]}
+              />
+              <SearchSelect
+                labelHidden
+                fieldClassName="es-choose"
+                label="Coordinator"
+                value={choice.coordinator}
+                onChange={(value) => choose('coordinator', value)}
+                searchPlaceholder="Search coordinators"
+                options={[
+                  { value: '', label: 'All coordinators' },
+                  ...options(data?.coordinators, choice.coordinator),
+                ]}
+              />
+            </>
+          }
+        />
       )}
 
       <Card>
@@ -320,18 +348,20 @@ function DownloadIcon() {
  * The current value is kept even when it is not in the list, so a narrowed
  * list cannot silently change what the select shows.
  */
-function options(facets: readonly FacetOut[] | undefined, current: string, withState = false) {
+function options(
+  facets: readonly FacetOut[] | undefined,
+  current: string,
+  withState = false,
+): SearchSelectOption[] {
   const list = facets ?? []
   const present = list.some((facet) => facet.name === current)
-  return (
-    <>
-      {current && !present && <option value={current}>{current}</option>}
-      {list.map((facet) => (
-        <option key={`${facet.state ?? ''}|${facet.name}`} value={facet.name}>
-          {facet.name}
-          {withState && facet.state ? ` (${facet.state})` : ''} — {N.format(facet.students)}
-        </option>
-      ))}
-    </>
-  )
+  return [
+    ...(current && !present ? [{ value: current, label: current }] : []),
+    ...list.map((facet) => ({
+      value: facet.name,
+      label: `${facet.name}${withState && facet.state ? ` (${facet.state})` : ''} — ${N.format(
+        facet.students,
+      )}`,
+    })),
+  ]
 }

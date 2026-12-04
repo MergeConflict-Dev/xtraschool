@@ -71,13 +71,13 @@
 }
 
 .es-su__item:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
 }
 
 .es-su__item[aria-current='true'] {
-  border-color: var(--brand);
-  background: var(--brands);
+  border-color: var(--sel);
+  background: var(--sel-wash);
 }
 
 .es-su__itemText {
@@ -126,10 +126,10 @@
   gap: 6px;
   width: 100%;
   padding: 10px;
-  border: 1px dashed color-mix(in srgb, var(--brand) 50%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--link) 50%, transparent);
   border-radius: 10px;
   background: transparent;
-  color: var(--brand);
+  color: var(--link);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -138,11 +138,11 @@
 
 .es-su__add:hover,
 .es-su__add[aria-pressed='true'] {
-  background: var(--brands);
+  background: var(--links);
 }
 
 .es-su__add:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
 }
 
@@ -256,7 +256,7 @@
 }
 
 .es-su__classToggle:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: -2px;
 }
 
@@ -285,7 +285,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--brand);
+  accent-color: var(--sel);
   cursor: inherit;
 }
 
@@ -378,11 +378,11 @@
 }
 
 .es-su__guideLink:hover {
-  color: var(--brand);
+  color: var(--link);
 }
 
 .es-su__guideLink:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -421,10 +421,10 @@
   align-items: center;
   gap: 6px;
   padding: 7px 14px;
-  border: 1px dashed color-mix(in srgb, var(--brand) 50%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--link) 50%, transparent);
   border-radius: 8px;
   background: transparent;
-  color: var(--brand);
+  color: var(--link);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -432,7 +432,7 @@
 }
 
 .es-su__addCriterion:hover:not(:disabled) {
-  background: var(--brands);
+  background: var(--links);
 }
 
 .es-su__addCriterion:disabled {

@@ -1,6 +1,6 @@
 import type { LabelStudentOut } from '@extraschool/api-client'
 import { Card, SlideOver } from '@extraschool/ui'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { errorMessage } from '../api/client'
 import { SearchBox } from '../filters/SearchBox'
@@ -25,10 +25,13 @@ export function LabelCodes({
   evaluationId,
   choice,
   mayPrint,
+  filters,
 }: {
   evaluationId: string
   choice: LabelChoice
   mayPrint: boolean
+  /** State, school and coordinator: the same choice the PDF above prints. */
+  filters: ReactNode
 }) {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
@@ -59,7 +62,11 @@ export function LabelCodes({
             Students and their codes
             {!list.isPending && <span className="es-codesHead__count">{N.format(total)}</span>}
           </h2>
-          <div className="es-codesHead__search">
+        </div>
+        {/* The same row as on Students. The three choices are also what the
+            PDF above prints; the search only narrows this list. */}
+        <div className="es-stuFilters es-codes__filters">
+          <div className="es-stuFilters__search">
             <SearchBox
               value={q}
               onSearch={(value) => {
@@ -69,6 +76,7 @@ export function LabelCodes({
               placeholder="Search by name, reg no or school"
             />
           </div>
+          {filters}
         </div>
 
         {list.isError ? (

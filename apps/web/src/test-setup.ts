@@ -15,3 +15,9 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme')
   window.localStorage.clear()
 })
+
+// jsdom lays nothing out, so it has no scrollIntoView; the searchable
+// select calls it to keep the active option in view.
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = function scrollIntoView() {}
+}

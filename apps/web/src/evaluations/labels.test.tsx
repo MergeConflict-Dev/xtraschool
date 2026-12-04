@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
 import { EvaluationLabels } from '../screens/EvaluationLabels'
-import { aUser, renderApp, signedInAs } from '../test-utils'
+import { aUser, choose, renderApp, signedInAs } from '../test-utils'
 
 function aSummary(overrides: Partial<LabelSummaryOut> = {}): LabelSummaryOut {
   return {
@@ -48,7 +48,7 @@ function render({
   summary = aSummary(),
   runs = [] as PrintRunOut[],
   roles = ['admin'] as Role[],
-  route = '/evaluations/e-1/barcodes',
+  route = '/evaluations/e-1/qr-codes',
   codes = [aCode(), aCode({ id: 's-2', reg_no: 'ADW1002', name: 'NILA S' })],
   total = 2,
 } = {}) {
@@ -83,7 +83,7 @@ function render({
   renderApp(
     <Routes>
       <Route element={<RequireAuth />}>
-        <Route path="/evaluations/:evaluationId/barcodes" element={<EvaluationLabels />} />
+        <Route path="/evaluations/:evaluationId/qr-codes" element={<EvaluationLabels />} />
       </Route>
     </Routes>,
     { route },
@@ -110,10 +110,7 @@ describe('QR labels', () => {
     const user = userEvent.setup()
     await screen.findByText(/1,295/)
 
-    await user.selectOptions(
-      await screen.findByLabelText('School'),
-      'ACHYUTA PUBLIC SCHOOL, DINDIGUL',
-    )
+    await choose(user, 'School', /^ACHYUTA PUBLIC SCHOOL, DINDIGUL/)
 
     await waitFor(() =>
       expect(summary).toHaveBeenLastCalledWith(
@@ -124,11 +121,11 @@ describe('QR labels', () => {
   })
 
   it('clears the school when the state changes, since a school belongs to one', async () => {
-    const summary = render({ route: '/evaluations/e-1/barcodes?state=KARNATAKA&school=X' })
+    const summary = render({ route: '/evaluations/e-1/qr-codes?state=KARNATAKA&school=X' })
     const user = userEvent.setup()
     await screen.findByText(/1,295/)
 
-    await user.selectOptions(await screen.findByLabelText('State'), 'TAMIL NADU')
+    await choose(user, 'State', /^TAMIL NADU/)
 
     await waitFor(() =>
       expect(summary).toHaveBeenLastCalledWith({
@@ -142,9 +139,9 @@ describe('QR labels', () => {
   it('names a school with its state while no state is chosen', async () => {
     render()
     await screen.findByText(/1,295/)
-    const school = await screen.findByLabelText('School')
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'School' }))
     expect(
-      within(school).getByRole('option', { name: /KENDRIYA VIDYALAYA, HEBBAL \(KARNATAKA\)/ }),
+      screen.getByRole('option', { name: /KENDRIYA VIDYALAYA, HEBBAL \(KARNATAKA\)/ }),
     ).toBeInTheDocument()
   })
 
@@ -230,7 +227,7 @@ describe('students and their codes', () => {
     const { list } = render({
       codes,
       total: 60,
-      route: '/evaluations/e-1/barcodes?state=KARNATAKA',
+      route: '/evaluations/e-1/qr-codes?state=KARNATAKA',
     })
     await screen.findByText('CHILD 0')
     expect(list).toHaveBeenLastCalledWith(

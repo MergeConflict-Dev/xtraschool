@@ -1479,7 +1479,7 @@ a.es-btn {
   height: 40px;
   padding: 0 14px;
   border: 1px solid var(--line-input, var(--border));
-  border-radius: 999px;
+  border-radius: var(--r-control);
   background: var(--page);
 }
 
@@ -1565,12 +1565,13 @@ a.es-btn {
   color: var(--muted);
 }
 
-/* The wrapper carries the pill and the caret; the select inside is stripped
+/* The wrapper carries the box and the caret; the select inside is stripped
    bare. Drawing the caret here rather than on the select is what lets the
-   whole pill change colour when a filter is in force. */
+   whole box change colour when a filter is in force. Rectangles, like the
+   search box beside them: a filter row reads as one set of controls. */
 .es-pick__field {
   position: relative;
-  border-radius: 999px;
+  border-radius: var(--r-control);
   background: var(--page);
 }
 
@@ -1593,7 +1594,7 @@ a.es-btn {
   appearance: none;
   -webkit-appearance: none;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--r-control);
   background: none;
   color: inherit;
   font: inherit;
@@ -4034,8 +4035,8 @@ a.es-reconcile__figure:hover {
 }
 
 .es-hcCmp__pane[data-active] {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
+  border-color: var(--sel);
+  box-shadow: 0 0 0 1px var(--sel);
 }
 
 .es-hcCmp__empty {
@@ -4069,7 +4070,7 @@ a.es-reconcile__figure:hover {
 }
 
 .es-hcCmp__pane[data-active] .es-hcCmp__letter {
-  background: var(--brand);
+  background: var(--sel);
   color: #fff;
 }
 
@@ -4077,7 +4078,7 @@ a.es-reconcile__figure:hover {
   width: 20px;
   height: 20px;
   margin-right: 6px;
-  background: var(--brand);
+  background: var(--sel);
   color: #fff;
   font-size: 11px;
   vertical-align: 1px;
@@ -4540,7 +4541,7 @@ a.es-reconcile__figure:hover {
   }
 }
 
-/* ------------------------------------------------ Barcodes: the codes list */
+/* ------------------------------------------------ QR codes: the codes list */
 
 .es-codes__table td {
   vertical-align: middle;
@@ -4924,7 +4925,7 @@ a.es-reconcile__figure:hover {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--brand);
+  background: var(--bar-received);
 }
 
 .es-ovNum {
@@ -4968,7 +4969,7 @@ a.es-reconcile__figure:hover {
 
 .es-contest > .es-hero--plain .es-hero__lede .es-linkBtn {
   font-weight: 600;
-  color: var(--brand);
+  color: var(--link);
 }
 
 .es-contest > .es-contestHead {
@@ -4986,26 +4987,59 @@ a.es-reconcile__figure:hover {
   margin-bottom: 14px;
 }
 
-/* A step behind you is ticked in ink, and so is the line that led to the
- * next one: the path reads as walked. */
+/* Where you are is the one solid ink circle, ringed. A step behind you is
+ * ticked in grey, so it reads as walked without competing with "here". */
 .es-contest .es-steps--line .es-steps__item[data-state='done'] .es-steps__marker {
-  background: var(--acc);
-  border-color: var(--acc);
-  color: var(--panel);
+  background: var(--sel-wash);
+  border-color: var(--border);
+  color: var(--text2);
 }
 
 .es-contest .es-steps--line .es-steps__item[data-state='done'] + .es-steps__item::before {
-  background: var(--acc);
+  background: var(--muted);
+}
+
+.es-contest .es-steps--line .es-steps__item[data-state='current'] .es-steps__marker {
+  background: var(--sel);
+  border-color: var(--sel);
+  color: var(--panel);
+  box-shadow: 0 0 0 4px var(--sel-wash);
+}
+
+.es-contest .es-phases__phase[data-current] .es-phases__label {
+  background: var(--sel);
+  color: var(--panel);
 }
 
 /* ------------------------------------------------ the drawing palette
- * A drawing contest wears peach with rust as its accent. Rebinding the
- * brand pair here carries it into everything that already speaks brand:
- * the current step, the current phase, the progress bars, the links.
+ * A drawing contest wears peach with rust as its accent -- as identity
+ * only: the contest's icon, the OUT OF box, its cards on the list. What is
+ * selected, what can be done and how far things got have their own role
+ * colours (tokens.css), the same on every contest.
  */
 .es-contest[data-module='drawing'],
 .es-drawing {
   --brand: var(--rust);
   --brand2: var(--rust);
   --brands: var(--peach-soft);
+}
+
+/* ------------------------------------------------ filter rows
+ * A searchable select standing in a row of filters (Audit, Reconcile):
+ * the field's own spacing is for forms, so it is taken off here. */
+.es-choose,
+.es-rtable__select {
+  margin: 0;
+}
+
+.es-choose .es-select,
+.es-rtable__select .es-select {
+  min-width: 140px;
+  max-width: 220px;
+  font-size: 13px;
+}
+
+.es-searchSelect__trigger[data-active] {
+  border-color: var(--text2, var(--text));
+  color: var(--text);
 }

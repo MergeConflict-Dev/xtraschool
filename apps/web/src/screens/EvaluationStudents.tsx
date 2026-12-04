@@ -1,5 +1,5 @@
 import type { StudentRowOut } from '@extraschool/api-client'
-import { Button, Card, ConfirmModal, toast } from '@extraschool/ui'
+import { Button, Card, ConfirmModal, SearchSelect, toast } from '@extraschool/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -224,12 +224,14 @@ function Body({
           </div>
           <Choose
             label="State"
+            search="Search states"
             value={filters.state ?? ''}
             onChange={(value) => setFilter({ state: value || null })}
             options={[['', 'All states'], ...states.map((s): [string, string] => [s, s])]}
           />
           <Choose
             label="School"
+            search="Search schools"
             value={filters.school ?? ''}
             onChange={(value) => setFilter({ school: value || null })}
             options={[
@@ -239,6 +241,7 @@ function Body({
           />
           <Choose
             label="Coordinator"
+            search="Search coordinators"
             value={filters.coordinator ?? NONE}
             onChange={(value) => setFilter({ coordinator: value === NONE ? null : value })}
             options={[
@@ -553,25 +556,24 @@ function Choose({
   value,
   onChange,
   options,
+  search,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   options: readonly (readonly [string, string])[]
+  /** The search box's placeholder, for a list long enough to have one. */
+  search?: string
 }) {
   return (
-    <label
-      className="es-toolSelect es-toolSelect--plain"
-      data-active={value !== options[0]?.[0] || undefined}
-    >
-      <span className="es-sr-only">{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map(([v, text]) => (
-          <option key={v} value={v}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </label>
+    <SearchSelect
+      label={label}
+      labelHidden
+      value={value}
+      onChange={onChange}
+      options={options.map(([v, text]) => ({ value: v, label: text }))}
+      searchPlaceholder={search ?? `Search ${label.toLowerCase()}`}
+      fieldClassName="es-choose"
+    />
   )
 }

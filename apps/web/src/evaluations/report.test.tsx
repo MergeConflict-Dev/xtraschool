@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
 import { EvaluationReport } from '../screens/EvaluationReport'
-import { aUser, renderApp, signedInAs } from '../test-utils'
+import { aUser, choose, renderApp, signedInAs } from '../test-utils'
 
 const META = { request_id: null }
 
@@ -135,7 +135,7 @@ describe('merged report (PT-032)', () => {
   it('filters through the URL, and the export carries the filters', async () => {
     const get = render()
     const user = userEvent.setup()
-    await user.selectOptions(await screen.findByLabelText('Class'), '7')
+    await choose(user, 'Class', 'Class VII')
     await waitFor(() =>
       expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ _class: 7 })),
     )
