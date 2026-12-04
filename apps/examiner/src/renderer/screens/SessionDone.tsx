@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { BeeIllustration, Button, Card, Pill, toast } from '@extraschool/ui'
 
-import { LEVELS, type SessionSummary } from '../../shared/exam'
+import { classChoiceLabel, LEVELS, type SessionSummary } from '../../shared/exam'
 import type { UploadState } from '../../shared/sync'
 
 /**
@@ -31,6 +31,16 @@ export interface SessionDoneProps {
   onNextStudent: () => void
   /** Back to setup, to change scope or level. */
   onChangeSettings: () => void
+  /**
+   * Out of the session loop entirely.
+   *
+   * The other two ways off this screen both lead back into a session --
+   * one starts it, the other configures it -- so an examiner who has
+   * finished for the evening had nowhere to go but the window's close
+   * button. That is also where the word list and the sync state live, and
+   * "did everything upload?" is the last question of the night.
+   */
+  onHome: () => void
 }
 
 /**
@@ -90,7 +100,12 @@ function uploadMessage(state: UploadState | null, busy: boolean): string {
   }); it will be retried.`
 }
 
-export function SessionDone({ summary, onNextStudent, onChangeSettings }: SessionDoneProps) {
+export function SessionDone({
+  summary,
+  onNextStudent,
+  onChangeSettings,
+  onHome,
+}: SessionDoneProps) {
   const { counts } = summary
   const [upload, setUpload] = useState<UploadState | null>(null)
   // Starts true because the upload is attempted the moment this screen
@@ -164,6 +179,11 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
           <span className="done__eyebrow">Spell Bee · Session</span>
           <h1>Session complete</h1>
           <p className="done__facts">
+            {/* First, because it is what tells two of these printouts
+                apart. The counts below are the same shape for every
+                class, and an examiner copying results for four classes
+                in an evening has nothing else here to go on. */}
+            <span className="done__fact">{classChoiceLabel(summary.classChoice)}</span>
             <span className="done__fact">{SCOPE_LABEL[summary.scope]} words</span>
             <span className="done__fact">
               {summary.durationMinutes} {summary.durationMinutes === 1 ? 'minute' : 'minutes'}
@@ -179,6 +199,12 @@ export function SessionDone({ summary, onNextStudent, onChangeSettings }: Sessio
             </Button>
             <Button variant="secondary" size="lg" onClick={() => void copy()}>
               Copy results
+            </Button>
+            {/* Last, because it is the one that leaves. The three before
+                it all lead back into a session, and an examiner reads
+                this row left to right looking for the next child. */}
+            <Button variant="secondary" size="lg" onClick={onHome}>
+              Home
             </Button>
           </div>
         </div>

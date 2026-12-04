@@ -33,7 +33,7 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: #fffcf3;
+  background: #fdf6e4;
   font-family: 'Inter Variable', Inter, system-ui, var(--font-sans), sans-serif;
 }
 
@@ -79,11 +79,82 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(ellipse 70% 60% at 50% 42%, #fffefa 0%, #fffcf3 55%, #faf3e1 100%);
+  /* Creamier than the reference, which ran almost white in the middle.
+     The ruling and the wordmark both sit on this, and on a projector a
+     near-white centre washed them out. */
+  background: radial-gradient(ellipse 70% 60% at 50% 42%, #fffdf4 0%, #fcf4df 55%, #f3e6c8 100%);
   color: #1c1917;
 }
 
 /* ------------------------------------------------------------ backdrop */
+
+/*
+ * A triangular lattice, under everything.
+ *
+ * Three families of line -- level, and 60 degrees either side of it -- laid
+ * over one another. Given the same perpendicular spacing they meet at
+ * sixty degrees and the cells come out equilateral, which is what makes it
+ * read as a lattice rather than as three sets of stripes that happen to
+ * cross. Change the 130 and change it in all three, or the triangles skew.
+ *
+ * Gradients rather than the SVG pattern a honeycomb needed: repeating
+ * stripes have no seam to get wrong, where a tiled comb has to redraw the
+ * cells hanging off its edges or it breaks into bands.
+ *
+ * Measured in --px like the rest of the screen, so the spacing keeps its
+ * proportion to the heading on a laptop and on a projector alike -- it
+ * reads as the paper the lock-up is printed on rather than as a texture
+ * laid over the top of it.
+ *
+ * 0.18 is higher than ruled lines wanted, because a lattice this open has
+ * far less ink on the screen -- and because the mask keeps it out of the
+ * middle, so what is left never sits under the heading.
+ */
+.stage__lines {
+  --rule:
+    #b08414 0, #b08414 calc(2 * var(--px)), transparent calc(2 * var(--px)),
+    transparent calc(130 * var(--px));
+
+  position: absolute;
+  inset: 0;
+  background-image:
+    repeating-linear-gradient(0deg, var(--rule)), repeating-linear-gradient(60deg, var(--rule)),
+    repeating-linear-gradient(-60deg, var(--rule));
+  opacity: 0.18;
+
+  /*
+   * Cleared out of the middle.
+   *
+   * The lattice, the wordmark and the heading were all competing for the
+   * same strip of screen, and the lattice is the one with nothing to say.
+   * The mask holds it fully clear to 38% of the ellipse and brings it back
+   * over the rest, so it reads as a border the artwork sits inside rather
+   * than as a grid laid across the whole stage.
+   *
+   * Centred at 40% rather than 50% because the wordmark and the circle sit
+   * above the middle of the frame -- the band it has to keep clear is not
+   * the geometric centre.
+   *
+   * The ellipse is taller than wide in reach (80% against 74%) and sits
+   * high, which is what thins the lines across the WIZ mark at the top of
+   * the frame without clearing them: that band lands around three quarters
+   * of the way out, so the lines there come through at roughly 60% rather
+   * than full. The bottom of the frame falls outside the ellipse entirely
+   * and keeps them at full strength.
+   *
+   * A mask rather than a second gradient over the top: anything painted on
+   * top would have to match the background, and the background is itself a
+   * gradient, so it would show as a disc wherever the two disagreed.
+   */
+  mask-image: radial-gradient(
+    ellipse 74% 80% at 50% 40%,
+    transparent 0%,
+    transparent 38%,
+    #000 100%
+  );
+  pointer-events: none;
+  user-select: none;
+}
 
 /*
  * The wordmark, faded.
@@ -186,7 +257,11 @@
   color: #fff6dc;
 }
 
-.stage__pill span:last-child {
+/* Every cell past the second, so the pill divides however many it holds.
+   This was `:last-child` while there were three, which drew one line and
+   ran the class cell into the scope cell the moment a fourth arrived. The
+   navy first cell is its own divider and needs none. */
+.stage__pill span:nth-child(n + 3) {
   border-left: calc(1 * var(--px)) solid rgba(31, 58, 122, 0.16);
 }
 
@@ -215,10 +290,11 @@
   white-space: nowrap;
 }
 
-/* The one state worth shouting about. An examiner who cannot see this is
-   about to share the answers with the room. Not in the reference, which
-   only ever draws the safe state. */
-.stage__cardState:not([data-protected]) {
+/* The one state worth shouting about, and now the only one drawn at all:
+   an examiner who cannot see this is about to share the answers with the
+   room. Not in the reference, which never draws it -- the reference has
+   no examiner card. */
+.stage__cardState {
   background: rgba(255, 237, 237, 0.92);
   border-color: rgba(165, 28, 28, 0.45);
   color: #a51c1c;
@@ -371,7 +447,10 @@
 .stage__ring {
   position: absolute;
   border-radius: 999px;
-  border: calc(1 * var(--px)) solid rgba(31, 58, 122, 0.2);
+  /* Gold, and thicker than a hairline. Navy at 0.2 was a line you had to
+     look for; these are the one thing on the stage that moves while a
+     word plays, and a hall has to catch them from the back row. */
+  border: calc(2 * var(--px)) solid rgba(247, 181, 0, 0.9);
   pointer-events: none;
   /* Nothing to see until a word is actually playing. Idle, they were three
      static hairlines in an empty circle, which said a word was coming when
@@ -383,7 +462,7 @@
    still the answer to "is it playing", so they appear, they just do not
    travel. Overridden by the ripple below wherever motion is allowed. */
 .stage__orb[data-speaking] .stage__ring {
-  opacity: 0.45;
+  opacity: 0.85;
 }
 
 .stage__ring--1 {
@@ -901,11 +980,11 @@
 @keyframes ring-ripple {
   0% {
     transform: scale(0.72);
-    opacity: 0.12;
+    opacity: 0.3;
   }
 
   55% {
-    opacity: 0.7;
+    opacity: 1;
   }
 
   100% {

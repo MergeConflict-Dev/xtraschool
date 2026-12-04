@@ -106,7 +106,7 @@ report it before running a real session.
 | 5.8 | Click the card | The stage keeps focus — Space still replays | |
 | 5.9 | With two screens: **Move to other screen** | The card moves to the screen the stage is not on | |
 | 5.10 | End the session | The card disappears | |
-| 5.11 | Check the stage's green line | "Card hidden from the share" — **red here means stop** | |
+| 5.11 | Check the stage's top right | **Nothing there** when the card is hidden. A red "Card is NOT hidden — do not share" means stop | |
 
 ### 5a. Share it — this is `EX-018`
 

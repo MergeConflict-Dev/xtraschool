@@ -493,6 +493,51 @@ describe('Stage', () => {
     })
   })
 
+  describe('the header', () => {
+    it('names the class the session is being run for', () => {
+      mount(view({ classChoice: '9-12' }))
+
+      // Beside the round and the scope in the one header pill, not
+      // instead of either. ("Round 1" alone matches the footer tally
+      // as well, which is why this reads the pill itself.)
+      const pill = screen.getByText('Classes 9-12').parentElement
+      expect(pill).toHaveTextContent('Round 1')
+      expect(pill).toHaveTextContent('Classes 9-12')
+      expect(pill).toHaveTextContent('State Level')
+    })
+
+    it('keeps the hidden card to itself', async () => {
+      // A second screen, purely so the move control renders: it is the
+      // proof that the overlay state has arrived. Without it nothing in
+      // this corner draws at all and an absence proves nothing.
+      vi.mocked(examiner.listDisplays).mockResolvedValueOnce([
+        { id: 1, label: 'Screen 1', primary: true, hasStage: true },
+        { id: 2, label: 'Screen 2', primary: false, hasStage: false },
+      ])
+
+      mount()
+      await screen.findByRole('button', { name: /move to other screen/i })
+
+      // The card being hidden is the normal state, and this screen faces
+      // a hall: a green pill about a window the room cannot see is a line
+      // of text for nobody.
+      expect(screen.queryByText(/card hidden from the share/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/do not share/i)).not.toBeInTheDocument()
+    })
+
+    it('says so loudly when the card is not hidden', async () => {
+      vi.mocked(examiner.getOverlayState).mockResolvedValueOnce({
+        open: true,
+        protected: false,
+        displayId: 1,
+      })
+
+      mount()
+
+      expect(await screen.findByText(/card is NOT hidden/i)).toBeInTheDocument()
+    })
+  })
+
   describe('the controls', () => {
     it('ends the session and hands back the summary', async () => {
       const user = userEvent.setup()
