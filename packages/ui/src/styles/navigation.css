@@ -21,6 +21,19 @@
   font-feature-settings: 'tnum' 1;
 }
 
+.es-pager__size {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.es-pager__size .es-select {
+  width: auto;
+}
+
 .es-pager__pages {
   display: flex;
   align-items: center;

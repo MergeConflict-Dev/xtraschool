@@ -6,6 +6,8 @@ import { api } from '../api/client'
 
 export const AUDIT_KEY = ['evaluation-audit'] as const
 export const AUDIT_PAGE_SIZE = 50
+/** The API serves up to 200 lines a page. */
+export const AUDIT_PAGE_SIZES = [25, 50, 100, 200] as const
 
 export interface AuditFilters {
   actor: string | null
@@ -15,6 +17,8 @@ export interface AuditFilters {
   to: string | null
   q: string
   page: number
+  /** Lines a page: one of AUDIT_PAGE_SIZES. */
+  size: number
 }
 
 /** In the URL, so "what Asha did on the 3rd" is a link that can be sent. */
@@ -27,6 +31,7 @@ export function useAuditFilters() {
     to: params.get('to'),
     q: params.get('q') ?? '',
     page: Math.max(1, Number(params.get('page') ?? '1') || 1),
+    size: pageSize(params.get('size')),
   }
 
   const setFilter = useCallback(
@@ -35,7 +40,13 @@ export function useAuditFilters() {
         (current) => {
           const next = new URLSearchParams(current)
           for (const [key, value] of Object.entries(patch)) {
-            if (value === null || value === '' || (key === 'page' && value === 1)) next.delete(key)
+            if (
+              value === null ||
+              value === '' ||
+              (key === 'page' && value === 1) ||
+              (key === 'size' && value === AUDIT_PAGE_SIZE)
+            )
+              next.delete(key)
             else next.set(key, String(value))
           }
           // Any change but turning the page starts again at the first.
@@ -62,6 +73,11 @@ function query(filters: AuditFilters) {
   }
 }
 
+function pageSize(raw: string | null): number {
+  const n = Number(raw)
+  return (AUDIT_PAGE_SIZES as readonly number[]).includes(n) ? n : AUDIT_PAGE_SIZE
+}
+
 export function useAudit(evaluationId: string, filters: AuditFilters, enabled: boolean) {
   return useQuery({
     queryKey: [...AUDIT_KEY, evaluationId, filters] as const,
@@ -70,7 +86,7 @@ export function useAudit(evaluationId: string, filters: AuditFilters, enabled: b
         evaluationId,
         ...query(filters),
         page: filters.page,
-        pageSize: AUDIT_PAGE_SIZE,
+        pageSize: filters.size,
       }),
     placeholderData: (previous) => previous,
     enabled,

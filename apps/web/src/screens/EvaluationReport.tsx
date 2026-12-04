@@ -7,6 +7,7 @@ import {
   Pager,
   Pill,
   type PillTone,
+  SearchSelect,
   Select,
 } from '@extraschool/ui'
 import { useState } from 'react'
@@ -239,7 +240,7 @@ function Body({ contest }: { contest: EvaluationOut }) {
             </table>
           </div>
         )}
-        {data.total > data.page_size && (
+        {data.total > 0 && (
           <Pager
             page={page}
             pageSize={data.page_size}
@@ -316,42 +317,36 @@ function FilterBar({
   const { options } = data
   return (
     <Card className="es-report__filters">
-      <Select
+      <SearchSelect
         label="State"
         value={filters.state ?? ''}
-        onChange={(e) => set({ state: e.target.value || null })}
-      >
-        <option value="">All states</option>
-        {options.states.map((s) => (
-          <option key={s} value={s}>
-            {s}
-          </option>
-        ))}
-      </Select>
-      <Select
+        onChange={(value) => set({ state: value || null })}
+        searchPlaceholder="Search states"
+        options={[
+          { value: '', label: 'All states' },
+          ...options.states.map((s) => ({ value: s, label: s })),
+        ]}
+      />
+      <SearchSelect
         label="Class"
         value={filters.klass === null ? '' : String(filters.klass)}
-        onChange={(e) => set({ klass: e.target.value === '' ? null : Number(e.target.value) })}
-      >
-        <option value="">All classes</option>
-        {options.classes.map((c) => (
-          <option key={c.key} value={c.key}>
-            {c.label}
-          </option>
-        ))}
-      </Select>
-      <Select
+        onChange={(value) => set({ klass: value === '' ? null : Number(value) })}
+        searchPlaceholder="Search classes"
+        options={[
+          { value: '', label: 'All classes' },
+          ...options.classes.map((c) => ({ value: String(c.key), label: c.label })),
+        ]}
+      />
+      <SearchSelect
         label="School"
         value={filters.school ?? ''}
-        onChange={(e) => set({ school: e.target.value || null })}
-      >
-        <option value="">All schools</option>
-        {options.schools.map((s) => (
-          <option key={s} value={s}>
-            {s}
-          </option>
-        ))}
-      </Select>
+        onChange={(value) => set({ school: value || null })}
+        searchPlaceholder="Search schools"
+        options={[
+          { value: '', label: 'All schools' },
+          ...options.schools.map((s) => ({ value: s, label: s })),
+        ]}
+      />
       <Select
         label="Status"
         value={filters.status ?? ''}

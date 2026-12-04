@@ -263,7 +263,7 @@ export function EntryGrid({
         </ul>
       )}
 
-      {total > ENTRY_PAGE_SIZE && (
+      {total > 0 && (
         <Pager
           className="es-entryGrid__pager"
           page={filters.page}

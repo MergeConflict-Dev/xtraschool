@@ -597,7 +597,7 @@ function Workspace({
               ))}
             </ol>
           )}
-          {total > PAGE_SIZE && (
+          {total > 0 && (
             <Pager
               page={query.page}
               pageSize={PAGE_SIZE}

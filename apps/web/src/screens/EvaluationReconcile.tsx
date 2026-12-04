@@ -1,5 +1,5 @@
 import type { CoordinatorTallyOut, SchoolTallyOut } from '@extraschool/api-client'
-import { Card } from '@extraschool/ui'
+import { Card, SearchSelect } from '@extraschool/ui'
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -188,23 +188,21 @@ function Body({ evaluationId }: { evaluationId: string }) {
             />
           </div>
           {view === 'school' && states.length > 1 && (
-            <label className="es-rtable__select">
-              <span className="es-sr-only">State</span>
-              <select
-                value={state}
-                onChange={(event) => {
-                  setState(event.target.value)
-                  setPage(1)
-                }}
-              >
-                <option value="">All states</option>
-                {states.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SearchSelect
+              label="State"
+              labelHidden
+              fieldClassName="es-rtable__select"
+              value={state}
+              onChange={(value) => {
+                setState(value)
+                setPage(1)
+              }}
+              searchPlaceholder="Search states"
+              options={[
+                { value: '', label: 'All states' },
+                ...states.map((name) => ({ value: name, label: name })),
+              ]}
+            />
           )}
         </div>
 

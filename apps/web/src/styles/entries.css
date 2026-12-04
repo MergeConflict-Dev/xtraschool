@@ -31,8 +31,8 @@
 }
 
 .es-bundleUp__drop[data-over] {
-  border-color: var(--brand);
-  background: var(--brands);
+  border-color: var(--link);
+  background: var(--links);
 }
 
 .es-bundleUp__icon {
@@ -65,7 +65,7 @@
 
 /* The real input is hidden; the label is what is seen and focused. */
 .es-bundleUp__pick:focus-within {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .es-entTabs__tab:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -184,7 +184,7 @@
 }
 
 .es-ktabs__tab:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -196,7 +196,7 @@
 }
 
 .es-ktabs__count[data-warn] {
-  color: var(--brand);
+  color: var(--amber);
   font-weight: 700;
 }
 
@@ -252,7 +252,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--brand);
+  accent-color: var(--sel);
   cursor: pointer;
 }
 
@@ -323,8 +323,8 @@
 }
 
 .es-ecard[data-selected] {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 1px var(--brand);
+  border-color: var(--sel);
+  box-shadow: 0 0 0 1px var(--sel);
 }
 
 .es-ecard__open {
@@ -341,7 +341,7 @@
 }
 
 .es-ecard__open:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: -2px;
   border-radius: 10px;
 }
@@ -392,7 +392,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  border: 2px solid var(--brand);
+  border: 2px solid var(--warn-dot);
   border-radius: 50%;
 }
 
@@ -416,7 +416,7 @@
 
 .es-ecard[data-kind='no_code'] .es-ecard__title,
 .es-ecard[data-kind='unknown'] .es-ecard__title {
-  color: var(--brand);
+  color: var(--amber);
 }
 
 .es-ecard__meta {
@@ -455,7 +455,7 @@
 }
 
 .es-ecard__trash:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 1px;
 }
 
@@ -503,7 +503,7 @@ a.es-rfig__figure:hover dd {
 }
 
 a.es-rfig__figure:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -524,7 +524,7 @@ a.es-rfig__figure:focus-visible {
 }
 
 .es-rfig__figure[data-tone='warn'] dd {
-  color: var(--brand);
+  color: var(--amber);
 }
 
 .es-rfig__note {
@@ -548,7 +548,7 @@ a.es-rfig__figure:focus-visible {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--brand);
+  background: var(--bar-received);
 }
 
 @media (width <= 760px) {
@@ -656,7 +656,7 @@ a.es-rfig__figure:focus-visible {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--brand);
+  background: var(--bar-received);
 }
 
 .es-rtable__bar > span[data-done] {
@@ -678,7 +678,7 @@ a.es-rfig__figure:focus-visible {
 }
 
 .es-rtable__missing:focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 2px solid var(--sel);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -745,4 +745,9 @@ a.es-rfig__figure:focus-visible {
   .es-rtable__bar {
     display: none;
   }
+}
+
+.es-bundles__pager {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
 }

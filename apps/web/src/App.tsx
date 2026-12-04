@@ -117,7 +117,12 @@ export function AppRoutes() {
               scopes grants by that name; keeping the portal's the same
               means one word for one thing on both sides. */}
           <Route path="/evaluations/:evaluationId" element={<EvaluationOverview />} />
-          <Route path="/evaluations/:evaluationId/barcodes" element={<EvaluationLabels />} />
+          <Route path="/evaluations/:evaluationId/qr-codes" element={<EvaluationLabels />} />
+          {/* The step was "Barcodes" until Dec 2026; old links still land. */}
+          <Route
+            path="/evaluations/:evaluationId/barcodes"
+            element={<Navigate to="../qr-codes" relative="path" replace />}
+          />
           <Route path="/evaluations/:evaluationId/entries" element={<EvaluationEntries />} />
           <Route path="/evaluations/:evaluationId/students" element={<EvaluationStudents />} />
           <Route path="/evaluations/:evaluationId/reconcile" element={<EvaluationReconcile />} />

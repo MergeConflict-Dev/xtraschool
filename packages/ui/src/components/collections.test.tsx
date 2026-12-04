@@ -162,6 +162,29 @@ describe('Pager', () => {
   })
 })
 
+describe('Pager rows per page', () => {
+  it('offers the sizes and reports the one chosen', async () => {
+    const onPageSizeChange = vi.fn()
+    render(
+      <Pager
+        page={1}
+        pageSize={50}
+        total={300}
+        onPageChange={vi.fn()}
+        pageSizes={[25, 50, 100]}
+        onPageSizeChange={onPageSizeChange}
+      />,
+    )
+    await userEvent.setup().selectOptions(screen.getByLabelText('Rows per page'), '100')
+    expect(onPageSizeChange).toHaveBeenCalledWith(100)
+  })
+
+  it('has no size choice unless asked for one', () => {
+    render(<Pager page={1} pageSize={50} total={300} onPageChange={vi.fn()} />)
+    expect(screen.queryByLabelText('Rows per page')).toBeNull()
+  })
+})
+
 describe('StepStrip', () => {
   it('derives the states from where you are', () => {
     // Built from the current step rather than handed a list, so the

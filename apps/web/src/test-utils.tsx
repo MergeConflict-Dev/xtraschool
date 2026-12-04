@@ -1,8 +1,9 @@
 import { ApiError, type UserOut } from '@extraschool/api-client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, type RenderResult } from '@testing-library/react'
+import { render, screen, type RenderResult } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
+import type { UserEvent } from '@testing-library/user-event'
 import { vi } from 'vitest'
 
 import { api } from './api/client'
@@ -69,4 +70,17 @@ export function renderApp(
       </MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+/**
+ * Pick an option from a SearchSelect -- the searchable filter dropdowns --
+ * the way a person does: open it by its label, click the option.
+ */
+export async function choose(
+  user: UserEvent,
+  label: string | RegExp,
+  option: string | RegExp,
+): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: label }))
+  await user.click(await screen.findByRole('option', { name: option }))
 }

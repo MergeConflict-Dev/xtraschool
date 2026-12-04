@@ -63,7 +63,7 @@
 }
 
 .es-stuTabs__count[data-warn] {
-  color: var(--brand);
+  color: var(--amber);
 }
 
 .es-stuFilters {
@@ -84,26 +84,13 @@
   width: 100%;
 }
 
-.es-stuFilters .es-toolSelect {
+/* A filter in the row is a searchable select: as tall as the search box,
+ * wide enough for "All coordinators", never wider than a long school. */
+.es-stuFilters .es-choose .es-select {
   height: 38px;
-  border-radius: 8px;
-  font-weight: 500;
-}
-
-.es-stuFilters .es-toolSelect select {
   min-width: 128px;
-  max-width: 170px;
-  padding-right: 28px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentcolor 50%),
-    linear-gradient(135deg, currentcolor 50%, transparent 50%);
-  background-position:
-    calc(100% - 15px) 52%,
-    calc(100% - 10px) 52%;
-  background-size:
-    5px 5px,
-    5px 5px;
-  background-repeat: no-repeat;
+  max-width: 190px;
+  font-size: 13px;
 }
 
 /* --------------------------------------------------- the selection bar */
@@ -208,7 +195,13 @@
 }
 
 .es-stuTable tbody tr[data-selected] {
-  background: var(--brands);
+  background: var(--sel-wash);
+}
+
+/* A ticked row is marked twice: the wash, and an ink bar at its start, so
+ * it still reads as ticked on a screen that washes the wash out. */
+.es-stuTable tbody tr[data-selected] td:first-child {
+  box-shadow: inset 3px 0 0 var(--sel);
 }
 
 .es-stuTable__tick {
@@ -219,7 +212,7 @@
   width: 16px;
   height: 16px;
   margin: 0;
-  accent-color: var(--brand);
+  accent-color: var(--sel);
   vertical-align: middle;
   cursor: pointer;
 }
@@ -280,7 +273,7 @@
 }
 
 .es-stuSheet[data-tone='missing']::before {
-  border: 2px solid var(--brand);
+  border: 2px solid var(--warn-dot);
   width: 5px;
   height: 5px;
 }
@@ -310,7 +303,7 @@ a.es-stuSheet:hover {
   border: 0;
   border-radius: 6px;
   background: none;
-  color: var(--brand);
+  color: var(--link);
   font: inherit;
   font-size: 12.5px;
   font-weight: 600;
@@ -322,7 +315,7 @@ a.es-stuSheet:hover {
 }
 
 .es-stuAction:hover:not(:disabled) {
-  background: var(--brands);
+  background: var(--links);
 }
 
 .es-stuAction--danger {
@@ -460,7 +453,7 @@ a.es-stuSheet:hover {
 }
 
 .es-print__what .es-check input {
-  accent-color: var(--brand);
+  accent-color: var(--sel);
 }
 
 .es-print__download {
@@ -548,4 +541,9 @@ a.es-stuSheet:hover {
 
 a.es-stuAction {
   text-decoration: none;
+}
+
+/* Under its heading, not a second header: no top padding of its own. */
+.es-codes__filters {
+  padding-top: 0;
 }

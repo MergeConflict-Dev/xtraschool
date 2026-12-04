@@ -286,7 +286,7 @@
   justify-content: center;
   gap: 10px;
   min-height: 188px;
-  border: 1.5px dashed var(--brand);
+  border: 1.5px dashed color-mix(in srgb, var(--link) 55%, transparent);
   border-radius: 16px;
   background: none;
   color: var(--text);
@@ -299,12 +299,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .es-cards__newBtn:hover {
-    background: var(--brands);
+    background: var(--links);
   }
 }
 
 .es-cards__newBtn:focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--sel);
   outline-offset: 2px;
 }
 
@@ -314,8 +314,8 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: var(--brands);
-  color: var(--brand);
+  background: var(--links);
+  color: var(--link);
   font-size: 20px;
   line-height: 1;
 }
