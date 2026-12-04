@@ -13,6 +13,12 @@ const WHEN = new Intl.DateTimeFormat('en-IN', {
   year: 'numeric',
 })
 
+/**
+ * The cards take turns through these, so two contests side by side never
+ * share a colour, and none matches the module's head (peach or mint).
+ */
+const CARD_TONES = ['sky', 'lilac', 'butter', 'rose'] as const
+
 interface Props {
   module: Module
   evaluations: readonly EvaluationOut[]
@@ -24,7 +30,7 @@ interface Props {
 }
 
 /**
- * One card per contest, in the module's colour: its status, the year large
+ * One card per contest, each in its own colour: its status, the year large
  * (contests are told apart by year more than by name), the name, when it
  * was added, and Open.
  *
@@ -48,8 +54,12 @@ export function ContestCards({ module, evaluations, loading, onTogglePin, onNew,
     <>
       {evaluations.length === 0 && <p className="es-cards__empty es-muted">{empty}</p>}
       <ul className="es-cards" aria-label="Contests">
-        {ordered.map((evaluation) => (
-          <li key={evaluation.id} className={`es-contestCard ${moduleTone(module)}`}>
+        {ordered.map((evaluation, index) => (
+          <li
+            key={evaluation.id}
+            className={`es-contestCard ${moduleTone(module)}`}
+            data-tone={CARD_TONES[index % CARD_TONES.length]}
+          >
             <span className="es-contestCard__pattern" aria-hidden="true">
               <ModuleIcon module={module} size={110} />
             </span>
