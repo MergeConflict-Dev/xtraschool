@@ -393,6 +393,15 @@ export function App() {
             setSummary(null)
             setView('setup')
           }}
+          onHome={() => {
+            setSummary(null)
+            setView('home')
+            // The session that just ended uploaded its words on this
+            // screen, and home is where the sync state and the word
+            // counts are read. Stale numbers there are the ones an
+            // examiner checks at the end of the night.
+            refreshCounts()
+          }}
         />
       ) : (
         <>

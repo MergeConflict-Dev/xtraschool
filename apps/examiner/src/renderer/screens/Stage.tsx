@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 
 import { toast } from '@extraschool/ui'
 
-import type { AskedWord, Level, SessionSummary, SessionView } from '../../shared/exam'
+import {
+  classChoiceLabel,
+  type AskedWord,
+  type Level,
+  type SessionSummary,
+  type SessionView,
+} from '../../shared/exam'
 import { DEFAULT_VOICE, SELECTABLE_VOICES, VOICE_LABEL, type Voice } from '../../shared/voice'
 import { useOverlay } from '../hooks/useOverlay'
 import { DEFAULT_RATE, MAX_RATE, MIN_RATE, useWordAudio } from '../hooks/useWordAudio'
@@ -227,6 +233,13 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
               move their own card. The last cell already says the count. */}
           <span className="stage__pill">
             <span>Round {session.level}</span>
+            {/* Which class this session is being run for. An examiner
+                running class 5 after classes 9-12 has no other way to
+                check they picked the right pool without ending the
+                session, and the room sees it too -- a child sat down at
+                the wrong round is the one mistake this screen can
+                prevent. */}
+            <span>{classChoiceLabel(session.classChoice)}</span>
             <span>{SCOPE_LABEL[session.scope]}</span>
             <span>Word {askedHere.length}</span>
           </span>
@@ -377,6 +390,7 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
 function Backdrop() {
   return (
     <div aria-hidden="true">
+      <div className="stage__lines" />
       <img className="stage__mark stage__mark--line" src={markLine} alt="" />
       <img className="stage__mark stage__mark--script" src={markScript} alt="" />
       <img className="stage__mark stage__mark--tagline" src={markTagline} alt="" />
@@ -406,10 +420,13 @@ function ScoreBox({ level, asked, live }: { level: Level; asked: number; live: b
 /**
  * Where the examiner's card is (EX-010).
  *
- * Two controls and one promise. The promise is the green pill: this app's
- * whole proposition is that the examiner sees the word and the room does
- * not, so the stage states which of those is actually true right now rather
- * than leaving the examiner to assume it.
+ * One warning and one control. The warning only appears when the card is
+ * **not** hidden: this app's whole proposition is that the examiner sees
+ * the word and the room does not, so the stage has to say when that is
+ * untrue. It used to say so either way, and the reassuring half of it --
+ * a green "Card hidden from the share" -- sat on a screen that is shared
+ * to a hall and projected, telling the room about a window the room
+ * cannot see. Silence is now the safe state; red still means stop.
  *
  * The display picker is the belt to content protection's braces. An examiner
  * with two screens shares one of them; putting the card on the other means
@@ -423,10 +440,12 @@ function OverlayControl({ overlay }: { overlay: ReturnType<typeof useOverlay> })
 
   return (
     <span className="stage__card">
-      <span className="stage__cardState" data-protected={state.protected || undefined}>
-        <EyeOffIcon />
-        {state.protected ? 'Card hidden from the share' : 'Card is NOT hidden — do not share'}
-      </span>
+      {!state.protected && (
+        <span className="stage__cardState">
+          <EyeOffIcon />
+          Card is NOT hidden — do not share
+        </span>
+      )}
 
       {elsewhere.length > 0 && (
         <button

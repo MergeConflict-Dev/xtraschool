@@ -80,17 +80,19 @@ beforeEach(() => {
 function mount(data: SessionSummary = summary()) {
   const onNextStudent = vi.fn()
   const onChangeSettings = vi.fn()
+  const onHome = vi.fn()
   render(
     <>
       <SessionDone
         summary={data}
         onNextStudent={onNextStudent}
         onChangeSettings={onChangeSettings}
+        onHome={onHome}
       />
       <Toaster />
     </>,
   )
-  return { onNextStudent, onChangeSettings }
+  return { onNextStudent, onChangeSettings, onHome }
 }
 
 describe('SessionDone', () => {
@@ -100,6 +102,15 @@ describe('SessionDone', () => {
     expect(screen.getByText('4')).toBeInTheDocument()
     expect(screen.getByText('11')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+
+  it('names the class the session was run for', () => {
+    mount(summary({ classChoice: '9-12' }))
+
+    // Beside the scope, which on its own does not tell two of these
+    // screens apart.
+    expect(screen.getByText('Classes 9-12')).toBeInTheDocument()
+    expect(screen.getByText(/State Level words/)).toBeInTheDocument()
   })
 
   it('lists the words with their play counts', () => {
@@ -208,6 +219,19 @@ describe('SessionDone', () => {
       await user.click(screen.getByRole('button', { name: 'Change settings' }))
       expect(onChangeSettings).toHaveBeenCalledOnce()
     })
+
+    it('leaves for home', async () => {
+      // The one way off this screen that is not back into a session.
+      // Without it an examiner who has finished for the evening can only
+      // close the window, which is also where the word list and the sync
+      // state are.
+      const user = userEvent.setup()
+      const { onHome, onNextStudent, onChangeSettings } = mount()
+      await user.click(screen.getByRole('button', { name: 'Home' }))
+      expect(onHome).toHaveBeenCalledOnce()
+      expect(onNextStudent).not.toHaveBeenCalled()
+      expect(onChangeSettings).not.toHaveBeenCalled()
+    })
   })
 
   describe('copying the results', () => {
@@ -251,6 +275,7 @@ describe('a round that was read rather than heard', () => {
         })}
         onNextStudent={vi.fn()}
         onChangeSettings={vi.fn()}
+        onHome={vi.fn()}
       />,
     )
     expect(screen.getByText('ˈæb.ə.kəs')).toBeInTheDocument()
@@ -265,6 +290,7 @@ describe('a round that was read rather than heard', () => {
         summary={summary({ asked: { 1: [word()], 2: [] } })}
         onNextStudent={vi.fn()}
         onChangeSettings={vi.fn()}
+        onHome={vi.fn()}
       />,
     )
     expect(screen.queryByRole('columnheader', { name: 'Pronunciation' })).not.toBeInTheDocument()
