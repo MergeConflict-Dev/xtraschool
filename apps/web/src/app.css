@@ -5024,6 +5024,59 @@ a.es-reconcile__figure:hover {
   --brands: var(--peach-soft);
 }
 
+/* ------------------------------------------------ one colour per card
+ * The wide cards down a contest page each wear their own light tint, so
+ * the eye can tell them apart at a glance: the header in the module's
+ * colour, the steps in sky, progress in lilac, schools in rose. Warnings
+ * keep amber. Tints, not fills: what sits inside still reads as before.
+ */
+.es-contest {
+  --tint-head: color-mix(in srgb, var(--mint) 22%, var(--panel));
+  --tint-head-strip: color-mix(in srgb, var(--mint) 36%, var(--panel));
+  --tint-steps: color-mix(in srgb, var(--card-sky) 42%, var(--panel));
+  --tint-progress: color-mix(in srgb, var(--card-lilac) 45%, var(--panel));
+  --tint-schools: color-mix(in srgb, var(--card-rose) 38%, var(--panel));
+}
+
+.es-contest[data-module='drawing'] {
+  --tint-head: var(--peach-wash);
+  --tint-head-strip: var(--peach-soft);
+}
+
+.es-contest .es-contestHead {
+  border-color: color-mix(in srgb, var(--tint-head-strip) 70%, var(--border));
+  background: var(--tint-head);
+}
+
+.es-contest .es-contestHead__stats {
+  border-top-color: color-mix(in srgb, var(--tint-head-strip) 60%, var(--border));
+  background: var(--tint-head-strip);
+}
+
+.es-contest .es-contestHead__stats .es-stat {
+  border-left-color: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.es-contest .es-phases {
+  border-color: color-mix(in srgb, var(--card-sky) 70%, var(--border));
+  background: var(--tint-steps);
+}
+
+.es-contest .es-ovProgress {
+  border-color: color-mix(in srgb, var(--card-lilac) 70%, var(--border));
+  background: var(--tint-progress);
+}
+
+.es-contest .es-ovSchools {
+  border-color: color-mix(in srgb, var(--card-rose) 70%, var(--border));
+  background: var(--tint-schools);
+}
+
+/* On a tinted card the boxes inside stand out in white, not grey. */
+.es-contest .es-ovProgress .es-ovStage {
+  background: var(--panel);
+}
+
 /* ------------------------------------------------ filter rows
  * A searchable select standing in a row of filters (Audit, Reconcile):
  * the field's own spacing is for forms, so it is taken off here. */

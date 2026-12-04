@@ -178,6 +178,27 @@
     box-shadow var(--dur-control) var(--ease-out);
 }
 
+/* Each card its own colour: the module's colour stays on the head above. */
+.es-contestCard[data-tone='sky'] {
+  --module-bg: var(--card-sky);
+  --module-ink: var(--card-sky-ink);
+}
+
+.es-contestCard[data-tone='lilac'] {
+  --module-bg: var(--card-lilac);
+  --module-ink: var(--card-lilac-ink);
+}
+
+.es-contestCard[data-tone='butter'] {
+  --module-bg: var(--card-butter);
+  --module-ink: var(--card-butter-ink);
+}
+
+.es-contestCard[data-tone='rose'] {
+  --module-bg: var(--card-rose);
+  --module-ink: var(--card-rose-ink);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .es-contestCard:hover {
     transform: translateY(-2px);

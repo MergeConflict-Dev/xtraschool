@@ -73,6 +73,16 @@
   --peach-wash: #fef5ee;
   --peach-line: #f2cdb3;
   --peach-ink: #4a1d06;
+  /* Contest cards take turns through these, so no two side by side match
+     each other or the module's head above them. */
+  --card-sky: #cfe3f7;
+  --card-sky-ink: #0f2e4d;
+  --card-lilac: #e0d7f5;
+  --card-lilac-ink: #2c1f52;
+  --card-butter: #f6e7a8;
+  --card-butter-ink: #3d3005;
+  --card-rose: #f5d0d8;
+  --card-rose-ink: #4d1424;
   --rust: #c2410c;
 
   /* --- roles: one colour, one meaning -------------------------------- *
@@ -186,6 +196,14 @@
   --peach-wash: #24170f;
   --peach-line: #4d2a16;
   --peach-ink: #fde8da;
+  --card-sky: #1c2f45;
+  --card-sky-ink: #d6e7f9;
+  --card-lilac: #2a2445;
+  --card-lilac-ink: #e3dbf7;
+  --card-butter: #3a3214;
+  --card-butter-ink: #f6e9b3;
+  --card-rose: #43202a;
+  --card-rose-ink: #f7d6dd;
   --rust: #fb923c;
   --sel: #f3f4f6;
   --sel-wash: #262b38;
@@ -238,6 +256,14 @@
     --peach-wash: #24170f;
     --peach-line: #4d2a16;
     --peach-ink: #fde8da;
+    --card-sky: #1c2f45;
+    --card-sky-ink: #d6e7f9;
+    --card-lilac: #2a2445;
+    --card-lilac-ink: #e3dbf7;
+    --card-butter: #3a3214;
+    --card-butter-ink: #f6e9b3;
+    --card-rose: #43202a;
+    --card-rose-ink: #f7d6dd;
     --rust: #fb923c;
     --sel: #f3f4f6;
     --sel-wash: #262b38;
