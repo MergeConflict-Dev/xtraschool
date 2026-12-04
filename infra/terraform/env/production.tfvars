@@ -22,8 +22,8 @@ db_point_in_time_recovery = true
 # smtp_from matches smtp_user because Gmail rejects a From header that is
 # neither the authenticated user nor a verified alias.
 smtp_host = "smtp.gmail.com"
-smtp_user = "hello@mergeconflict.in"
-smtp_from = "ExtraSchool <hello@mergeconflict.in>"
+smtp_user = "hello@mergeconflict.co.in"
+smtp_from = "ExtraSchool <hello@mergeconflict.co.in>"
 
 # The portal's own addresses, the only pages that upload scanned sheets
 # straight to the media bucket (PT-012). Left empty until now, which meant
