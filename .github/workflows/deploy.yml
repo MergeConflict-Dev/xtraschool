@@ -93,7 +93,7 @@ jobs:
       - name: Let docker speak to Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGISTRY }} --quiet
 
-      - uses: docker/setup-buildx-action@v3.11.1
+      - uses: docker/setup-buildx-action@v4.4.1
 
       - name: Build and push
         id: push
