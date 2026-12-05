@@ -255,7 +255,7 @@ function Progress({ evaluationId, data }: { evaluationId: string; data: Dashboar
           </div>
           <ul className="es-ovTiles" aria-label="Progress by class">
             {data.by_class.map((c) => (
-              <li key={c.label} className="es-ovTile">
+              <li key={c.label} className="es-ovTile" data-band={classBand(c.label)}>
                 <span className="es-ovTile__name">{c.label}</span>
                 <span className="es-ovTile__n">{N.format(c.students)}</span>
                 <span
@@ -285,6 +285,35 @@ function Progress({ evaluationId, data }: { evaluationId: string; data: Dashboar
 
 /** Each stage's bar wears its own colour, the same as in the class tiles. */
 const STAGE_KIND = ['received', 'marked', 'checked'] as const
+
+const ROMAN: Record<string, number> = { I: 1, V: 5, X: 10 }
+
+/** A class's number from its label: "Class VIII" is 8, "Class 3" is 3. */
+function classNumber(label: string): number | undefined {
+  const word = label.trim().split(/\s+/).pop()?.toUpperCase() ?? ''
+  if (/^\d+$/.test(word)) return Number(word)
+  if (!/^[IVX]+$/.test(word)) return undefined
+  let total = 0
+  for (let i = 0; i < word.length; i++) {
+    const here = ROMAN[word.charAt(i)] ?? 0
+    const next = ROMAN[word.charAt(i + 1)] ?? 0
+    total += here < next ? -here : here
+  }
+  return total
+}
+
+/**
+ * Which band a class is in, for its colour on the class tiles: before
+ * Class I, I to V, VI to VIII, IX and X, XI and XII.
+ */
+function classBand(label: string): string | undefined {
+  const n = classNumber(label)
+  if (n === undefined) return /K\s*G|NURSERY|PRE/i.test(label) ? 'pre' : undefined
+  if (n <= 5) return 'primary'
+  if (n <= 8) return 'middle'
+  if (n <= 10) return 'secondary'
+  return 'senior'
+}
 
 function Stage({
   n,

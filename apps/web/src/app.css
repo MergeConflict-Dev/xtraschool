@@ -5024,57 +5024,212 @@ a.es-reconcile__figure:hover {
   --brands: var(--peach-soft);
 }
 
-/* ------------------------------------------------ one colour per card
- * The wide cards down a contest page each wear their own light tint, so
- * the eye can tell them apart at a glance: the header in the module's
- * colour, the steps in sky, progress in lilac, schools in rose. Warnings
- * keep amber. Tints, not fills: what sits inside still reads as before.
+/* ------------------------------------------------ colour in the details
+ * The cards on a contest page stay white; the colour is in what they hold,
+ * so the eye can tell the parts apart: each header count its own hue, each
+ * phase of the path its own hue (its steps wear it too), each stage of
+ * progress and each band of classes its own. See the hue tokens.
  */
-.es-contest {
-  --tint-head: color-mix(in srgb, var(--mint) 22%, var(--panel));
-  --tint-head-strip: color-mix(in srgb, var(--mint) 36%, var(--panel));
-  --tint-steps: color-mix(in srgb, var(--card-sky) 42%, var(--panel));
-  --tint-progress: color-mix(in srgb, var(--card-lilac) 45%, var(--panel));
-  --tint-schools: color-mix(in srgb, var(--card-rose) 38%, var(--panel));
+
+/* Header counts: students, states, schools, classes. */
+.es-contest .es-contestHead__stats .es-stat:nth-child(1) {
+  --hue: var(--hue-blue);
+  --hue-wash: var(--hue-blue-wash);
 }
 
-.es-contest[data-module='drawing'] {
-  --tint-head: var(--peach-wash);
-  --tint-head-strip: var(--peach-soft);
+.es-contest .es-contestHead__stats .es-stat:nth-child(2) {
+  --hue: var(--hue-green);
+  --hue-wash: var(--hue-green-wash);
 }
 
-.es-contest .es-contestHead {
-  border-color: color-mix(in srgb, var(--tint-head-strip) 70%, var(--border));
-  background: var(--tint-head);
+.es-contest .es-contestHead__stats .es-stat:nth-child(3) {
+  --hue: var(--hue-orange);
+  --hue-wash: var(--hue-orange-wash);
 }
 
-.es-contest .es-contestHead__stats {
-  border-top-color: color-mix(in srgb, var(--tint-head-strip) 60%, var(--border));
-  background: var(--tint-head-strip);
+.es-contest .es-contestHead__stats .es-stat:nth-child(4) {
+  --hue: var(--hue-purple);
+  --hue-wash: var(--hue-purple-wash);
 }
 
 .es-contest .es-contestHead__stats .es-stat {
-  border-left-color: color-mix(in srgb, var(--text) 10%, transparent);
+  background: var(--hue-wash);
 }
 
-.es-contest .es-phases {
-  border-color: color-mix(in srgb, var(--card-sky) 70%, var(--border));
-  background: var(--tint-steps);
+.es-contest .es-contestHead__stats dd {
+  color: var(--hue);
 }
 
-.es-contest .es-ovProgress {
-  border-color: color-mix(in srgb, var(--card-lilac) 70%, var(--border));
-  background: var(--tint-progress);
+/* A drawing contest's main action is in its own rust. */
+.es-contest[data-module='drawing'] .es-contestHead .es-btn--primary {
+  border-color: var(--rust);
+  background: var(--rust);
+  color: var(--panel);
+  box-shadow: none;
 }
 
-.es-contest .es-ovSchools {
-  border-color: color-mix(in srgb, var(--card-rose) 70%, var(--border));
-  background: var(--tint-schools);
+@media (hover: hover) and (pointer: fine) {
+  .es-contest[data-module='drawing'] .es-contestHead .es-btn--primary:hover {
+    border-color: color-mix(in srgb, var(--rust) 85%, var(--text));
+    background: color-mix(in srgb, var(--rust) 85%, var(--text));
+  }
 }
 
-/* On a tinted card the boxes inside stand out in white, not grey. */
-.es-contest .es-ovProgress .es-ovStage {
-  background: var(--panel);
+/* The path: Prepare blue, Collect green, Mark orange, Publish purple. */
+.es-contest .es-phases__phase:nth-child(1) {
+  --hue: var(--hue-blue);
+  --hue-wash: var(--hue-blue-wash);
+  --hue-line: var(--hue-blue-line);
+}
+
+.es-contest .es-phases__phase:nth-child(2) {
+  --hue: var(--hue-green);
+  --hue-wash: var(--hue-green-wash);
+  --hue-line: var(--hue-green-line);
+}
+
+.es-contest .es-phases__phase:nth-child(3) {
+  --hue: var(--hue-orange);
+  --hue-wash: var(--hue-orange-wash);
+  --hue-line: var(--hue-orange-line);
+}
+
+.es-contest .es-phases__phase:nth-child(4) {
+  --hue: var(--hue-purple);
+  --hue-wash: var(--hue-purple-wash);
+  --hue-line: var(--hue-purple-line);
+}
+
+.es-contest .es-phases__label {
+  background: var(--hue-wash);
+  color: var(--hue);
+}
+
+.es-contest .es-phases__phase[data-current] .es-phases__label {
+  background: var(--hue);
+  color: var(--panel);
+}
+
+.es-contest .es-steps--line .es-steps__marker {
+  border-color: var(--hue-line);
+  background: var(--hue-wash);
+  color: var(--hue);
+}
+
+.es-contest .es-steps--line .es-steps__item + .es-steps__item::before {
+  background: var(--hue-line);
+}
+
+.es-contest .es-steps--line .es-steps__item[data-state='done'] .es-steps__marker {
+  border-color: var(--hue-line);
+  background: var(--hue-wash);
+  color: var(--hue);
+}
+
+.es-contest .es-steps--line .es-steps__item[data-state='done'] + .es-steps__item::before {
+  background: var(--hue);
+}
+
+.es-contest .es-steps--line .es-steps__item[data-state='current'] .es-steps__marker {
+  border-color: var(--hue);
+  background: var(--hue);
+  color: var(--panel);
+  box-shadow: 0 0 0 4px var(--hue-wash);
+}
+
+/* Progress: received green, marked by the AI orange, checked in ink. */
+.es-contest .es-ovStage[data-k='received'] {
+  --hue: var(--hue-green);
+  --hue-wash: var(--hue-green-wash);
+  --hue-line: var(--hue-green-line);
+}
+
+.es-contest .es-ovStage[data-k='marked'] {
+  --hue: var(--hue-orange);
+  --hue-wash: var(--hue-orange-wash);
+  --hue-line: var(--hue-orange-line);
+}
+
+.es-contest .es-ovStage[data-k='checked'] {
+  --hue: var(--bar-checked);
+  --hue-wash: var(--sunk, var(--surface-muted));
+  --hue-line: var(--border);
+}
+
+.es-contest .es-ovStage {
+  border-color: var(--hue-line);
+  background: var(--hue-wash);
+}
+
+.es-contest .es-ovStage__num {
+  background: var(--hue);
+}
+
+.es-contest .es-ovStage__bar {
+  background: color-mix(in srgb, var(--hue) 16%, var(--panel));
+}
+
+/* Classes by band: pre-primary purple, I-V blue, VI-VIII green,
+ * IX-X orange, XI-XII red. */
+.es-contest .es-ovTile__name {
+  justify-self: start;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--hue-wash, var(--sunk));
+  color: var(--hue, var(--muted));
+  font-weight: 600;
+}
+
+.es-contest .es-ovTile[data-band='pre'] {
+  --hue: var(--hue-purple);
+  --hue-wash: var(--hue-purple-wash);
+}
+
+.es-contest .es-ovTile[data-band='primary'] {
+  --hue: var(--hue-blue);
+  --hue-wash: var(--hue-blue-wash);
+}
+
+.es-contest .es-ovTile[data-band='middle'] {
+  --hue: var(--hue-green);
+  --hue-wash: var(--hue-green-wash);
+}
+
+.es-contest .es-ovTile[data-band='secondary'] {
+  --hue: var(--hue-orange);
+  --hue-wash: var(--hue-orange-wash);
+}
+
+.es-contest .es-ovTile[data-band='senior'] {
+  --hue: var(--hue-red);
+  --hue-wash: var(--hue-red-wash);
+}
+
+/* Students by school: the state picked in blue, the school's state as a
+ * tag over its name. */
+.es-contest .es-sbs__state[aria-pressed='true'] {
+  border-color: var(--hue-blue-line);
+  background: var(--hue-blue-wash);
+  color: var(--hue-blue);
+}
+
+.es-contest .es-sbs__state[aria-pressed='true'] .es-sbs__bar > span {
+  background: var(--hue-blue);
+}
+
+.es-contest .es-sbs__row[aria-pressed='true'] {
+  border-color: var(--hue-blue-line);
+  background: var(--hue-blue-wash);
+}
+
+.es-contest .es-sbs__eyebrow {
+  justify-self: start;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--hue-orange-wash);
+  color: var(--hue-orange);
 }
 
 /* ------------------------------------------------ filter rows
