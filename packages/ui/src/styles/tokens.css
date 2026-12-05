@@ -83,6 +83,24 @@
   --card-butter-ink: #3d3005;
   --card-rose: #f5d0d8;
   --card-rose-ink: #4d1424;
+  /* Hues for telling things apart inside a card: the four header counts,
+     the four phases, the bands of classes. Each has a strong colour for
+     text and marks, a wash behind it, and a line around it. */
+  --hue-blue: #2554d4;
+  --hue-blue-wash: #edf2ff;
+  --hue-blue-line: #c9d6fb;
+  --hue-green: #0d8a66;
+  --hue-green-wash: #e9f8f1;
+  --hue-green-line: #b6e5d0;
+  --hue-orange: #d9601c;
+  --hue-orange-wash: #fff2e8;
+  --hue-orange-line: #fad2b6;
+  --hue-purple: #6d4fd0;
+  --hue-purple-wash: #f2eeff;
+  --hue-purple-line: #d8cdfa;
+  --hue-red: #cf3a2b;
+  --hue-red-wash: #fdeeec;
+  --hue-red-line: #f6c9c3;
   --rust: #c2410c;
 
   /* --- roles: one colour, one meaning -------------------------------- *
@@ -98,7 +116,7 @@
   --links: #e8efff;
   --warn-dot: #d97706;
   --bar-received: #16a34a;
-  --bar-marked: #2563eb;
+  --bar-marked: var(--hue-orange);
   --bar-checked: #1c1b18;
   --bar-neutral: #8a8478;
 
@@ -204,6 +222,21 @@
   --card-butter-ink: #f6e9b3;
   --card-rose: #43202a;
   --card-rose-ink: #f7d6dd;
+  --hue-blue: #8fb0ff;
+  --hue-blue-wash: #18213d;
+  --hue-blue-line: #2b3a66;
+  --hue-green: #5fd3a7;
+  --hue-green-wash: #11281f;
+  --hue-green-line: #1f4a3a;
+  --hue-orange: #fda46b;
+  --hue-orange-wash: #2e1c10;
+  --hue-orange-line: #573219;
+  --hue-purple: #b9a5ff;
+  --hue-purple-wash: #221b3d;
+  --hue-purple-line: #3d3266;
+  --hue-red: #ff9a8e;
+  --hue-red-wash: #2f1714;
+  --hue-red-line: #5a2a24;
   --rust: #fb923c;
   --sel: #f3f4f6;
   --sel-wash: #262b38;
@@ -211,7 +244,7 @@
   --links: #172554;
   --warn-dot: #fbbf24;
   --bar-received: #4ade80;
-  --bar-marked: #60a5fa;
+  --bar-marked: var(--hue-orange);
   --bar-checked: #e5e7eb;
   --bar-neutral: #6b7280;
   --green: #86efac;
@@ -264,6 +297,21 @@
     --card-butter-ink: #f6e9b3;
     --card-rose: #43202a;
     --card-rose-ink: #f7d6dd;
+    --hue-blue: #8fb0ff;
+    --hue-blue-wash: #18213d;
+    --hue-blue-line: #2b3a66;
+    --hue-green: #5fd3a7;
+    --hue-green-wash: #11281f;
+    --hue-green-line: #1f4a3a;
+    --hue-orange: #fda46b;
+    --hue-orange-wash: #2e1c10;
+    --hue-orange-line: #573219;
+    --hue-purple: #b9a5ff;
+    --hue-purple-wash: #221b3d;
+    --hue-purple-line: #3d3266;
+    --hue-red: #ff9a8e;
+    --hue-red-wash: #2f1714;
+    --hue-red-line: #5a2a24;
     --rust: #fb923c;
     --sel: #f3f4f6;
     --sel-wash: #262b38;
@@ -271,7 +319,7 @@
     --links: #172554;
     --warn-dot: #fbbf24;
     --bar-received: #4ade80;
-    --bar-marked: #60a5fa;
+    --bar-marked: var(--hue-orange);
     --bar-checked: #e5e7eb;
     --bar-neutral: #6b7280;
     --green: #86efac;
