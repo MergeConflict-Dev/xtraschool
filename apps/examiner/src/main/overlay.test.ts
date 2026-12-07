@@ -98,13 +98,16 @@ vi.mock('./platform', () => ({ supportsContentProtection: () => supports() }))
 
 const {
   __resetOverlayForTests,
+  beginOverlayResize,
   closeOverlay,
+  endOverlayResize,
   listDisplays,
   moveOverlayToDisplay,
   openOverlay,
   overlayState,
   noteFallbackVoice,
   pushCard,
+  resizeOverlayBy,
 } = await import('./overlay')
 
 /** The word `session()` is holding, so a test can vary one field of it. */
@@ -340,6 +343,94 @@ describe('moving to another screen', () => {
     const win = openOverlay(null) as unknown as FakeWindow
     const before = { ...win.bounds }
     moveOverlayToDisplay(99)
+    expect(win.bounds).toEqual(before)
+  })
+})
+
+describe('resizing from a corner', () => {
+  /** Opens the card and puts it somewhere with room on every side. */
+  function card(): FakeWindow {
+    const win = openOverlay(null) as unknown as FakeWindow
+    win.bounds = { x: 500, y: 400, width: 460, height: 300 }
+    return win
+  }
+
+  it('grows down and right from the bottom-right, leaving the origin alone', () => {
+    const win = card()
+    beginOverlayResize('se')
+    resizeOverlayBy(40, 30)
+
+    expect(win.bounds).toEqual({ x: 500, y: 400, width: 500, height: 330 })
+  })
+
+  it('moves the origin when the corner pulled is the origin', () => {
+    // Pulling the top-left makes the window bigger *and* moves it: the
+    // bottom-right is the corner that must not shift.
+    const win = card()
+    beginOverlayResize('nw')
+    resizeOverlayBy(-40, -30)
+
+    expect(win.bounds).toEqual({ x: 460, y: 370, width: 500, height: 330 })
+    // Started at x 500 + width 460; the bottom-right stays exactly there.
+    expect(win.bounds.x + win.bounds.width).toBe(960)
+    expect(win.bounds.y + win.bounds.height).toBe(700)
+  })
+
+  it('sizes one axis each way from the other two corners', () => {
+    const win = card()
+    beginOverlayResize('ne')
+    resizeOverlayBy(40, -30)
+    // Right edge moves out, top edge moves up, left and bottom stay.
+    expect(win.bounds).toEqual({ x: 500, y: 370, width: 500, height: 330 })
+
+    endOverlayResize()
+    win.bounds = { x: 500, y: 400, width: 460, height: 300 }
+    beginOverlayResize('sw')
+    resizeOverlayBy(-40, 30)
+    expect(win.bounds).toEqual({ x: 460, y: 400, width: 500, height: 330 })
+  })
+
+  it('measures from where the pointer went down, not per move', () => {
+    // Applied as a delta each time, a pointer that outruns the window
+    // leaves the two drifting apart over one gesture.
+    const win = card()
+    beginOverlayResize('se')
+    resizeOverlayBy(10, 10)
+    resizeOverlayBy(40, 30)
+
+    expect(win.bounds).toEqual({ x: 500, y: 400, width: 500, height: 330 })
+  })
+
+  it('stops at the minimum without sliding the far edge', () => {
+    // The bug this guards: clamp the width but take x from the pointer and
+    // the window stops growing while it goes on moving, which is an
+    // examiner dragging a card that will not do what they are asking.
+    const win = card()
+    beginOverlayResize('nw')
+    resizeOverlayBy(9999, 9999)
+
+    expect(win.bounds.width).toBe(360)
+    expect(win.bounds.height).toBe(220)
+    // Bottom-right is still where it started.
+    expect(win.bounds.x + win.bounds.width).toBe(960)
+    expect(win.bounds.y + win.bounds.height).toBe(700)
+  })
+
+  it('stops at the maximum', () => {
+    const win = card()
+    beginOverlayResize('se')
+    resizeOverlayBy(9999, 9999)
+
+    expect(win.bounds).toEqual({ x: 500, y: 400, width: 900, height: 720 })
+  })
+
+  it('does nothing once the gesture has ended', () => {
+    const win = card()
+    beginOverlayResize('se')
+    endOverlayResize()
+    const before = { ...win.bounds }
+    resizeOverlayBy(100, 100)
+
     expect(win.bounds).toEqual(before)
   })
 })

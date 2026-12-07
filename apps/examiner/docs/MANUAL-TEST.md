@@ -72,11 +72,12 @@ will see this dialog, and `SH-022`'s training covers it.
 | # | Step | Expected | ✓ |
 | --- | --- | --- | --- |
 | 4.1 | Set up a session: scope, then level | Per-level counts shown; an empty combination cannot be chosen | |
+| 4.1a | Read the Round 1 line | Says **ten** questions, and there is no +/- beside it | |
 | 4.2 | Change scope after choosing a level | Start is disabled and says what to do | |
 | 4.3 | Start | The pre-flight card appears before the stage | |
 | 4.4 | Work through the pre-flight | Test sound ticks only when sound actually plays | |
 | 4.5 | Enter the stage | Dark, level/scope/counts visible, no word shown | |
-| 4.6 | Watch the countdown | 3 · 2 · 1, then the word plays | |
+| 4.6 | Watch the countdown | 3 · 2 · 1 in about a second and a half, then the word plays | |
 | 4.7 | Press the orb | Replays; the play count goes up | |
 | 4.8 | Press **Space** | Same as the orb, once per press | |
 | 4.9 | Press **N** | Next word, new countdown | |
@@ -86,6 +87,30 @@ will see this dialog, and `SH-022`'s training covers it.
 | 4.13 | End the session | Summary: per-level counts, words with play counts | |
 | 4.14 | **Next student**, same settings | A fresh session; the previous student's words can recur | |
 | 4.15 | Copy results | CSV on the clipboard, opens correctly in Excel | |
+
+---
+
+## 4A. What the portal allows (PT-0xx)
+
+Which contests an examiner may run is a setting in the portal, asked for
+over the network **before the setup screen and before every next student** —
+not read off the sync poll. These rows need the portal open beside the app,
+signed in as an Administrator.
+
+| # | Step | Expected | ✓ |
+| --- | --- | --- | --- |
+| 4A.1 | Portal → Spell Bee → **Configure** | A side panel with State and National as checkboxes | |
+| 4A.2 | Untick one, then try to untick the other | The last one is disabled and says why | |
+| 4A.3 | Leave only State on, Save; open setup in the app | Only **State** is offered, with no way to pick National | |
+| 4A.4 | Turn both on, Save; open setup again | Both are back | |
+| 4A.5 | Start a session, then turn its contest off mid-session | The session in progress is untouched — nothing changes on the stage | |
+| 4A.6 | End it and press **Next student** | Back to setup, with a message that the contest is no longer running | |
+| 4A.7 | Disconnect the network, then open setup | The last known answer is offered, with a line saying it could not be refreshed | |
+| 4A.8 | Sign in to the portal as an Organiser | There is no **Configure** button | |
+
+**4A.5 is the point.** An examiner with a child in front of them must never
+have the screen change under their hands. The check happens between
+students, never during one.
 
 ---
 
@@ -100,6 +125,9 @@ report it before running a real session.
 | 5.2 | Read it | Word, letter-by-letter spelling, meaning, counts | |
 | 5.3 | Press **N** on the stage | The card follows within a moment | |
 | 5.4 | Drag the card by its top bar | It moves; it does not resize or vanish | |
+| 5.4a | Drag the card by its **edges**, all four | Nothing happens — edges do not resize | |
+| 5.4b | Drag each of the four **corners** | It resizes from that corner; the opposite corner stays put | |
+| 5.4c | Pull a corner far past the limits | It stops at min 360×220 and max 900×720 without sliding | |
 | 5.5 | Press **H** on the stage | Card hides; the stage says so | |
 | 5.6 | Press **H** again | Card returns | |
 | 5.7 | Press **H** with the *card* focused | Also hides it | |

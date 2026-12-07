@@ -21,6 +21,9 @@ const examiner = {
   beginOverlayDrag: vi.fn(),
   dragOverlay: vi.fn(),
   endOverlayDrag: vi.fn(),
+  beginOverlayResize: vi.fn(),
+  resizeOverlay: vi.fn(),
+  endOverlayResize: vi.fn(),
 } as unknown as ExaminerApi
 
 let push: ((card: OverlayCard) => void) | null = null
@@ -108,6 +111,60 @@ describe('moving the card', () => {
     press(screen.getByText('atlas'), 2)
 
     expect(examiner.beginOverlayDrag).not.toHaveBeenCalled()
+  })
+})
+
+describe('resizing the card', () => {
+  /** The grips carry no text, so they are found by class. */
+  function grip(corner: string): Element {
+    const found = document.querySelector(`.card__grip--${corner}`)
+    if (!found) throw new Error(`no ${corner} grip`)
+    return found
+  }
+
+  it('offers all four corners and no edges', () => {
+    // Corners only. The OS sizing border is off in main/overlay.ts because
+    // an edge is what an examiner catches when reaching to move the card.
+    render(<Card />)
+    act(() => push?.(aCard()))
+
+    for (const corner of ['nw', 'ne', 'se', 'sw']) expect(grip(corner)).toBeInTheDocument()
+    expect(document.querySelectorAll('.card__grip')).toHaveLength(4)
+  })
+
+  it('names the corner it was grabbed by', () => {
+    render(<Card />)
+    act(() => push?.(aCard()))
+
+    press(grip('sw'))
+
+    expect(examiner.beginOverlayResize).toHaveBeenCalledWith('sw')
+  })
+
+  it('does not also start a drag', () => {
+    // The whole card is the drag handle, so without stopPropagation a
+    // corner pull would move the card while it grew.
+    render(<Card />)
+    act(() => push?.(aCard()))
+
+    press(grip('se'))
+
+    expect(examiner.beginOverlayResize).toHaveBeenCalled()
+    expect(examiner.beginOverlayDrag).not.toHaveBeenCalled()
+  })
+
+  it('is there before a session starts as well', () => {
+    render(<Card />)
+    expect(document.querySelectorAll('.card__grip')).toHaveLength(4)
+  })
+
+  it('ignores a right-click', () => {
+    render(<Card />)
+    act(() => push?.(aCard()))
+
+    press(grip('nw'), 2)
+
+    expect(examiner.beginOverlayResize).not.toHaveBeenCalled()
   })
 })
 

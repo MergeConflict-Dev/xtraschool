@@ -27,8 +27,14 @@ const SCOPE_LABEL = {
 
 export interface SessionDoneProps {
   summary: SessionSummary
-  /** Same scope and level, straight into the next child. */
-  onNextStudent: () => void
+  /**
+   * Same scope and level, straight into the next child.
+   *
+   * May take a moment: the portal is asked whether this session's contest
+   * is still being run before the next child starts. The button shows that
+   * rather than looking ignored.
+   */
+  onNextStudent: () => void | Promise<void>
   /** Back to setup, to change scope or level. */
   onChangeSettings: () => void
   /**
@@ -107,6 +113,7 @@ export function SessionDone({
   onHome,
 }: SessionDoneProps) {
   const { counts } = summary
+  const [starting, setStarting] = useState(false)
   const [upload, setUpload] = useState<UploadState | null>(null)
   // Starts true because the upload is attempted the moment this screen
   // opens. Setting it inside the effect instead is a cascading render,
@@ -191,7 +198,19 @@ export function SessionDone({
           </p>
 
           <div className="done__actions">
-            <Button variant="primary" size="lg" onClick={onNextStudent}>
+            <Button
+              variant="primary"
+              size="lg"
+              loading={starting}
+              disabled={starting}
+              onClick={() => {
+                // Awaited so a slow portal cannot be pressed twice into two
+                // sessions, which the engine refuses with "already running"
+                // -- a confusing thing to read between two children.
+                setStarting(true)
+                void Promise.resolve(onNextStudent()).finally(() => setStarting(false))
+              }}
+            >
               Next student →
             </Button>
             <Button variant="secondary" size="lg" onClick={onChangeSettings}>

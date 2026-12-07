@@ -18,7 +18,8 @@ import type {
   SessionSummary,
   SessionView,
 } from './exam'
-import type { DisplaySummary, OverlayCard, OverlayState } from './overlay'
+import type { DisplaySummary, OverlayCard, OverlayCorner, OverlayState } from './overlay'
+import type { AllowedScopes } from './settings'
 import type { SyncAvailability, SyncOutcome, SyncProgress, SyncState, UploadState } from './sync'
 import type { InstallResult, UpdateReady } from './update'
 import type { Voice } from './voice'
@@ -150,6 +151,11 @@ export const IpcChannel = {
   overlayDragBegin: 'overlay:drag-begin',
   overlayDragMove: 'overlay:drag-move',
   overlayDragEnd: 'overlay:drag-end',
+  /** Which contests the portal allows. Asked, not pushed. */
+  allowedScopes: 'settings:allowed-scopes',
+  overlayResizeBegin: 'overlay:resize-begin',
+  overlayResizeMove: 'overlay:resize-move',
+  overlayResizeEnd: 'overlay:resize-end',
   /** main -> overlay renderer. The card's contents, pushed as they change. */
   overlayCard: 'overlay:card',
   /** main -> stage renderer, so the stage can say where the card is. */
@@ -314,9 +320,29 @@ export interface ExaminerApi {
   beginOverlayDrag: () => void
   dragOverlay: (dx: number, dy: number) => void
   endOverlayDrag: () => void
+  /**
+   * EX-010 resize, from a corner grip.
+   *
+   * By hand for the same reason the drag is, and for one more: the OS
+   * sizes a frameless window from every edge, and the whole card is the
+   * drag handle -- so an examiner reaching to move it caught an edge and
+   * stretched it. main/overlay.ts turns the OS sizing off; these four
+   * corners are what is left.
+   */
+  beginOverlayResize: (corner: OverlayCorner) => void
+  resizeOverlay: (dx: number, dy: number) => void
+  endOverlayResize: () => void
   onOverlayChanged: (listener: (state: OverlayState) => void) => () => void
   /** Only the overlay window subscribes to this. */
   onOverlayCard: (listener: (card: OverlayCard) => void) => () => void
+  /**
+   * Which contests this portal allows, asked fresh.
+   *
+   * Never rejects and never answers with an empty list: a portal that
+   * cannot be reached falls back to the last answer it gave, and says so
+   * with `stale`. See main/settings.ts.
+   */
+  getAllowedScopes: () => Promise<AllowedScopes>
 }
 
 declare global {

@@ -146,6 +146,17 @@ test('runs a session and reaches the summary', async () => {
   await expect(setUp).toBeEnabled({ timeout: 30_000 })
   await setUp.click()
 
+  // The portal was actually asked, and answered.
+  //
+  // This line is the only check anywhere that the whole path works: the
+  // renderer's IPC call, the main process's bound `authed`, the HTTP verb
+  // it goes out with, and the stub's reply. Every unit test either mocks
+  // `authed` or builds its own wrapper, and a wrapper that dropped the
+  // method -- which is what shipped once -- still type-checks, still
+  // passes all of them, and shows this note on every laptop while
+  // offering contests the portal has turned off.
+  await expect(window.getByText(/Could not check with the portal/i)).toHaveCount(0)
+
   // Scope, then level: an empty combination cannot be chosen at all, so the
   // order matters to the screen as well as to the examiner. One contest --
   // the pools were split in two and the combined option is gone.

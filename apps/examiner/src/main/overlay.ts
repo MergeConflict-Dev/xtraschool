@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { BrowserWindow, screen } from 'electron'
 
 import { IpcChannel } from '../shared/ipc'
-import type { DisplaySummary, OverlayCard, OverlayState } from '../shared/overlay'
+import type { DisplaySummary, OverlayCard, OverlayCorner, OverlayState } from '../shared/overlay'
 import type { SessionView } from '../shared/exam'
 import { supportsContentProtection } from './platform'
 
@@ -31,6 +31,18 @@ const DEV_SERVER = process.env['ELECTRON_RENDERER_URL']
 
 const WIDTH = 460
 const HEIGHT = 300
+
+/**
+ * How far the corners may take it.
+ *
+ * Narrower than MIN and the word wraps; wider than MAX and the card stops
+ * being a card and starts being a second window over the share. The
+ * examiner is resizing this to fit beside Teams, not to fill a screen.
+ */
+const MIN_WIDTH = 360
+const MIN_HEIGHT = 220
+const MAX_WIDTH = 900
+const MAX_HEIGHT = 720
 /** Clear of the taskbar and of the stage's own chrome. */
 const MARGIN = 28
 
@@ -63,9 +75,18 @@ export function openOverlay(stage: BrowserWindow | null): BrowserWindow {
     frame: false,
     transparent: false,
     backgroundColor: '#11141d',
-    resizable: true,
-    minWidth: 320,
-    minHeight: 200,
+    // **Not resizable by the OS, and that is what makes it corner-only.**
+    // A frameless window still carries an invisible sizing border on every
+    // edge, and the whole card is the drag handle -- so an examiner reaching
+    // to move it mid-session caught an edge and stretched it instead, which
+    // wraps the word and pushes the meaning out of sight. There is no
+    // Electron option for "corners only", so the edges are turned off here
+    // and four grips in the overlay renderer do the corners by hand, the
+    // same way the drag is done by hand. `setBounds` still resizes it from
+    // this process, which is what those grips call.
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
     // Above the stage and above Teams. 'screen-saver' rather than 'normal':
     // a full-screen share in Teams or Zoom sits above a 'normal' always-on-
     // top window, which would hide the card behind the very thing it exists
@@ -287,4 +308,56 @@ export function dragOverlayBy(dx: number, dy: number): void {
 
 export function endOverlayDrag(): void {
   dragOrigin = null
+}
+
+let resizeOrigin: ({ corner: OverlayCorner } & Rect) | null = null
+
+interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(Math.max(value, low), high)
+}
+
+export function beginOverlayResize(corner: OverlayCorner): void {
+  if (!overlay || overlay.isDestroyed()) return
+  resizeOrigin = { corner, ...overlay.getBounds() }
+}
+
+/**
+ * Resize from the corner that was grabbed.
+ *
+ * Measured from where the pointer went down rather than applied as a delta
+ * per move, for the same reason the drag is: a pointer that outruns the
+ * window would otherwise leave the two drifting apart over one gesture.
+ *
+ * **The edge that is not moving must not move.** Pulling the top-left makes
+ * the window wider *and* moves its origin left, so x is derived from the
+ * clamped width rather than from the pointer -- otherwise the far edge
+ * creeps once a limit is reached and the examiner is dragging a window that
+ * no longer grows but still slides.
+ */
+export function resizeOverlayBy(dx: number, dy: number): void {
+  if (!overlay || overlay.isDestroyed() || !resizeOrigin) return
+  const o = resizeOrigin
+  const west = o.corner === 'nw' || o.corner === 'sw'
+  const north = o.corner === 'nw' || o.corner === 'ne'
+
+  const width = clamp(west ? o.width - dx : o.width + dx, MIN_WIDTH, MAX_WIDTH)
+  const height = clamp(north ? o.height - dy : o.height + dy, MIN_HEIGHT, MAX_HEIGHT)
+
+  overlay.setBounds({
+    x: Math.round(west ? o.x + (o.width - width) : o.x),
+    y: Math.round(north ? o.y + (o.height - height) : o.y),
+    width: Math.round(width),
+    height: Math.round(height),
+  })
+}
+
+export function endOverlayResize(): void {
+  resizeOrigin = null
 }

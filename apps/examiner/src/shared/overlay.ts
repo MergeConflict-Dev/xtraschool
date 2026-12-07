@@ -72,3 +72,13 @@ export interface DisplaySummary {
 export function spellOut(word: string): string {
   return word.toUpperCase().split('').join(' ')
 }
+
+/**
+ * Which corner grip is being pulled.
+ *
+ * `n`/`s` and `w`/`e` name the two edges that move; the opposite two stay
+ * where they are. There are no edge-only values on purpose -- the OS sizing
+ * border is turned off precisely because an edge is what an examiner
+ * catches by accident (main/overlay.ts).
+ */
+export type OverlayCorner = 'nw' | 'ne' | 'se' | 'sw'

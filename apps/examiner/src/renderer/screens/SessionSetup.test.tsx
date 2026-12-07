@@ -7,6 +7,7 @@ import '../test-setup'
 
 import type { PoolCounts } from '../../shared/exam'
 import type { ExaminerApi } from '../../shared/ipc'
+import type { AllowedScopes } from '../../shared/settings'
 import { SessionSetup } from './SessionSetup'
 
 /**
@@ -36,7 +37,10 @@ beforeEach(() => {
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
 
-function mount(pool: PoolCounts | null = counts) {
+/** Both allowed and freshly checked: what every test assumes unless it says otherwise. */
+const BOTH: AllowedScopes = { scopes: ['state', 'national'], stale: false }
+
+function mount(pool: PoolCounts | null = counts, allowed: AllowedScopes | null = BOTH) {
   // Setup no longer starts the session: EX-017's pre-flight card stands
   // between the choice and the stage, so this hands the choice on.
   const onChosen = vi.fn()
@@ -44,6 +48,7 @@ function mount(pool: PoolCounts | null = counts) {
   const onClassChange = vi.fn()
   render(
     <SessionSetup
+      allowed={allowed}
       counts={pool}
       classChoice="1"
       onClassChange={onClassChange}
@@ -88,13 +93,13 @@ describe('SessionSetup', () => {
     await user.click(screen.getByRole('radio', { name: /Round 2/ }))
     await user.click(screen.getByRole('button', { name: 'Start the call' }))
 
+    // Three fields and no fourth. Round 1's length used to ride along
+    // here from a stepper on this screen; it is the competition's ten and
+    // main applies it, so there is nothing to send.
     expect(onChosen).toHaveBeenCalledWith({
       scope: 'state',
       startLevel: 2,
       classChoice: '1',
-      // The competition's own number, shown in the field and sent as-is
-      // unless the examiner changes it.
-      wordsPerLevel: 10,
     })
   })
 
@@ -139,58 +144,72 @@ describe('SessionSetup', () => {
   })
 
   describe('how long Round 1 runs', () => {
-    it('starts at the competition’s own number', () => {
-      mount()
-      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(10)
-    })
-
-    it('steps up and down', async () => {
-      const user = userEvent.setup()
+    it('is not a choice on this screen', () => {
+      // There was a stepper here, and the number it was set to was the one
+      // thing on this screen that could make a contest run wrong. Ten is
+      // the competition's own number and nothing was ever meant to change
+      // it, so the control is gone rather than defaulted.
       mount()
 
-      await user.click(screen.getByRole('button', { name: 'One word more' }))
-      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(11)
-
-      await user.click(screen.getByRole('button', { name: 'One word fewer' }))
-      await user.click(screen.getByRole('button', { name: 'One word fewer' }))
-      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(9)
+      expect(screen.queryByLabelText('Words in Round 1')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'One word more' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'One word fewer' })).not.toBeInTheDocument()
     })
 
-    it('does not change the chosen level when stepped', async () => {
-      // The reason the stepper is a sibling of the radio rather than inside
-      // it: a click on minus that also selected Level 1 would move an
-      // examiner who had chosen Level 2 back without saying so.
-      const user = userEvent.setup()
+    it('says what it is instead', () => {
+      // Removing the control must not remove the fact. An examiner needs to
+      // know the round ends by itself, and after how many.
       mount()
 
-      await user.click(screen.getByRole('radio', { name: /Round 2/ }))
-      await user.click(screen.getByRole('button', { name: 'One word more' }))
+      expect(screen.getByRole('radio', { name: /Round 1/ })).toHaveTextContent('10 words')
+    })
+  })
 
-      expect(screen.getByRole('radio', { name: /Round 2/ })).toBeChecked()
-      expect(screen.getByRole('radio', { name: /Round 1/ })).not.toBeChecked()
+  describe('what the portal allows', () => {
+    it('offers both when both are on', () => {
+      mount()
+
+      expect(screen.getByRole('radio', { name: 'State Level' })).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: 'National Level' })).toBeInTheDocument()
     })
 
-    it('hands on the number that is on screen', async () => {
-      const user = userEvent.setup()
-      const { onChosen } = mount()
+    it('offers neither chip when only one contest is running', () => {
+      // A radio group of one is a question with a single answer. The
+      // contest is stated instead.
+      mount(counts, { scopes: ['state'], stale: false })
 
-      await user.click(screen.getByRole('button', { name: 'One word more' }))
+      expect(screen.queryByRole('radio', { name: 'National Level' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('radio', { name: 'State Level' })).not.toBeInTheDocument()
+      expect(screen.getByText('State Level')).toBeInTheDocument()
+    })
+
+    it('starts the session in the only contest there is', async () => {
+      // The screen's own default is 'state'. If the portal is running
+      // National alone, leaving it there would start a contest that is
+      // turned off -- which is the whole point of asking.
+      const user = userEvent.setup()
+      const { onChosen } = mount(counts, { scopes: ['national'], stale: false })
+
       await user.click(screen.getByRole('button', { name: 'Start the call' }))
 
-      expect(onChosen).toHaveBeenCalledWith(expect.objectContaining({ wordsPerLevel: 11 }))
+      expect(onChosen).toHaveBeenCalledWith(expect.objectContaining({ scope: 'national' }))
     })
 
-    it('will not step below one', async () => {
-      // A round of zero words would switch level before the first child
-      // said anything.
-      const user = userEvent.setup()
-      mount()
+    it('says it is checking rather than showing chips it may take away', () => {
+      mount(counts, null)
 
-      const down = screen.getByRole('button', { name: 'One word fewer' })
-      for (let i = 0; i < 12; i += 1) await user.click(down)
+      expect(screen.getByText(/Checking which contests are running/)).toBeInTheDocument()
+      expect(screen.queryByRole('radio', { name: 'State Level' })).not.toBeInTheDocument()
+    })
 
-      expect(screen.getByLabelText('Words in Round 1')).toHaveValue(1)
-      expect(down).toBeDisabled()
+    it('says so when the portal could not be reached', () => {
+      // The list shown is the last answer the portal gave, which may no
+      // longer be what it would say now. An examiner who is told can
+      // decide whether to retry; one who is not cannot.
+      mount(counts, { scopes: ['state', 'national'], stale: true })
+
+      expect(screen.getByText(/Could not check with the portal/)).toBeInTheDocument()
+      expect(screen.getByRole('radio', { name: 'State Level' })).toBeInTheDocument()
     })
   })
 
