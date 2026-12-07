@@ -382,3 +382,20 @@ class TestWhoMay:
         await _rule(client, drawing, EVERYBODY)
         assert len(await _queue(client, drawing, q="achyuta")) == 3
         assert await _queue(client, drawing, q="nobody") == []
+
+    async def test_one_batch_shows_only_what_that_run_marked(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        marked: dict[str, uuid.UUID],
+    ) -> None:
+        await _rule(client, drawing, EVERYBODY)
+        first = (await client.get(_url(drawing, "evaluate"))).json()["data"]["runs"][0]["id"]
+        assert len(await _queue(client, drawing, run=first)) == 3
+        # The batch narrows the rule's picks; it does not replace them.
+        await _rule(client, drawing, NOBODY)
+        assert await _queue(client, drawing, run=first) == []
+        response = await client.get(
+            _url(drawing, "human-check/queue"), params={"run": str(uuid.uuid4())}
+        )
+        assert response.status_code == 404

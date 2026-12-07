@@ -9,4 +9,5 @@ export type CountsOut = {
   pending: number;
   scored: number;
   stale: number;
+  waiting: number;
 };

@@ -6,7 +6,20 @@ import { api } from '../api/client'
 /** Every Evaluate query starts here, so a run or a mark refreshes them all. */
 export const EVALUATE_KEY = ['evaluation-evaluate'] as const
 
-export type EntryState = 'pending' | 'scored' | 'stale' | 'no_paper' | 'duplicate'
+/** `waiting` is pending (or to re-mark) and in the list of the run going. */
+export type EntryState = 'pending' | 'waiting' | 'scored' | 'stale' | 'no_paper' | 'duplicate'
+export type EntrySort = 'name' | 'name_desc' | 'marks_desc' | 'marks_asc'
+
+export interface EntryQuery {
+  q: string
+  state: EntryState | null
+  section: string | null
+  region: string | null
+  school: string | null
+  sort: EntrySort
+  page: number
+  pageSize: number
+}
 
 const going = (data: EvaluateOut | undefined) => data?.runs[0]?.status === 'running'
 
@@ -22,14 +35,33 @@ export function useEvaluate(evaluationId: string, batch: number) {
 
 export function useEntryScores(
   evaluationId: string,
-  { q, state, page }: { q: string; state: EntryState | null; page: number },
+  query: EntryQuery,
   { live }: { live: boolean },
 ) {
   return useQuery({
-    queryKey: [...EVALUATE_KEY, evaluationId, 'entries', q, state, page],
-    queryFn: () => api.evaluation.listEntryScores({ evaluationId, q: q || null, state, page }),
+    queryKey: [...EVALUATE_KEY, evaluationId, 'entries', query],
+    queryFn: () =>
+      api.evaluation.listEntryScores({
+        evaluationId,
+        q: query.q || null,
+        state: query.state,
+        section: query.section,
+        region: query.region,
+        school: query.school,
+        sort: query.sort,
+        page: query.page,
+        pageSize: query.pageSize,
+      }),
     placeholderData: keepPreviousData,
     refetchInterval: live ? 4000 : false,
+  })
+}
+
+export function useEntryOptions(evaluationId: string) {
+  return useQuery({
+    queryKey: [...EVALUATE_KEY, evaluationId, 'options'],
+    queryFn: () => api.evaluation.entryScoreOptions({ evaluationId }),
+    staleTime: 60_000,
   })
 }
 
@@ -48,6 +80,11 @@ export function useEvaluateActions(evaluationId: string) {
     }),
     one: useMutation({
       mutationFn: (entryId: string) => api.evaluation.evaluateEntry({ evaluationId, entryId }),
+      onSettled: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (entryIds: string[]) =>
+        api.evaluation.removeMarks({ evaluationId, requestBody: { entry_ids: entryIds } }),
       onSettled: refresh,
     }),
   }

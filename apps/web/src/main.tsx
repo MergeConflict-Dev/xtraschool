@@ -8,6 +8,7 @@ import './styles/overview.css'
 import './styles/setup.css'
 import './styles/students.css'
 import './styles/entries.css'
+import './styles/evaluate.css'
 
 import { App } from './App'
 

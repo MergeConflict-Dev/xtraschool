@@ -15,6 +15,7 @@ import type { Envelope_BatchOut_ } from '../models/Envelope_BatchOut_';
 import type { Envelope_BulkOut_ } from '../models/Envelope_BulkOut_';
 import type { Envelope_DashboardOut_ } from '../models/Envelope_DashboardOut_';
 import type { Envelope_EntryCountsOut_ } from '../models/Envelope_EntryCountsOut_';
+import type { Envelope_EntryOptionsOut_ } from '../models/Envelope_EntryOptionsOut_';
 import type { Envelope_EntryOut_ } from '../models/Envelope_EntryOut_';
 import type { Envelope_EvaluateOut_ } from '../models/Envelope_EvaluateOut_';
 import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_';
@@ -32,6 +33,7 @@ import type { Envelope_NewBatchOut_ } from '../models/Envelope_NewBatchOut_';
 import type { Envelope_PaperOut_ } from '../models/Envelope_PaperOut_';
 import type { Envelope_PaperSavedOut_ } from '../models/Envelope_PaperSavedOut_';
 import type { Envelope_ReconcileOut_ } from '../models/Envelope_ReconcileOut_';
+import type { Envelope_RemovedOut_ } from '../models/Envelope_RemovedOut_';
 import type { Envelope_ReportOut_ } from '../models/Envelope_ReportOut_';
 import type { Envelope_ResultsOut_ } from '../models/Envelope_ResultsOut_';
 import type { Envelope_ReviewOut_ } from '../models/Envelope_ReviewOut_';
@@ -58,6 +60,7 @@ import type { Page_LabelStudentOut_ } from '../models/Page_LabelStudentOut_';
 import type { Page_StudentRowOut_ } from '../models/Page_StudentRowOut_';
 import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { PaperIn } from '../models/PaperIn';
+import type { RemoveMarksIn } from '../models/RemoveMarksIn';
 import type { RemoveStudentsIn } from '../models/RemoveStudentsIn';
 import type { RuleIn } from '../models/RuleIn';
 import type { StartRunIn } from '../models/StartRunIn';
@@ -835,13 +838,23 @@ export class EvaluationService {
     q,
     state,
     folder,
+    section,
+    region,
+    school,
+    sort = 'name',
     page = 1,
+    pageSize = 25,
   }: {
     evaluationId: string,
     q?: (string | null),
-    state?: ('pending' | 'scored' | 'stale' | 'no_paper' | 'duplicate' | null),
+    state?: ('pending' | 'waiting' | 'scored' | 'stale' | 'no_paper' | 'duplicate' | null),
     folder?: (string | null),
+    section?: (string | null),
+    region?: (string | null),
+    school?: (string | null),
+    sort?: 'name' | 'name_desc' | 'marks_desc' | 'marks_asc',
     page?: number,
+    pageSize?: number,
   }): CancelablePromise<Page_EntryScoreOut_> {
     return this.httpRequest.request({
       method: 'GET',
@@ -853,8 +866,59 @@ export class EvaluationService {
         'q': q,
         'state': state,
         'folder': folder,
+        'section': section,
+        'region': region,
+        'school': school,
+        'sort': sort,
         'page': page,
+        'page_size': pageSize,
       },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * What the Check a student filters can be set to
+   * @returns Envelope_EntryOptionsOut_ Successful Response
+   * @throws ApiError
+   */
+  public entryScoreOptions({
+    evaluationId,
+  }: {
+    evaluationId: string,
+  }): CancelablePromise<Envelope_EntryOptionsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/evaluate/options',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Remove the marks, so the submissions are pending again
+   * @returns Envelope_RemovedOut_ Successful Response
+   * @throws ApiError
+   */
+  public removeMarks({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: RemoveMarksIn,
+  }): CancelablePromise<Envelope_RemovedOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/evaluate/remove',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
       errors: {
         422: `Validation Error`,
       },
@@ -1101,6 +1165,7 @@ export class EvaluationService {
     q,
     sort = 'score',
     folder,
+    run,
     page = 1,
   }: {
     evaluationId: string,
@@ -1109,6 +1174,7 @@ export class EvaluationService {
     q?: (string | null),
     sort?: 'score' | 'name' | 'school',
     folder?: (string | null),
+    run?: (string | null),
     page?: number,
   }): CancelablePromise<Page_CardOut_> {
     return this.httpRequest.request({
@@ -1123,6 +1189,7 @@ export class EvaluationService {
         'q': q,
         'sort': sort,
         'folder': folder,
+        'run': run,
         'page': page,
       },
       errors: {

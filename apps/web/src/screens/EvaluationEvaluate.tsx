@@ -1,15 +1,12 @@
-import type { EntryScoreOut, EvaluateOut, EvaluationOut, RunOut } from '@extraschool/api-client'
-import {
-  Button,
-  Card,
-  ConfirmModal,
-  Pager,
-  Pill,
-  type PillTone,
-  Select,
-  toast,
-} from '@extraschool/ui'
-import { useState } from 'react'
+import type {
+  EntryScoreOut,
+  EvaluateOut,
+  EvaluationOut,
+  RunKind,
+  RunOut,
+} from '@extraschool/api-client'
+import { Button, Card, ConfirmModal, Pager, SearchSelect, Select, toast } from '@extraschool/ui'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
 import { errorMessage } from '../api/client'
@@ -17,8 +14,12 @@ import { useCurrentSession } from '../auth/session'
 import { ContestPage } from '../evaluations/ContestPage'
 import { EntryDetail } from '../evaluations/EntryDetail'
 import type { Opened } from '../evaluations/EntryGrid'
+import { MarkBreakdown } from '../evaluations/MarkBreakdown'
 import {
+  type EntryQuery,
+  type EntrySort,
   type EntryState,
+  useEntryOptions,
   useEntryScores,
   useEvaluate,
   useEvaluateActions,
@@ -27,19 +28,26 @@ import { SearchBox } from '../filters/SearchBox'
 
 const N = new Intl.NumberFormat('en-IN')
 const WHEN = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-const PAGE_SIZE = 24
 const DEFAULT_BATCH = 100
+const PAGE_SIZES = [10, 25, 50, 100] as const
 
-const usd = (amount: string) => `$${Number(amount).toFixed(2)}`
 const mark = (value: string) => String(Number(value))
 const plural = (n: number, one: string, many: string) => `${N.format(n)} ${n === 1 ? one : many}`
 
-const STATE: Record<EntryState, { label: string; tone: PillTone }> = {
-  pending: { label: 'Waiting', tone: 'neutral' },
-  scored: { label: 'Marked', tone: 'success' },
-  stale: { label: 'To re-mark', tone: 'warning' },
-  no_paper: { label: 'No paper', tone: 'danger' },
-  duplicate: { label: 'Two submissions', tone: 'warning' },
+/** The model is priced in dollars; the screen shows rupees at the API's rate. */
+export function rupees(usd: string, perUsd: string) {
+  const amount = Number(usd) * Number(perUsd)
+  const digits = amount !== 0 && amount < 100 ? 2 : 0
+  return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
+}
+
+const STATE: Record<EntryState, { label: string; tone: string }> = {
+  pending: { label: 'Pending', tone: 'pending' },
+  waiting: { label: 'Waiting', tone: 'waiting' },
+  scored: { label: 'Marked', tone: 'marked' },
+  stale: { label: 'To re-mark', tone: 'stale' },
+  no_paper: { label: 'No section', tone: 'blocked' },
+  duplicate: { label: 'Two submissions', tone: 'blocked' },
 }
 
 const FLAGS: Record<string, string> = {
@@ -50,48 +58,124 @@ const FLAGS: Record<string, string> = {
   not_original: 'Not original',
 }
 
+const SORTS: { value: EntrySort; label: string }[] = [
+  { value: 'name', label: 'Name A to Z' },
+  { value: 'name_desc', label: 'Name Z to A' },
+  { value: 'marks_desc', label: 'Highest marks' },
+  { value: 'marks_asc', label: 'Lowest marks' },
+]
+
 /**
- * PT-023. Send the sheets to the scorer, and see what is left.
+ * PT-023. Send the sheets to the scorer in batches, and check any student.
  *
- * The quote comes first: what pressing the button will mark and what it will
- * cost, before anything starts. Marking goes in batches (100 by default), so
- * a season of 20,000 sheets is never one press: each batch is quoted, and
- * started, on its own.
- * Then the run's progress while it goes, what could not be marked and why,
- * and "Check a student" to find one sheet and mark it now.
+ * A season can bring 20,000 sheets, so marking goes a batch at a time (100
+ * to 1,000). Each batch is quoted before it starts; while it goes the page
+ * shows how far it has got; when it is done the page asks what next: check
+ * that batch on Human check, or mark the next one.
  */
 export function EvaluationEvaluate() {
   const { evaluationId = '' } = useParams()
+  const { role } = useCurrentSession()
+  const [batchSize, setBatchSize] = useState(DEFAULT_BATCH)
+  const [asking, setAsking] = useState<RunKind | null>(null)
+  const overview = useEvaluate(evaluationId, batchSize)
+  const data = overview.data?.data
+  const mayRun = (contest: EvaluationOut) =>
+    (role === 'admin' || role === 'organiser' || role === 'evaluator') && contest.status === 'open'
+
   return (
     <ContestPage
       evaluationId={evaluationId}
       step="Evaluate"
       title="Evaluate"
-      lede="Mark the sheets, and see what is left."
+      lede="The AI marks each sheet. Check any student below."
+      actions={(contest) =>
+        data && data.counts.entries > 0 ? (
+          <HeaderAction
+            data={data}
+            mayRun={mayRun(contest)}
+            onEvaluate={() => setAsking('pending')}
+          />
+        ) : null
+      }
     >
-      {(contest) => <Body contest={contest} />}
+      {(contest) =>
+        overview.isError ? (
+          <p className="es-notice" role="alert">
+            {errorMessage(overview.error, 'The marking could not be loaded.')}
+          </p>
+        ) : !data ? (
+          <p className="es-muted">Loading…</p>
+        ) : (
+          <Body
+            contest={contest}
+            data={data}
+            mayRun={mayRun(contest)}
+            batchSize={batchSize}
+            onBatchSize={setBatchSize}
+            asking={asking}
+            onAsk={setAsking}
+          />
+        )
+      }
     </ContestPage>
   )
 }
 
-function Body({ contest }: { contest: EvaluationOut }) {
-  const { role } = useCurrentSession()
-  const mayRun =
-    (role === 'admin' || role === 'organiser' || role === 'evaluator') && contest.status === 'open'
-  const [batchSize, setBatchSize] = useState(DEFAULT_BATCH)
-  const overview = useEvaluate(contest.id, batchSize)
-  const actions = useEvaluateActions(contest.id)
-  const [asking, setAsking] = useState<'pending' | 'stale' | null>(null)
-  const data = overview.data?.data
-
-  if (overview.isError) {
-    return (
-      <p className="es-notice" role="alert">
-        {errorMessage(overview.error, 'The marking could not be loaded.')}
+function HeaderAction({
+  data,
+  mayRun,
+  onEvaluate,
+}: {
+  data: EvaluateOut
+  mayRun: boolean
+  onEvaluate: () => void
+}) {
+  const pending = data.pending
+  const running = data.runs[0]?.status === 'running'
+  return (
+    <div className="es-evalHead">
+      <p className="es-evalHead__count">
+        {pending.entries === 0 ? (
+          'Nothing is pending'
+        ) : (
+          <>
+            <strong>{N.format(pending.entries)}</strong>{' '}
+            {pending.entries === 1 ? 'entry is' : 'entries are'} pending
+          </>
+        )}
       </p>
-    )
-  }
-  if (!data) return <p className="es-muted">Loading…</p>
+      {mayRun && (
+        <Button variant="primary" disabled={running || pending.entries === 0} onClick={onEvaluate}>
+          {pending.batches > 1
+            ? `Evaluate next ${N.format(pending.next_batch.entries)}`
+            : `Evaluate ${N.format(pending.entries)} pending`}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function Body({
+  contest,
+  data,
+  mayRun,
+  batchSize,
+  onBatchSize,
+  asking,
+  onAsk,
+}: {
+  contest: EvaluationOut
+  data: EvaluateOut
+  mayRun: boolean
+  batchSize: number
+  onBatchSize: (size: number) => void
+  asking: RunKind | null
+  onAsk: (kind: RunKind | null) => void
+}) {
+  const actions = useEvaluateActions(contest.id)
+  const [decided, decide] = useDecided(contest.id)
+  const money = (usd: string) => rupees(usd, data.inr_per_usd)
 
   if (data.counts.entries === 0) {
     return (
@@ -111,8 +195,8 @@ function Body({ contest }: { contest: EvaluationOut }) {
   const running = run?.status === 'running'
   const quote = asking === 'stale' ? data.stale : data.pending
   const batch = quote.next_batch
-  const pending = data.pending
-  const inBatches = pending.batches > 1
+  const finished = run && !running && run.total > 0
+  const askNext = finished && !decided.has(run.id)
 
   const start = () => {
     const kind = asking ?? 'pending'
@@ -120,15 +204,16 @@ function Body({ contest }: { contest: EvaluationOut }) {
       { kind, batchSize },
       {
         onSuccess: (response) => {
-          setAsking(null)
+          onAsk(null)
+          if (run) decide(run.id)
           const done = response.data
           if (done.status === 'done') {
             toast.success(`Marked ${plural(done.scored, 'submission', 'submissions')}.`)
           }
         },
         onError: (error) => {
-          setAsking(null)
-          toast.error(errorMessage(error, 'The run could not be started.'))
+          onAsk(null)
+          toast.error(errorMessage(error, 'The batch could not be started.'))
         },
       },
     )
@@ -143,21 +228,39 @@ function Body({ contest }: { contest: EvaluationOut }) {
         </p>
       )}
 
-      {run && <RunPanel run={run} mayStop={mayRun} actions={actions} />}
+      {running && run && (
+        <BatchProgress run={run} mayStop={mayRun} actions={actions} money={money} />
+      )}
+
+      {askNext && run && (
+        <BatchDone
+          evaluationId={contest.id}
+          run={run}
+          data={data}
+          mayRun={mayRun}
+          money={money}
+          onNext={() => onAsk('pending')}
+          onLater={() => decide(run.id)}
+        />
+      )}
+
+      <Figures data={data} />
+
+      {finished && !askNext && run && <LastRun run={run} money={money} />}
 
       {data.counts.stale > 0 && (
         <Card className="es-evaluate__stale" role="status">
           <div>
             <h2 className="es-panelHeading">
               {plural(data.counts.stale, 'sheet was', 'sheets were')} marked on an earlier version
-              of the paper
+              of the section
             </h2>
             <p className="es-muted">
               Re-evaluate marks them on the current version. The earlier marks are kept.
             </p>
           </div>
           {mayRun && (
-            <Button variant="soft" disabled={running} onClick={() => setAsking('stale')}>
+            <Button variant="soft" disabled={running} onClick={() => onAsk('stale')}>
               Re-evaluate {N.format(data.stale.next_batch.entries)}
               {data.stale.batches > 1 ? ` of ${N.format(data.counts.stale)}` : ''}
             </Button>
@@ -165,74 +268,13 @@ function Body({ contest }: { contest: EvaluationOut }) {
         </Card>
       )}
 
-      <Figures data={data} evaluationId={contest.id} />
+      <Blocked data={data} evaluationId={contest.id} />
 
-      <Card className="es-evaluate__quote">
-        <div className="es-evaluate__quoteText">
-          <h2 className="es-panelHeading">
-            {pending.entries === 0
-              ? 'Nothing is waiting to be marked'
-              : `${plural(pending.entries, 'submission is', 'submissions are')} waiting`}
-          </h2>
-          {pending.entries > 0 && (
-            <>
-              <p className="es-muted">
-                {inBatches ? 'The next batch is ' : ''}
-                <strong>
-                  {plural(pending.next_batch.entries, 'submission', 'submissions')}
-                </strong>, {plural(pending.next_batch.sheets, 'sheet', 'sheets')}, about{' '}
-                <strong>{usd(pending.next_batch.cost_usd)}</strong>
-                {data.stand_in ? ' — the stand-in costs nothing' : ''}.
-              </p>
-              {inBatches && (
-                <p className="es-muted es-evaluate__all">
-                  All {N.format(pending.entries)}: {N.format(pending.batches)} batches of up to{' '}
-                  {N.format(data.batch_size)}, about <strong>{usd(pending.cost_usd)}</strong> in
-                  all. Each batch is quoted and started on its own.
-                </p>
-              )}
-              {!data.stand_in && Number(pending.next_batch.cost_usd) === 0 && (
-                <p className="es-notice" role="status">
-                  The prices for {data.model} are not set, so this quote shows nothing to pay. Ask
-                  an admin to set them before marking a large batch.
-                </p>
-              )}
-              <p className="es-hint">A run stops itself at {usd(data.cap_usd)} spent.</p>
-            </>
-          )}
-        </div>
-        <div className="es-evaluate__quoteActions">
-          {pending.entries > Math.min(...data.batch_sizes) && (
-            <Select
-              label="Batch size"
-              fieldClassName="es-evaluate__batch"
-              value={batchSize}
-              onChange={(event) => setBatchSize(Number(event.target.value))}
-            >
-              {data.batch_sizes.map((size) => (
-                <option key={size} value={size}>
-                  {N.format(size)}
-                </option>
-              ))}
-            </Select>
-          )}
-          {mayRun && (
-            <Button
-              variant="primary"
-              disabled={running || pending.entries === 0}
-              onClick={() => setAsking('pending')}
-            >
-              {inBatches
-                ? `Evaluate next ${N.format(pending.next_batch.entries)}`
-                : `Evaluate ${N.format(pending.entries)} pending`}
-            </Button>
-          )}
-        </div>
-      </Card>
+      <CheckAStudent data={data} evaluationId={contest.id} mayRun={mayRun} live={running} />
 
-      <CheckAStudent evaluationId={contest.id} mayRun={mayRun} live={running} />
-
-      {data.runs.length > 1 && <EarlierRuns runs={data.runs.slice(1)} />}
+      {data.runs.length > (running ? 1 : 0) && (
+        <EarlierRuns runs={data.runs.slice(running ? 1 : 0)} money={money} />
+      )}
 
       <ConfirmModal
         open={asking !== null}
@@ -242,178 +284,291 @@ function Body({ contest }: { contest: EvaluationOut }) {
             : `Mark ${quote.batches > 1 ? 'the next ' : ''}${plural(batch.entries, 'submission', 'submissions')}?`
         }
         message={
-          <>
-            {plural(batch.sheets, 'sheet goes', 'sheets go')} to {data.model}, for about{' '}
-            <strong>{usd(batch.cost_usd)}</strong>.
-            {quote.batches > 1 &&
-              ` That leaves ${plural(quote.entries - batch.entries, 'submission', 'submissions')} for later batches.`}{' '}
-            You can stop the run at any point; what is marked by then stays marked.
-          </>
+          <div className="es-evalQuote">
+            <p>
+              {plural(batch.sheets, 'sheet goes', 'sheets go')} to {data.model}, for about{' '}
+              <strong>{money(batch.cost_usd)}</strong>
+              {data.stand_in ? ' — the stand-in costs nothing' : ''}.
+            </p>
+            {quote.batches > 1 && (
+              <p className="es-muted">
+                All {N.format(quote.entries)}: {N.format(quote.batches)} batches of up to{' '}
+                {N.format(data.batch_size)}, about <strong>{money(quote.cost_usd)}</strong> in all.
+                Each batch is quoted and started on its own.
+              </p>
+            )}
+            {quote.entries > Math.min(...data.batch_sizes) && (
+              <Select
+                label="Batch size"
+                fieldClassName="es-evaluate__batch"
+                value={batchSize}
+                onChange={(event) => onBatchSize(Number(event.target.value))}
+              >
+                {data.batch_sizes.map((size) => (
+                  <option key={size} value={size}>
+                    {N.format(size)}
+                  </option>
+                ))}
+              </Select>
+            )}
+            {!data.stand_in && Number(batch.cost_usd) === 0 && (
+              <p className="es-notice" role="status">
+                The prices for {data.model} are not set, so this quote shows nothing to pay. Ask an
+                admin to set them before marking a large batch.
+              </p>
+            )}
+            <p className="es-hint">
+              You can stop the batch at any point; what is marked by then stays marked. A batch
+              stops itself at {money(data.cap_usd)} spent.
+            </p>
+          </div>
         }
         confirmLabel={asking === 'stale' ? 'Re-evaluate' : 'Start marking'}
         loading={actions.start.isPending}
-        onCancel={() => setAsking(null)}
+        onCancel={() => onAsk(null)}
         onConfirm={start}
       />
     </>
   )
 }
 
-function Figures({ data, evaluationId }: { data: EvaluateOut; evaluationId: string }) {
-  const { counts } = data
-  const blocked = counts.no_paper + counts.duplicate
-  const share = Math.round((counts.scored / counts.entries) * 100)
-  return (
-    <>
-      <dl className="es-reconcile__figures" role="group" aria-label="Marking so far">
-        <Figure label="Submissions" value={counts.entries} />
-        <Figure label="Marked" value={counts.scored} note={`${share}%`} tone="good" />
-        <Figure
-          label="Waiting"
-          value={counts.pending + counts.stale}
-          tone={counts.pending + counts.stale > 0 ? 'warn' : 'good'}
-        />
-        <Figure label="Can't be marked yet" value={blocked} tone={blocked > 0 ? 'warn' : 'good'} />
-      </dl>
-
-      {blocked > 0 && (
-        <Card className="es-reconcile__attention">
-          <h2 className="es-panelHeading">Put these right first</h2>
-          <ul>
-            {counts.no_paper > 0 && (
-              <li>
-                {plural(counts.no_paper, 'submission is', 'submissions are')} from{' '}
-                {data.unmarked_classes.join(', ')}, which{' '}
-                {data.unmarked_classes.length === 1 ? 'sits' : 'sit'} no paper —{' '}
-                <Link className="es-linkBtn" to={`/evaluations/${evaluationId}/setup`}>
-                  add {data.unmarked_classes.length === 1 ? 'it' : 'them'} in Setup
-                </Link>
-                .
-              </li>
-            )}
-            {counts.duplicate > 0 && (
-              <li>
-                {plural(counts.duplicate, 'submission belongs', 'submissions belong')} to students
-                with more than one —{' '}
-                <Link
-                  className="es-linkBtn"
-                  to={`/evaluations/${evaluationId}/entries?kind=duplicate`}
-                >
-                  keep one in Entries
-                </Link>
-                .
-              </li>
-            )}
-          </ul>
-        </Card>
-      )}
-    </>
-  )
+/**
+ * The batches whose "what next?" has been answered, kept in the browser so
+ * the question is asked once per batch and not again after a reload.
+ */
+function useDecided(evaluationId: string): [ReadonlySet<string>, (runId: string) => void] {
+  const key = `es-evaluate-decided:${evaluationId}`
+  const [decided, setDecided] = useState<ReadonlySet<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(key) ?? '[]') as string[])
+    } catch {
+      return new Set()
+    }
+  })
+  const decide = (runId: string) =>
+    setDecided((before) => {
+      const next = new Set(before).add(runId)
+      try {
+        localStorage.setItem(key, JSON.stringify([...next].slice(-20)))
+      } catch {
+        // Private mode: asked again next visit, which is harmless.
+      }
+      return next
+    })
+  return [decided, decide]
 }
 
-function Figure({
-  label,
-  value,
-  note,
-  tone,
-}: {
-  label: string
-  value: number
-  note?: string
-  tone?: 'good' | 'warn'
-}) {
-  return (
-    <div className="es-reconcile__figure" data-tone={tone}>
-      <dt>{label}</dt>
-      <dd>
-        {N.format(value)}
-        {note && <span className="es-reconcile__note">{note}</span>}
-      </dd>
-    </div>
-  )
-}
-
-function RunPanel({
+function BatchProgress({
   run,
   mayStop,
   actions,
+  money,
 }: {
   run: RunOut
   mayStop: boolean
   actions: ReturnType<typeof useEvaluateActions>
+  money: (usd: string) => string
 }) {
-  const running = run.status === 'running'
   const reached = run.scored + run.failed
   const share = run.total === 0 ? 0 : Math.round((reached / run.total) * 100)
-  const heading = run.stalled
-    ? 'Marking has stopped moving'
-    : running
-      ? run.kind === 'stale'
-        ? 'Re-marking…'
-        : 'Marking…'
-      : run.status === 'done'
-        ? 'Last run finished'
-        : 'Last run stopped'
-
+  const left = timeLeft(run)
   return (
-    <Card className="es-run" data-status={run.status}>
-      <div className="es-run__head">
+    <Card className="es-batch" data-stalled={run.stalled || undefined}>
+      <div className="es-batch__head">
         <div>
-          <h2 className="es-panelHeading">{heading}</h2>
-          <p className="es-muted es-run__who">
-            {run.started_by ? `${run.started_by} · ` : ''}
+          <p className="es-batch__eyebrow">
+            {run.stalled
+              ? 'Marking has stopped moving'
+              : run.kind === 'stale'
+                ? 'Re-marking a batch'
+                : 'Marking a batch'}
+          </p>
+          <p className="es-batch__count" aria-live="polite">
+            <strong>{N.format(run.scored)}</strong> of {N.format(run.total)} marked
+          </p>
+          <p className="es-muted es-batch__who">
+            Started {run.started_by ? `by ${run.started_by} ` : ''}
             {WHEN.format(new Date(run.started_at))}
             {run.folder ? ` · ${run.folder}` : ''}
           </p>
         </div>
-        {running && mayStop && (
-          <Button
-            variant="danger"
-            size="sm"
-            loading={actions.stop.isPending}
-            onClick={() =>
-              actions.stop.mutate(run.id, {
-                onError: (error) =>
-                  toast.error(errorMessage(error, 'The run could not be stopped.')),
-              })
-            }
-          >
-            Stop
-          </Button>
-        )}
+        <div className="es-batch__side">
+          <span className="es-batch__share">{share}%</span>
+          {mayStop && (
+            <Button
+              variant="danger"
+              size="sm"
+              loading={actions.stop.isPending}
+              onClick={() =>
+                actions.stop.mutate(run.id, {
+                  onError: (error) =>
+                    toast.error(errorMessage(error, 'The batch could not be stopped.')),
+                })
+              }
+            >
+              Stop
+            </Button>
+          )}
+        </div>
       </div>
       <div
-        className="es-run__bar"
+        className="es-batch__bar"
         role="progressbar"
         aria-label="Marked so far"
         aria-valuemin={0}
         aria-valuemax={run.total}
         aria-valuenow={reached}
       >
-        <span style={{ width: `${share}%` }} data-done={reached === run.total || undefined} />
+        <span style={{ width: `${share}%` }} />
       </div>
-      <p className="es-run__figures" aria-live="polite">
-        <strong>
-          {N.format(run.scored)} of {N.format(run.total)}
-        </strong>{' '}
-        marked
-        {run.failed > 0 && <> · {plural(run.failed, 'could not be', 'could not be')}</>}
-        {Number(run.quoted_usd) > 0 && (
-          <>
-            {' '}
-            · {usd(run.cost_usd)} spent of {usd(run.quoted_usd)} quoted
-          </>
+      <p className="es-batch__figures">
+        {left && <span>{left}</span>}
+        {run.failed > 0 && (
+          <span>{plural(run.failed, 'could not be marked', 'could not be marked')}</span>
         )}
+        {Number(run.quoted_usd) > 0 && (
+          <span>
+            {money(run.cost_usd)} spent of {money(run.quoted_usd)} quoted
+          </span>
+        )}
+        <span>You can leave this page; marking carries on.</span>
       </p>
       {run.stalled && (
         <p className="es-hint" role="status">
           Nothing has been marked since {WHEN.format(new Date(run.last_progress_at))}, so the job
-          behind this run has most likely stopped.{' '}
+          behind this batch has most likely stopped.{' '}
           {mayStop
-            ? 'Stop it, then press Evaluate: the sheets not marked yet carry on in the new run.'
+            ? 'Stop it, then press Evaluate: the sheets not marked yet carry on in the new batch.'
             : 'Ask someone who can run marking to stop it and start it again.'}
         </p>
       )}
+    </Card>
+  )
+}
+
+/** "About 6 minutes left", from the pace so far. Nothing until there is one. */
+function timeLeft(run: RunOut): string | null {
+  const reached = run.scored + run.failed
+  const spent = new Date(run.last_progress_at).getTime() - new Date(run.started_at).getTime()
+  if (reached < 3 || spent <= 0 || run.stalled) return null
+  const seconds = ((run.total - reached) * spent) / reached / 1000
+  if (seconds < 60) return 'Less than a minute left'
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 90) return `About ${plural(minutes, 'minute', 'minutes')} left`
+  return `About ${plural(Math.round(minutes / 60), 'hour', 'hours')} left`
+}
+
+function BatchDone({
+  evaluationId,
+  run,
+  data,
+  mayRun,
+  money,
+  onNext,
+  onLater,
+}: {
+  evaluationId: string
+  run: RunOut
+  data: EvaluateOut
+  mayRun: boolean
+  money: (usd: string) => string
+  onNext: () => void
+  onLater: () => void
+}) {
+  const pending = data.pending
+  const stopped = run.status !== 'done'
+  return (
+    <Card className="es-batchDone" role="status" data-stopped={stopped || undefined}>
+      <div className="es-batchDone__head">
+        <span className="es-batchDone__tick" aria-hidden="true">
+          {stopped ? '■' : '✓'}
+        </span>
+        <div>
+          <h2 className="es-panelHeading">
+            {stopped ? 'Batch stopped' : 'Batch finished'}: {N.format(run.scored)} of{' '}
+            {N.format(run.total)} marked
+          </h2>
+          <p className="es-muted">
+            {run.started_by ? `${run.started_by} · ` : ''}
+            {WHEN.format(new Date(run.finished_at ?? run.started_at))}
+            {Number(run.quoted_usd) > 0 &&
+              ` · ${money(run.cost_usd)} spent of ${money(run.quoted_usd)} quoted`}
+            {run.failed > 0 &&
+              ` · ${plural(run.failed, 'could not be marked', 'could not be marked')}`}
+          </p>
+        </div>
+      </div>
+
+      <p className="es-batchDone__ask">What next?</p>
+      <div className="es-batchDone__choices">
+        <Link
+          className="es-batchChoice"
+          data-tone="check"
+          to={`/evaluations/${evaluationId}/human-check?run=${run.id}`}
+          onClick={onLater}
+        >
+          <strong>Check this batch</strong>
+          <span>
+            Look at the marks that matter in these {N.format(run.scored)} on Human check before
+            going on.
+          </span>
+        </Link>
+        {mayRun && pending.entries > 0 ? (
+          <button type="button" className="es-batchChoice" data-tone="next" onClick={onNext}>
+            <strong>
+              {pending.batches > 1
+                ? `Evaluate the next ${N.format(pending.next_batch.entries)}`
+                : `Evaluate the last ${N.format(pending.entries)}`}
+            </strong>
+            <span>
+              {plural(pending.entries, 'submission is', 'submissions are')} still pending. About{' '}
+              {money(pending.next_batch.cost_usd)} for the next batch.
+            </span>
+          </button>
+        ) : (
+          <div className="es-batchChoice" data-tone="done" aria-disabled="true">
+            <strong>{pending.entries === 0 ? 'Nothing left to mark' : 'Next batch'}</strong>
+            <span>
+              {pending.entries === 0
+                ? 'Every submission that can be marked is marked.'
+                : 'Someone who runs marking starts the next batch.'}
+            </span>
+          </div>
+        )}
+      </div>
+      <button type="button" className="es-linkBtn es-batchDone__later" onClick={onLater}>
+        Decide later
+      </button>
+    </Card>
+  )
+}
+
+function LastRun({ run, money }: { run: RunOut; money: (usd: string) => string }) {
+  const reached = run.scored + run.failed
+  const share = run.total === 0 ? 0 : Math.round((reached / run.total) * 100)
+  return (
+    <Card className="es-lastRun" data-status={run.status}>
+      <div className="es-lastRun__line">
+        <p>
+          <span className="es-lastRun__tick" aria-hidden="true">
+            {run.status === 'done' ? '✓' : '■'}
+          </span>{' '}
+          <strong>{run.status === 'done' ? 'Last run finished' : 'Last run stopped'}</strong>{' '}
+          <span className="es-muted">
+            {run.started_by ? `${run.started_by} · ` : ''}
+            {WHEN.format(new Date(run.started_at))}
+          </span>
+        </p>
+        <p className="es-muted">
+          {N.format(run.scored)} of {N.format(run.total)} marked
+          {run.failed > 0 && ` · ${N.format(run.failed)} could not be`}
+          {Number(run.quoted_usd) > 0 &&
+            ` · ${money(run.cost_usd)} spent of ${money(run.quoted_usd)} quoted`}
+        </p>
+      </div>
+      <div className="es-lastRun__bar" aria-hidden="true">
+        <span style={{ width: `${share}%` }} />
+      </div>
       {run.stop_reason && <p className="es-hint">{run.stop_reason}</p>}
       {run.failures.length > 0 && (
         <details className="es-run__failures">
@@ -427,8 +582,8 @@ function RunPanel({
           </ul>
           {run.failed > run.failures.length && (
             <p className="es-muted">
-              and {N.format(run.failed - run.failures.length)} more. They are still waiting, so the
-              next run tries them again.
+              and {N.format(run.failed - run.failures.length)} more. They are still pending, so the
+              next batch tries them again.
             </p>
           )}
         </details>
@@ -437,32 +592,156 @@ function RunPanel({
   )
 }
 
-const FILTERS: { key: EntryState | null; label: string }[] = [
+function Figures({ data }: { data: EvaluateOut }) {
+  const { counts } = data
+  const blocked = counts.no_paper + counts.duplicate
+  const pending = counts.pending + counts.stale
+  const share = Math.round((counts.scored / counts.entries) * 100)
+  return (
+    <dl className="es-reconcile__figures es-evalFigures" role="group" aria-label="Marking so far">
+      <Figure label="Total entries" value={counts.entries} />
+      <Figure label="Marked" value={counts.scored} note={`${share}%`} tone="good" />
+      <Figure label="Pending" value={pending} tone={pending > 0 ? 'warn' : undefined} />
+      <Figure label="Waiting" value={counts.waiting} />
+      <Figure label="Can't be marked" value={blocked} tone={blocked > 0 ? 'bad' : undefined} />
+    </dl>
+  )
+}
+
+function Figure({
+  label,
+  value,
+  note,
+  tone,
+}: {
+  label: string
+  value: number
+  note?: string
+  tone?: 'good' | 'warn' | 'bad' | undefined
+}) {
+  return (
+    <div className="es-reconcile__figure" data-tone={tone}>
+      <dt>{label}</dt>
+      <dd>
+        {N.format(value)}
+        {note && <span className="es-reconcile__note">{note}</span>}
+      </dd>
+    </div>
+  )
+}
+
+function Blocked({ data, evaluationId }: { data: EvaluateOut; evaluationId: string }) {
+  const { counts } = data
+  if (counts.no_paper + counts.duplicate === 0) return null
+  return (
+    <Card className="es-reconcile__attention">
+      <h2 className="es-panelHeading">Put these right first</h2>
+      <ul>
+        {counts.no_paper > 0 && (
+          <li>
+            {plural(counts.no_paper, 'submission is', 'submissions are')} from{' '}
+            {data.unmarked_classes.join(', ')}, which{' '}
+            {data.unmarked_classes.length === 1 ? 'has' : 'have'} no section —{' '}
+            <Link className="es-linkBtn" to={`/evaluations/${evaluationId}/setup`}>
+              add {data.unmarked_classes.length === 1 ? 'it' : 'them'} in Setup
+            </Link>
+            .
+          </li>
+        )}
+        {counts.duplicate > 0 && (
+          <li>
+            {plural(counts.duplicate, 'submission belongs', 'submissions belong')} to students with
+            more than one —{' '}
+            <Link className="es-linkBtn" to={`/evaluations/${evaluationId}/entries?kind=duplicate`}>
+              keep one in Entries
+            </Link>
+            .
+          </li>
+        )}
+      </ul>
+    </Card>
+  )
+}
+
+const TABS: { key: EntryState | null; label: string }[] = [
   { key: null, label: 'All' },
-  { key: 'pending', label: 'Waiting' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'waiting', label: 'Waiting' },
   { key: 'scored', label: 'Marked' },
   { key: 'stale', label: 'To re-mark' },
-  { key: 'no_paper', label: 'No paper' },
+  { key: 'no_paper', label: 'No section' },
   { key: 'duplicate', label: 'Two submissions' },
 ]
 
+const FIRST: EntryQuery = {
+  q: '',
+  state: null,
+  section: null,
+  region: null,
+  school: null,
+  sort: 'name',
+  page: 1,
+  pageSize: 25,
+}
+
+/** Marked, and not yet decided on in Human check: its marks may be removed. */
+const removable = (row: EntryScoreOut) =>
+  (row.state === 'scored' || row.state === 'stale') && !row.checked
+
 function CheckAStudent({
+  data,
   evaluationId,
   mayRun,
   live,
 }: {
+  data: EvaluateOut
   evaluationId: string
   mayRun: boolean
   live: boolean
 }) {
-  const [q, setQ] = useState('')
-  const [state, setState] = useState<EntryState | null>(null)
-  const [page, setPage] = useState(1)
+  const [query, setQuery] = useState<EntryQuery>(FIRST)
   const [opened, setOpened] = useState<Opened | null>(null)
-  const found = useEntryScores(evaluationId, { q, state, page }, { live })
-  const { one } = useEvaluateActions(evaluationId)
+  const [marks, setMarks] = useState<string | null>(null)
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
+  const [confirming, setConfirming] = useState<ReadonlyMap<string, string> | null>(null)
+  const found = useEntryScores(evaluationId, query, { live })
+  const options = useEntryOptions(evaluationId).data?.data
+  const { one, remove } = useEvaluateActions(evaluationId)
   const rows = found.data?.data ?? []
   const total = found.data?.meta?.total ?? 0
+  const counts = data.counts
+  const tabCount: Record<string, number> = {
+    all: counts.entries,
+    pending: counts.pending,
+    waiting: counts.waiting,
+    scored: counts.scored,
+    stale: counts.stale,
+    no_paper: counts.no_paper,
+    duplicate: counts.duplicate,
+  }
+
+  const set = (change: Partial<EntryQuery>) =>
+    setQuery((before) => ({ ...before, page: 1, ...change }))
+  const filtered =
+    query.q !== '' || query.section !== null || query.region !== null || query.school !== null
+
+  const tickable = mayRun ? rows.filter(removable) : []
+  const allTicked = tickable.length > 0 && tickable.every((row) => selected.has(row.entry_id))
+  const someTicked = tickable.some((row) => selected.has(row.entry_id))
+  const tick = (row: EntryScoreOut) => {
+    const next = new Map(selected)
+    if (next.has(row.entry_id)) next.delete(row.entry_id)
+    else next.set(row.entry_id, row.student)
+    setSelected(next)
+  }
+  const tickPage = () => {
+    const next = new Map(selected)
+    for (const row of tickable) {
+      if (allTicked) next.delete(row.entry_id)
+      else next.set(row.entry_id, row.student)
+    }
+    setSelected(next)
+  }
 
   const markNow = (row: EntryScoreOut) =>
     one.mutate(row.entry_id, {
@@ -473,136 +752,321 @@ function CheckAStudent({
       onError: (error) => toast.error(errorMessage(error, 'That sheet could not be marked.')),
     })
 
+  const removeNow = () => {
+    if (!confirming) return
+    const ids = [...confirming.keys()]
+    remove.mutate(ids, {
+      onSuccess: (response) => {
+        const n = response.data.count
+        toast.success(
+          n === 0
+            ? 'Those had no marks to remove.'
+            : `${plural(n, 'submission is', 'submissions are')} back to Pending.`,
+        )
+        setSelected((before) => {
+          const next = new Map(before)
+          for (const id of ids) next.delete(id)
+          return next
+        })
+        setConfirming(null)
+      },
+      onError: (error) => {
+        toast.error(errorMessage(error, 'The marks could not be removed.'))
+        setConfirming(null)
+      },
+    })
+  }
+
+  const open = (row: EntryScoreOut) =>
+    row.state === 'scored' ? setMarks(row.entry_id) : setOpened({ kind: 'entry', id: row.entry_id })
+
+  const going = confirming?.size ?? 0
+  const onlyName = going === 1 ? [...(confirming?.values() ?? [])][0] : undefined
+  const stateOptions = (options?.regions ?? []).map((s): [string, string] => [s, s])
+  const schoolOptions = (options?.schools ?? []).map((s): [string, string] => [s, s])
+  const sectionOptions = (options?.sections ?? []).map((s): [string, string] => [
+    s.rubric_id,
+    s.name,
+  ])
+
   return (
-    <Card flush className="es-people es-evaluate__check">
-      <div className="es-people__head">
-        <h2 className="es-people__title">Check a student</h2>
-        <div className="es-people__tools">
-          <div className="es-people__search">
-            <SearchBox
-              value={q}
-              onSearch={(value) => {
-                setQ(value)
-                setPage(1)
-              }}
-              placeholder="Name or REG NO"
-            />
-          </div>
-        </div>
-      </div>
-      <div className="es-viewSwitch es-evaluate__filters" role="tablist" aria-label="Show">
-        {FILTERS.map((f) => (
+    <Card flush className="es-stu es-evalCheck">
+      <h2 className="es-evalCheck__title">Check a student</h2>
+      <div className="es-stuTabs" role="tablist" aria-label="Show">
+        {TABS.map((tab) => (
           <button
-            key={f.label}
+            key={tab.label}
             type="button"
             role="tab"
-            aria-selected={state === f.key}
-            onClick={() => {
-              setState(f.key)
-              setPage(1)
-            }}
+            aria-selected={query.state === tab.key}
+            className="es-stuTabs__tab"
+            onClick={() => set({ state: tab.key })}
           >
-            {f.label}
+            {tab.label}
+            <span
+              className="es-stuTabs__count"
+              data-warn={
+                ((tab.key === 'no_paper' || tab.key === 'duplicate' || tab.key === 'stale') &&
+                  (tabCount[tab.key] ?? 0) > 0) ||
+                undefined
+              }
+            >
+              {N.format(tabCount[tab.key ?? 'all'] ?? 0)}
+            </span>
           </button>
         ))}
       </div>
 
+      <div className="es-stuFilters">
+        <div className="es-stuFilters__search">
+          <SearchBox
+            value={query.q}
+            onSearch={(value) => set({ q: value })}
+            placeholder="Search by name, reg no or school"
+          />
+        </div>
+        <Choose
+          label="Section"
+          value={query.section ?? ''}
+          onChange={(value) => set({ section: value || null })}
+          options={[['', 'All sections'], ...sectionOptions]}
+        />
+        <Choose
+          label="State"
+          value={query.region ?? ''}
+          onChange={(value) => set({ region: value || null })}
+          options={[['', 'All states'], ...stateOptions]}
+        />
+        <Choose
+          label="School"
+          value={query.school ?? ''}
+          onChange={(value) => set({ school: value || null })}
+          options={[['', 'All schools'], ...schoolOptions]}
+        />
+        <Choose
+          label="Sort"
+          value={query.sort}
+          onChange={(value) => set({ sort: value as EntrySort })}
+          options={SORTS.map((s): [string, string] => [s.value, s.label])}
+        />
+      </div>
+
+      {mayRun && selected.size > 0 && (
+        <div className="es-stuSelection">
+          <p role="status">
+            <strong>
+              {N.format(selected.size)} {selected.size === 1 ? 'student' : 'students'} selected
+            </strong>
+            <button
+              type="button"
+              className="es-stuSelection__clear"
+              onClick={() => setSelected(new Map())}
+            >
+              Clear
+            </button>
+            <span className="es-evalCheck__why">
+              Their marks are deleted and they go back to Pending, ready to be marked again.
+            </span>
+          </p>
+          <button
+            type="button"
+            className="es-stuSelection__remove"
+            onClick={() => setConfirming(new Map(selected))}
+          >
+            Remove evaluation for {N.format(selected.size)}
+          </button>
+        </div>
+      )}
+
       {found.isError ? (
-        <p className="es-notice" role="alert">
+        <p className="es-notice es-people__notice" role="alert">
           {errorMessage(found.error, 'The submissions could not be loaded.')}
         </p>
       ) : rows.length === 0 ? (
         <p className="es-tiles__empty es-muted">
-          {found.isPending ? 'Loading…' : 'No submission matches.'}
+          {found.isPending ? (
+            'Loading…'
+          ) : filtered ? (
+            <>
+              Nobody matches.{' '}
+              <button
+                type="button"
+                className="es-linkBtn"
+                onClick={() => setQuery({ ...FIRST, state: query.state })}
+              >
+                Clear the filters
+              </button>
+            </>
+          ) : (
+            'No submission here.'
+          )}
         </p>
       ) : (
-        <table className="es-runs es-evaluate__table">
-          <thead>
-            <tr>
-              <th scope="col">Student</th>
-              <th scope="col">Paper</th>
-              <th scope="col">State</th>
-              <th scope="col" className="es-runs__n">
-                Marks
-              </th>
-              <th scope="col">
-                <span className="es-sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const shown = STATE[row.state]
-              const markable = row.state === 'pending' || row.state === 'stale'
-              return (
-                <tr key={row.entry_id}>
-                  <td>
-                    <span className="es-evaluate__name">{row.student}</span>
-                    <span className="es-muted es-evaluate__meta">
-                      <span className="es-mono">{row.reg_no}</span> · {row.class_label}
-                      <span className="es-evaluate__school"> · {row.school}</span>
-                    </span>
-                  </td>
-                  <td>{row.paper ?? <span className="es-muted">None</span>}</td>
-                  <td>
-                    <Pill tone={shown.tone}>{shown.label}</Pill>
-                    {row.flags.map((flag) => (
-                      <Pill key={flag} tone="danger" className="es-evaluate__flag">
-                        {FLAGS[flag] ?? flag}
-                      </Pill>
-                    ))}
-                  </td>
-                  <td className="es-runs__n">
-                    {row.total === null ? (
-                      '—'
-                    ) : (
-                      <>
-                        {mark(row.total)}
-                        {row.out_of !== null && <span className="es-muted"> / {row.out_of}</span>}
-                        {row.state === 'stale' && row.marked_version !== null && (
-                          <span className="es-muted es-evaluate__version">
-                            {' '}
-                            v{row.marked_version}
-                          </span>
-                        )}
-                      </>
+        <div className="es-stuTable__wrap">
+          <table className="es-stuTable es-evalTable">
+            <thead>
+              <tr>
+                {mayRun && (
+                  <th scope="col" className="es-stuTable__tick">
+                    <TickAll
+                      checked={allTicked}
+                      mixed={someTicked && !allTicked}
+                      disabled={tickable.length === 0}
+                      onChange={tickPage}
+                    />
+                  </th>
+                )}
+                <th scope="col">Student</th>
+                <th scope="col">Section</th>
+                <th scope="col">State</th>
+                <th scope="col" className="es-evalTable__n">
+                  Marks
+                </th>
+                <th scope="col">
+                  <span className="es-sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const shown = STATE[row.state]
+                const markable = row.state === 'pending' || row.state === 'stale'
+                const ticked = selected.has(row.entry_id)
+                const why = row.checked
+                  ? 'Checked on Human check: change the marks there.'
+                  : 'Not marked yet.'
+                return (
+                  <tr key={row.entry_id} data-selected={ticked || undefined}>
+                    {mayRun && (
+                      <td className="es-stuTable__tick">
+                        <input
+                          type="checkbox"
+                          checked={ticked}
+                          onChange={() => tick(row)}
+                          disabled={!removable(row)}
+                          title={removable(row) ? undefined : why}
+                          aria-label={`Select ${row.student}`}
+                        />
+                      </td>
                     )}
-                  </td>
-                  <td className="es-evaluate__actions">
-                    <button
-                      type="button"
-                      className="es-linkBtn"
-                      onClick={() => setOpened({ kind: 'entry', id: row.entry_id })}
-                    >
-                      View
-                    </button>
-                    {mayRun && markable && (
-                      <Button
-                        size="sm"
-                        variant="soft"
-                        loading={one.isPending && one.variables === row.entry_id}
-                        onClick={() => markNow(row)}
-                      >
-                        {row.state === 'stale' ? 'Re-mark now' : 'Evaluate now'}
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                    <td>
+                      <button type="button" className="es-evalTable__who" onClick={() => open(row)}>
+                        <span className="es-stuTable__name">{row.student}</span>
+                        <span className="es-stuTable__sub">
+                          <span className="es-mono">{row.reg_no}</span> · {row.class_label} ·{' '}
+                          {row.school}
+                        </span>
+                      </button>
+                    </td>
+                    <td className="es-stuTable__class">
+                      {row.paper ?? <span className="es-muted">None</span>}
+                    </td>
+                    <td>
+                      <span className="es-stuSheet" data-tone={shown.tone}>
+                        {shown.label}
+                      </span>
+                      {row.flags.map((flag) => (
+                        <span key={flag} className="es-evalTable__flag">
+                          {FLAGS[flag] ?? flag}
+                        </span>
+                      ))}
+                    </td>
+                    <td className="es-evalTable__n">
+                      {row.total === null ? (
+                        <span className="es-muted">Not marked</span>
+                      ) : (
+                        <>
+                          <strong>{mark(row.total)}</strong>
+                          {row.out_of !== null && <span className="es-muted"> / {row.out_of}</span>}
+                          {row.state === 'stale' && row.marked_version !== null && (
+                            <span className="es-muted es-evaluate__version">
+                              {' '}
+                              v{row.marked_version}
+                            </span>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td className="es-stuTable__actions">
+                      {mayRun && removable(row) && (
+                        <button
+                          type="button"
+                          className="es-stuAction es-stuAction--danger"
+                          onClick={() => setConfirming(new Map([[row.entry_id, row.student]]))}
+                        >
+                          Remove
+                        </button>
+                      )}
+                      {mayRun && markable && (
+                        <button
+                          type="button"
+                          className="es-stuAction"
+                          disabled={live || (one.isPending && one.variables === row.entry_id)}
+                          onClick={() => markNow(row)}
+                        >
+                          {one.isPending && one.variables === row.entry_id
+                            ? 'Marking…'
+                            : row.state === 'stale'
+                              ? 'Re-mark'
+                              : 'Evaluate'}
+                        </button>
+                      )}
+                      <button type="button" className="es-stuAction" onClick={() => open(row)}>
+                        View ›
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {total > 0 && (
         <Pager
-          page={page}
-          pageSize={PAGE_SIZE}
+          className="es-evalCheck__pager"
+          page={query.page}
+          pageSize={query.pageSize}
           total={total}
           itemLabel="submissions"
-          onPageChange={setPage}
+          onPageChange={(page) => setQuery((before) => ({ ...before, page }))}
+          pageSizes={PAGE_SIZES}
+          onPageSizeChange={(pageSize) => set({ pageSize })}
         />
       )}
+
+      <ConfirmModal
+        open={confirming !== null}
+        destructive
+        title={
+          onlyName
+            ? `Remove the evaluation of ${onlyName}?`
+            : `Remove the evaluation of ${N.format(going)} students?`
+        }
+        message={
+          <>
+            Their marks are deleted and they go back to Pending, ready to be marked again. The next
+            batch marks them afresh, at the usual cost.
+          </>
+        }
+        confirmLabel={
+          going === 1 ? 'Remove evaluation' : `Remove evaluation for ${N.format(going)}`
+        }
+        loading={remove.isPending}
+        onCancel={() => setConfirming(null)}
+        onConfirm={removeNow}
+      />
+
+      <MarkBreakdown
+        evaluationId={evaluationId}
+        entryId={marks}
+        onClose={() => setMarks(null)}
+        onSheets={(id) => {
+          setMarks(null)
+          setOpened({ kind: 'entry', id })
+        }}
+      />
 
       <EntryDetail
         evaluationId={evaluationId}
@@ -615,10 +1079,61 @@ function CheckAStudent({
   )
 }
 
-function EarlierRuns({ runs }: { runs: readonly RunOut[] }) {
+function Choose({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: readonly (readonly [string, string])[]
+}) {
+  return (
+    <SearchSelect
+      label={label}
+      labelHidden
+      value={value}
+      onChange={onChange}
+      options={options.map(([v, text]) => ({ value: v, label: text }))}
+      searchPlaceholder={`Search ${label.toLowerCase()}`}
+      fieldClassName="es-choose"
+    />
+  )
+}
+
+function TickAll({
+  checked,
+  mixed,
+  disabled,
+  onChange,
+}: {
+  checked: boolean
+  mixed: boolean
+  disabled: boolean
+  onChange: () => void
+}) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = mixed
+  }, [mixed])
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+      aria-label="Select every marked student on this page"
+    />
+  )
+}
+
+function EarlierRuns({ runs, money }: { runs: readonly RunOut[]; money: (usd: string) => string }) {
   return (
     <Card flush className="es-evaluate__earlier">
-      <h2 className="es-people__title es-evaluate__earlierTitle">Earlier runs</h2>
+      <h2 className="es-people__title es-evaluate__earlierTitle">Batches so far</h2>
       <table className="es-runs">
         <thead>
           <tr>
@@ -650,8 +1165,8 @@ function EarlierRuns({ runs }: { runs: readonly RunOut[] }) {
                 {N.format(run.scored)} / {N.format(run.total)}
               </td>
               <td className="es-runs__n">{N.format(run.failed)}</td>
-              <td className="es-runs__n">{usd(run.quoted_usd)}</td>
-              <td className="es-runs__n">{usd(run.cost_usd)}</td>
+              <td className="es-runs__n">{money(run.quoted_usd)}</td>
+              <td className="es-runs__n">{money(run.cost_usd)}</td>
               <td>{run.status === 'done' ? 'Finished' : (run.stop_reason ?? 'Stopped')}</td>
             </tr>
           ))}

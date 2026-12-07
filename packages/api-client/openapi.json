@@ -784,6 +784,10 @@
           "stale": {
             "title": "Stale",
             "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
           }
         },
         "required": [
@@ -792,7 +796,8 @@
           "scored",
           "stale",
           "no_paper",
-          "duplicate"
+          "duplicate",
+          "waiting"
         ],
         "title": "CountsOut",
         "type": "object"
@@ -1041,6 +1046,38 @@
         "title": "EntryCountsOut",
         "type": "object"
       },
+      "EntryOptionsOut": {
+        "properties": {
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
+          "schools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Schools",
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionOut"
+            },
+            "title": "Sections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections",
+          "regions",
+          "schools"
+        ],
+        "title": "EntryOptionsOut",
+        "type": "object"
+      },
       "EntryOut": {
         "properties": {
           "batch_id": {
@@ -1104,6 +1141,10 @@
       },
       "EntryScoreOut": {
         "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          },
           "class_label": {
             "title": "Class Label",
             "type": "string"
@@ -1168,6 +1209,7 @@
           "state": {
             "enum": [
               "pending",
+              "waiting",
               "scored",
               "stale",
               "no_paper",
@@ -1204,7 +1246,8 @@
           "out_of",
           "total",
           "flags",
-          "marked_version"
+          "marked_version",
+          "checked"
         ],
         "title": "EntryScoreOut",
         "type": "object"
@@ -1357,6 +1400,21 @@
           "data"
         ],
         "title": "Envelope[EntryCountsOut]",
+        "type": "object"
+      },
+      "Envelope_EntryOptionsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/EntryOptionsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[EntryOptionsOut]",
         "type": "object"
       },
       "Envelope_EntryOut_": {
@@ -1612,6 +1670,21 @@
           "data"
         ],
         "title": "Envelope[RefreshOut]",
+        "type": "object"
+      },
+      "Envelope_RemovedOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RemovedOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[RemovedOut]",
         "type": "object"
       },
       "Envelope_ReportOut_": {
@@ -2090,6 +2163,10 @@
           "counts": {
             "$ref": "#/components/schemas/CountsOut"
           },
+          "inr_per_usd": {
+            "title": "Inr Per Usd",
+            "type": "string"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -2134,6 +2211,7 @@
           "model",
           "stand_in",
           "cap_usd",
+          "inr_per_usd",
           "runs"
         ],
         "title": "EvaluateOut",
@@ -4266,6 +4344,25 @@
         "title": "RefreshOut",
         "type": "object"
       },
+      "RemoveMarksIn": {
+        "properties": {
+          "entry_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Entry Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entry_ids"
+        ],
+        "title": "RemoveMarksIn",
+        "type": "object"
+      },
       "RemoveStudentsIn": {
         "additionalProperties": false,
         "properties": {
@@ -4284,6 +4381,19 @@
           "ids"
         ],
         "title": "RemoveStudentsIn",
+        "type": "object"
+      },
+      "RemovedOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "RemovedOut",
         "type": "object"
       },
       "ReportOut": {
@@ -5211,6 +5321,25 @@
           "new"
         ],
         "title": "ScoredOut",
+        "type": "object"
+      },
+      "SectionOut": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rubric_id": {
+            "format": "uuid",
+            "title": "Rubric Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rubric_id",
+          "name"
+        ],
+        "title": "SectionOut",
         "type": "object"
       },
       "SessionOut": {
@@ -8933,6 +9062,7 @@
                 {
                   "enum": [
                     "pending",
+                    "waiting",
                     "scored",
                     "stale",
                     "no_paper",
@@ -8966,12 +9096,91 @@
           },
           {
             "in": "query",
+            "name": "section",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Section"
+            }
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Region"
+            }
+          },
+          {
+            "in": "query",
+            "name": "school",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 300,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "School"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "enum": [
+                "name",
+                "name_desc",
+                "marks_desc",
+                "marks_asc"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
               "default": 1,
               "minimum": 1,
               "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
               "type": "integer"
             }
           }
@@ -8999,6 +9208,102 @@
           }
         },
         "summary": "Find submissions and their marks",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/evaluate/options": {
+      "get": {
+        "operationId": "entry_score_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_EntryOptionsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "What the Check a student filters can be set to",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/evaluate/remove": {
+      "post": {
+        "operationId": "remove_marks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveMarksIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RemovedOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove the marks, so the submissions are pending again",
         "tags": [
           "evaluation"
         ]
@@ -9575,6 +9880,23 @@
                 }
               ],
               "title": "Folder"
+            }
+          },
+          {
+            "in": "query",
+            "name": "run",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run"
             }
           },
           {

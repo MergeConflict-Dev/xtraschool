@@ -67,6 +67,7 @@ from extraschool_api.models.review import (
     TopScope,
 )
 from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
+from extraschool_api.models.scoring_run import ScoringRunItem
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
 from extraschool_api.services import audit, runs
@@ -400,6 +401,7 @@ async def queue(
     q: str | None = None,
     sort: Sort = "score",
     folder_id: uuid.UUID | None = None,
+    run_id: uuid.UUID | None = None,
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> tuple[list[Card], int]:
@@ -411,6 +413,14 @@ async def queue(
     statement = _in_folder(select(marked), marked, folder).where(
         or_(marked.c.in_check, marked.c.action.in_(_LOOKED_AT))
     )
+    if run_id is not None:
+        # One batch: the check's picks among what that run marked.
+        await runs._run(db, evaluation_id, run_id)
+        statement = statement.where(
+            marked.c.entry_id.in_(
+                select(ScoringRunItem.entry_id).where(ScoringRunItem.run_id == run_id)
+            )
+        )
     if show != "all":
         statement = statement.where(marked.c.status == show)
     if why is not None:

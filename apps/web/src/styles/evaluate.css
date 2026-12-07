@@ -1,0 +1,582 @@
+/* Evaluate: the Dec 2026 redesign. Marking in batches -- the count beside
+ * the heading, the figures, a batch's progress while it goes and the
+ * "what next?" once it is done -- then "Check a student", which shares the
+ * Students screen's tabs, filters, selection bar and table. */
+
+/* ------------------------------------------------------------ heading */
+
+.es-evalHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.es-evalHead__count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.es-evalHead__count strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ figures */
+
+.es-evalFigures {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.es-reconcile__figure[data-tone='bad'] {
+  border-color: var(--hue-red-line);
+  background: var(--hue-red-wash);
+}
+
+.es-reconcile__figure[data-tone='bad'] dd {
+  color: var(--red);
+}
+
+@media (width <= 900px) {
+  .es-evalFigures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------- a batch while it goes */
+
+.es-batch {
+  margin-bottom: 16px;
+  border-color: var(--hue-blue-line);
+  background: linear-gradient(180deg, var(--hue-blue-wash), var(--panel) 70%);
+}
+
+.es-batch[data-stalled] {
+  border-color: var(--honey-line);
+  background: var(--ambers);
+}
+
+.es-batch__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.es-batch__eyebrow {
+  margin: 0;
+  color: var(--hue-blue);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.es-batch[data-stalled] .es-batch__eyebrow {
+  color: var(--amber);
+}
+
+.es-batch__count {
+  margin: 4px 0 2px;
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-batch__count strong {
+  color: var(--text);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.es-batch__who {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.es-batch__side {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.es-batch__share {
+  color: var(--hue-blue);
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-batch__bar,
+.es-lastRun__bar {
+  overflow: hidden;
+  height: 10px;
+  margin: 14px 0 10px;
+  border-radius: 999px;
+  background: var(--sunk);
+}
+
+.es-batch__bar span,
+.es-lastRun__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hue-blue);
+  transition: width 600ms var(--ease-out);
+}
+
+/* Moving stripes while it marks, so a slow batch still reads as alive. */
+.es-batch__bar span {
+  background-image: linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0.22) 25%,
+    transparent 25% 50%,
+    rgb(255 255 255 / 0.22) 50% 75%,
+    transparent 75%
+  );
+  background-size: 18px 18px;
+  animation: es-batch-stripes 900ms linear infinite;
+}
+
+.es-batch[data-stalled] .es-batch__bar span {
+  background-color: var(--amber);
+  animation: none;
+}
+
+@keyframes es-batch-stripes {
+  to {
+    background-position: 18px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-batch__bar span {
+    animation: none;
+  }
+
+  .es-batch__bar span,
+  .es-lastRun__bar span {
+    transition: none;
+  }
+}
+
+.es-batch__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* ------------------------------------------- a batch done: what next? */
+
+.es-batchDone {
+  margin-bottom: 16px;
+  border-color: var(--hue-green-line);
+}
+
+.es-batchDone[data-stopped] {
+  border-color: var(--honey-line);
+}
+
+.es-batchDone__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.es-batchDone__head .es-panelHeading {
+  margin: 0;
+}
+
+.es-batchDone__head p {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.es-batchDone__tick {
+  display: grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--hue-green-wash);
+  color: var(--green);
+  font-weight: 800;
+}
+
+.es-batchDone[data-stopped] .es-batchDone__tick {
+  background: var(--ambers);
+  color: var(--amber);
+  font-size: 11px;
+}
+
+.es-batchDone__ask {
+  margin: 16px 0 8px;
+  font-weight: 700;
+}
+
+.es-batchDone__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.es-batchChoice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-control) var(--ease-out),
+    box-shadow var(--dur-control) var(--ease-out);
+}
+
+.es-batchChoice strong {
+  font-size: 15px;
+}
+
+.es-batchChoice span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.es-batchChoice[data-tone='check'] strong {
+  color: var(--hue-purple);
+}
+
+.es-batchChoice[data-tone='next'] strong {
+  color: var(--hue-blue);
+}
+
+.es-batchChoice:is(a, button):hover {
+  border-color: var(--acc);
+  box-shadow: var(--shadow-hover);
+}
+
+.es-batchChoice:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.es-batchChoice[aria-disabled='true'] {
+  background: var(--surface-muted);
+  cursor: default;
+}
+
+.es-batchDone__later {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+@media (width <= 700px) {
+  .es-batchDone__choices {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ------------------------------------------------------------ last run */
+
+.es-lastRun {
+  margin-bottom: 16px;
+  padding-bottom: 14px;
+}
+
+.es-lastRun__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.es-lastRun__line p {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.es-lastRun__tick {
+  color: var(--green);
+  font-weight: 800;
+}
+
+.es-lastRun[data-status='stopped'] .es-lastRun__tick {
+  color: var(--amber);
+}
+
+.es-lastRun__bar {
+  height: 6px;
+  margin: 10px 0 0;
+}
+
+.es-lastRun__bar span {
+  background: var(--green);
+}
+
+.es-lastRun[data-status='stopped'] .es-lastRun__bar span {
+  background: var(--amber);
+}
+
+/* ------------------------------------------------------- the quote */
+
+.es-evalQuote p {
+  margin: 0 0 10px;
+}
+
+.es-evalQuote .es-evaluate__batch {
+  max-width: 180px;
+  margin-bottom: 10px;
+}
+
+/* ------------------------------------------------------ check a student */
+
+.es-evalCheck__title {
+  margin: 0;
+  padding: 16px 18px 4px;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.es-evalCheck__why {
+  margin-left: 8px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.es-evalCheck__pager {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.es-evalTable__n {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-evalTable__who {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.es-evalTable__who:hover .es-stuTable__name {
+  color: var(--link);
+  text-decoration: underline;
+}
+
+.es-evalTable__who:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.es-evalTable__flag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--reds);
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* The states, as a dot and a word like the Students screen's sheets. */
+.es-stuSheet[data-tone='pending']::before {
+  border: 2px solid var(--warn-dot);
+  width: 5px;
+  height: 5px;
+}
+
+.es-stuSheet[data-tone='waiting']::before {
+  background: var(--hue-blue);
+}
+
+.es-stuSheet[data-tone='marked']::before {
+  background: var(--green);
+}
+
+.es-stuSheet[data-tone='stale']::before {
+  background: var(--amber);
+}
+
+.es-stuSheet[data-tone='blocked'] {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.es-stuSheet[data-tone='blocked']::before {
+  background: var(--red);
+}
+
+/* ------------------------------------------------- one student's marks */
+
+.es-marks__total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.es-marks__big {
+  display: block;
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-marks__of {
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.es-marks__label {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.es-marks__facts {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+
+.es-marks__facts dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.es-marks__facts dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+
+.es-marks__said {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--hue-purple-line);
+  border-radius: 12px;
+  background: var(--hue-purple-wash);
+}
+
+.es-marks__said h3 {
+  margin: 0 0 6px;
+  color: var(--hue-purple);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.es-marks__said p {
+  margin: 0;
+}
+
+.es-marks__meta {
+  margin-top: 8px !important;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.es-marks__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.es-marks__table th {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.es-marks__table td {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.es-marks__n {
+  width: 90px;
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-marks__name {
+  display: block;
+  font-weight: 700;
+}
+
+.es-marks__reason {
+  display: block;
+  margin-top: 2px;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.es-marks__bar {
+  display: block;
+  overflow: hidden;
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--sunk);
+}
+
+.es-marks__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hue-orange);
+}
+
+.es-marks__was {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.es-marks__decision {
+  margin: 16px 0 0;
+  font-size: 13.5px;
+}
+
+.es-marks__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}

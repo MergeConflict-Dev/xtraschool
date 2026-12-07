@@ -10,6 +10,7 @@ export type EvaluateOut = {
   batch_sizes: Array<number>;
   cap_usd: string;
   counts: CountsOut;
+  inr_per_usd: string;
   model: string;
   pending: QuoteOut;
   provider: string;

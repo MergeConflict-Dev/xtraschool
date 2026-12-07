@@ -24,12 +24,14 @@ export function ContestPage({
   step: (typeof EVALUATION_STEPS)[number]
   title: string
   lede: string
-  actions?: ReactNode
+  /** Beside the heading; given the contest once it has loaded. */
+  actions?: ReactNode | ((contest: EvaluationOut) => ReactNode)
   children: (contest: EvaluationOut) => ReactNode
 }) {
   const navigate = useNavigate()
   const evaluation = useEvaluation(evaluationId)
   const contest = evaluation.data?.data
+  const shown = typeof actions === 'function' ? (contest ? actions(contest) : null) : actions
 
   if (evaluation.isError) {
     // 403 and 404 are one fact to the person: not a contest they can open.
@@ -63,7 +65,7 @@ export function ContestPage({
               · {lede}
             </p>
           </div>
-          {actions && <div className="es-hero__actions es-hero__actions--end">{actions}</div>}
+          {shown && <div className="es-hero__actions es-hero__actions--end">{shown}</div>}
         </div>
       </header>
 

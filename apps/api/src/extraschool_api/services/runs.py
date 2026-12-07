@@ -48,6 +48,7 @@ from sqlalchemy import (
     and_,
     case,
     cast,
+    delete,
     exists,
     func,
     literal,
@@ -64,6 +65,7 @@ from extraschool_api.api.errors import ErrorCode, ProblemError, conflict, not_fo
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus
 from extraschool_api.models.folder import Folder
 from extraschool_api.models.intake import Entry
+from extraschool_api.models.review import MarkReview
 from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
 from extraschool_api.models.scoring_run import (
     ItemStatus,
@@ -85,12 +87,21 @@ log = structlog.get_logger(__name__)
 
 State = Literal["pending", "scored", "stale", "no_paper", "duplicate"]
 STATES: tuple[State, ...] = ("pending", "scored", "stale", "no_paper", "duplicate")
+#: What "Check a student" shows: a state, or ``waiting`` -- pending (or
+#: stale) and in the list of the run that is going, so it is about to be
+#: marked. Not a state of its own: the run fixes its list when it starts.
+Shown = Literal["pending", "waiting", "scored", "stale", "no_paper", "duplicate"]
+#: How "Check a student" is ordered.
+Sort = Literal["name", "name_desc", "marks_desc", "marks_asc"]
 
 #: Failures shown with a run. The rest are still counted.
 FAILURES_SHOWN = 20
 #: Runs shown on the screen, newest first.
 RUNS_SHOWN = 5
-PAGE_SIZE = 24
+PAGE_SIZE = 25
+PAGE_SIZES: tuple[int, ...] = (10, 25, 50, 100)
+#: Submissions one "Remove evaluation" may take.
+MAX_REMOVE = 500
 #: How many submissions one run may take. A fixed list rather than any
 #: number, so the quote on the screen is always for a size someone chose.
 BATCH_SIZES: tuple[int, ...] = (100, 250, 500, 1000)
@@ -209,6 +220,16 @@ def _states(
     return statement
 
 
+def _in_run(entry_id: Any) -> Any:
+    """True for a submission the run that is going has not reached yet."""
+    return exists().where(
+        ScoringRunItem.entry_id == entry_id,
+        ScoringRunItem.status == ItemStatus.PENDING.value,
+        ScoringRun.id == ScoringRunItem.run_id,
+        ScoringRun.status == RunStatus.RUNNING.value,
+    )
+
+
 # ---------------------------------------------------------------- overview
 
 
@@ -248,6 +269,9 @@ class RunState:
 @dataclass(frozen=True)
 class Overview:
     counts: dict[State, int]
+    #: Of the pending and of the stale, those in the list of the run that is
+    #: going: "waiting" on the screen rather than pending or to re-mark.
+    waiting: dict[str, int]
     batch_size: int
     pending: Quote
     stale: Quote
@@ -285,6 +309,12 @@ async def overview(
         counts[name] = int(n)
         sheets[name] = int(pages)
 
+    taken = await db.execute(
+        select(states.c.state, func.count())
+        .where(states.c.state.in_(("pending", "stale")), _in_run(states.c.entry_id))
+        .group_by(states.c.state)
+    )
+    waiting: dict[str, int] = {name: int(n) for name, n in taken.all()}
     unmarked = await db.scalars(
         select(states.c.grade).where(states.c.state == "no_paper").distinct()
     )
@@ -318,6 +348,7 @@ async def overview(
 
     return Overview(
         counts=counts,
+        waiting=waiting,
         batch_size=batch_size,
         pending=await quote("pending"),
         stale=await quote("stale"),
@@ -761,12 +792,61 @@ class EntryRow:
     class_label: str
     school: str
     sheets: int
-    state: State
+    state: Shown
     paper: str | None
     out_of: int | None
     total: Decimal | None
     flags: list[str]
     marked_version: int | None
+    #: Someone decided on its marks on Human check, so Remove refuses it.
+    checked: bool
+
+
+@dataclass(frozen=True)
+class Section:
+    rubric_id: uuid.UUID
+    name: str
+
+
+@dataclass(frozen=True)
+class EntryOptions:
+    """What the filters on "Check a student" can be set to."""
+
+    sections: list[Section]
+    regions: list[str]
+    schools: list[str]
+
+
+async def entry_options(db: AsyncSession, evaluation_id: uuid.UUID) -> EntryOptions:
+    await _contest(db, evaluation_id)
+    papers = await _papers_by_grade(db, evaluation_id)
+    seen: dict[uuid.UUID, str] = {}
+    for paper in papers.values():
+        seen.setdefault(paper.rubric_id, paper.name)
+    rows = (
+        await db.execute(
+            select(Student.state, Student.school)
+            .join(Entry, Entry.student_id == Student.id)
+            .where(Entry.evaluation_id == evaluation_id)
+            .distinct()
+        )
+    ).all()
+    return EntryOptions(
+        sections=[
+            Section(rubric_id=key, name=name)
+            for key, name in sorted(seen.items(), key=lambda item: item[1])
+        ],
+        regions=sorted({row.state for row in rows if row.state}),
+        schools=sorted({row.school for row in rows if row.school}),
+    )
+
+
+_ORDER: dict[str, Any] = {
+    "name": lambda inner: [Student.name, Student.reg_no],
+    "name_desc": lambda inner: [Student.name.desc(), Student.reg_no.desc()],
+    "marks_desc": lambda inner: [inner.c.marks.desc().nulls_last(), Student.name],
+    "marks_asc": lambda inner: [inner.c.marks.asc().nulls_last(), Student.name],
+}
 
 
 async def entries(
@@ -774,8 +854,12 @@ async def entries(
     evaluation_id: uuid.UUID,
     *,
     q: str | None = None,
-    state: State | None = None,
+    state: Shown | None = None,
     folder_id: uuid.UUID | None = None,
+    section: uuid.UUID | None = None,
+    region: str | None = None,
+    school: str | None = None,
+    sort: Sort = "name",
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> tuple[list[EntryRow], int]:
@@ -784,16 +868,47 @@ async def entries(
     papers = await _papers_by_grade(db, evaluation_id)
     states = _states(evaluation_id, papers, folder).subquery()
 
-    statement = select(states, Student).join(Student, Student.id == states.c.student_id)
+    shown = case(
+        (
+            and_(states.c.state.in_(("pending", "stale")), _in_run(states.c.entry_id)),
+            literal("waiting"),
+        ),
+        else_=states.c.state,
+    ).label("shown")
+    # The total on the current version: what the marks column sorts by.
+    marks = (
+        select(func.max(AiResult.total))
+        .where(
+            AiResult.entry_id == states.c.entry_id,
+            AiResult.rubric_version_id == states.c.version_id,
+        )
+        .scalar_subquery()
+        .label("marks")
+    )
+    inner = select(states, shown, marks).subquery()
+    statement = select(inner, Student).join(Student, Student.id == inner.c.student_id)
     if state is not None:
-        statement = statement.where(states.c.state == state)
+        statement = statement.where(inner.c.shown == state)
+    if section is not None:
+        grades = [grade for grade, paper in papers.items() if paper.rubric_id == section]
+        statement = statement.where(Student.grade.in_(grades))
+    if region:
+        statement = statement.where(Student.state == region)
+    if school:
+        statement = statement.where(Student.school == school)
     if q and q.strip():
         needle = f"%{q.strip()}%"
-        statement = statement.where(or_(Student.name.ilike(needle), Student.reg_no.ilike(needle)))
+        statement = statement.where(
+            or_(
+                Student.name.ilike(needle),
+                Student.reg_no.ilike(needle),
+                Student.school.ilike(needle),
+            )
+        )
     total = int(await db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
     rows = (
         await db.execute(
-            statement.order_by(Student.name, Student.reg_no, states.c.entry_id)
+            statement.order_by(*_ORDER[sort](inner), inner.c.entry_id)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -801,6 +916,7 @@ async def entries(
 
     ids = [row.entry_id for row in rows]
     results: dict[uuid.UUID, list[tuple[AiResult, int]]] = {}
+    checked: set[uuid.UUID] = set()
     if ids:
         found = await db.execute(
             select(AiResult, RubricVersion.version)
@@ -810,6 +926,9 @@ async def entries(
         )
         for result, version in found.all():
             results.setdefault(result.entry_id, []).append((result, version))
+        checked = set(
+            await db.scalars(select(MarkReview.entry_id).where(MarkReview.entry_id.in_(ids)))
+        )
 
     out = []
     for row in rows:
@@ -829,15 +948,89 @@ async def entries(
                 class_label=student.class_label,
                 school=student.school,
                 sheets=int(row.sheets),
-                state=row.state,
+                state=row.shown,
                 paper=paper.name if paper else None,
                 out_of=paper.out_of if paper else None,
                 total=chosen[0].total if chosen else None,
                 flags=list(chosen[0].flags) if chosen else [],
                 marked_version=chosen[1] if chosen else None,
+                checked=row.entry_id in checked,
             )
         )
     return out, total
+
+
+async def remove_marks(
+    db: AsyncSession, evaluation_id: uuid.UUID, entry_ids: list[uuid.UUID]
+) -> int:
+    """Deletes the AI's marks on these submissions, so they are pending again.
+
+    Refused while a run is going (it may be marking them), and for any a
+    person has decided on in Human check: removing the marks would take the
+    decision with them, so that is put right there instead.
+    """
+    await _open_locked(db, evaluation_id)
+    wanted = set(entry_ids)
+    if not wanted:
+        return 0
+    if len(wanted) > MAX_REMOVE:
+        raise ProblemError(
+            ErrorCode.VALIDATION_FAILED,
+            f"Remove the marks of at most {MAX_REMOVE} submissions at a time.",
+        )
+    going = await db.scalar(
+        select(ScoringRun.id).where(
+            ScoringRun.evaluation_id == evaluation_id,
+            ScoringRun.status == RunStatus.RUNNING.value,
+        )
+    )
+    if going is not None:
+        raise conflict("A run is marking this contest. Wait for it, or stop it, first.")
+
+    found = (
+        await db.execute(
+            select(Entry.id, Student.name, Student.reg_no)
+            .join(Student, Student.id == Entry.student_id)
+            .where(Entry.evaluation_id == evaluation_id, Entry.id.in_(wanted))
+            .order_by(Student.name, Student.reg_no)
+        )
+    ).all()
+    if len(found) != len(wanted):
+        raise not_found("One of those submissions")
+
+    decided = [
+        row.name
+        for row in found
+        if row.id
+        in set(await db.scalars(select(MarkReview.entry_id).where(MarkReview.entry_id.in_(wanted))))
+    ]
+    if decided:
+        names = ", ".join(decided[:3])
+        if len(decided) > 3:
+            names += f" and {len(decided) - 3} more"
+        raise conflict(
+            f"{names} {'was' if len(decided) == 1 else 'were'} checked on Human check, "
+            "so the marks stay. Change them there instead."
+        )
+
+    has_marks = set(
+        await db.scalars(select(AiResult.entry_id).where(AiResult.entry_id.in_(wanted)))
+    )
+    marked = [row for row in found if row.id in has_marks]
+    if not marked:
+        return 0
+    await db.execute(delete(AiResult).where(AiResult.entry_id.in_(has_marks)))
+    audit.note(
+        db,
+        "marks.removed",
+        evaluation_id=evaluation_id,
+        target=f"{marked[0].name} ({marked[0].reg_no})" if len(marked) == 1 else None,
+        submissions=len(marked),
+        students=[f"{row.name} ({row.reg_no})" for row in marked[:50]],
+    )
+    await db.commit()
+    log.info("marks_removed", evaluation_id=str(evaluation_id), count=len(marked))
+    return len(marked)
 
 
 # ---------------------------------------------------------------- helpers
@@ -886,20 +1079,28 @@ async def _run(db: AsyncSession, evaluation_id: uuid.UUID, run_id: uuid.UUID) ->
 __all__ = [
     "BATCH_SIZES",
     "DEFAULT_BATCH",
+    "MAX_REMOVE",
+    "PAGE_SIZES",
     "STATES",
+    "EntryOptions",
     "EntryRow",
     "Estimate",
     "Failure",
     "Overview",
     "Quote",
     "RunState",
+    "Section",
+    "Shown",
+    "Sort",
     "State",
     "entries",
+    "entry_options",
     "evaluate_one",
     "get",
     "overview",
     "page_rate",
     "recent",
+    "remove_marks",
     "score_run",
     "start",
     "stop",

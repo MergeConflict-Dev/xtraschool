@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 export type EntryScoreOut = {
+  checked: boolean;
   class_label: string;
   entry_id: string;
   flags: Array<string>;
@@ -12,7 +13,7 @@ export type EntryScoreOut = {
   reg_no: string;
   school: string;
   sheets: number;
-  state: 'pending' | 'scored' | 'stale' | 'no_paper' | 'duplicate';
+  state: 'pending' | 'waiting' | 'scored' | 'stale' | 'no_paper' | 'duplicate';
   student: string;
   total: (string | null);
 };

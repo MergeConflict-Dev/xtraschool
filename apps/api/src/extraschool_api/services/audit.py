@@ -59,6 +59,7 @@ ACTIONS: dict[str, str] = {
     "page.removed": "Page removed",
     "run.started": "Marking started",
     "run.stopped": "Marking stopped",
+    "marks.removed": "Marks removed",
     "check_rule.changed": "Human check rule changed",
     "mark.accepted": "Mark accepted",
     "mark.changed": "Mark changed",
