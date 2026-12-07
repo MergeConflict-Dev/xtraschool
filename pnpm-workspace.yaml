@@ -23,3 +23,20 @@ packages:
 onlyBuiltDependencies:
   - electron
   - electron-winstaller
+
+# Security fixes forced past what the parents ask for (SH-007; the Security
+# workflow's `pnpm audit --audit-level high` fails without them). Drop each
+# one once its parent's own range reaches the fixed version.
+#
+# - cross-spawn: eslint asks for ^7.0.6; 7.1.2 fixes the Windows command
+#   and argument injection advisories (GHSA-ghv9-86vm-4v8m, -w3gc-668g-rf8f,
+#   -m6qr-m48x-3xhh). Same major, no API change.
+# - tar: electron-builder 26.18 (app-builder-lib) and node-gyp 12, under
+#   it through @electron/rebuild, both ask for ^7.5.7, and the symlink-
+#   escape, PAX-header and decompression advisories are fixed only in 8.x.
+#   They call only tar.extract and tar.create, which 8 keeps, and 8 needs
+#   Node >= 22, which CI and package.json already pin. Checked by packaging
+#   the examiner.
+overrides:
+  cross-spawn: ^7.1.2
+  tar: ^8.1.4
