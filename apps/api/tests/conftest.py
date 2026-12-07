@@ -15,22 +15,20 @@ running Alembic here would mean pointing its env.py at a different database
 from the one in .env, which is one typo away from migrating the development
 database from a test run.
 
-Nothing checks that the models and the migrations agree. This paragraph used
-to say that `alembic check` runs in CI and is what makes create_all safe. It
-does not run anywhere -- no workflow, hook or make target invokes Alembic at
-all -- so that sentence described a guarantee the repository never had.
+On its own that would prove nothing about production, since these tests would
+run against the schema the *models* describe and not the one a *migration*
+builds. What closes the gap is a separate CI step -- "Models match the
+migrations" in .github/workflows/ci.yml -- which migrates an empty database
+and then runs `alembic check` against it. A column added to a model and
+forgotten in a migration fails there, and so does a table a migration creates
+that no model describes.
 
-What follows from that is worth stating plainly, because a passing suite
-reads like reassurance it has not earned. These tests run against the schema
-the *models* describe, which is not necessarily the one a *migration* builds.
-A column added to a model and forgotten in a migration passes here and fails
-in production. A table a migration creates with no model behind it is
-invisible to create_all, so nothing here touches it at all -- and if such a
-table carries a foreign key into one of these, even the teardown breaks.
-
-Closing the gap means `uv run alembic check` as a CI step, against a database
-that has been migrated rather than created. Until that exists, a green run
-says the models are self-consistent and says nothing about the migrations.
+That step is the guarantee, not this file. If it is ever removed, a green run
+here goes back to saying only that the models are self-consistent: create_all
+cannot see a table no model describes, so nothing here would touch it -- and
+if such a table carries a foreign key into one of these, even the teardown
+breaks. This paragraph once claimed the check existed when it did not, which
+is how that was allowed to stay true for so long.
 """
 
 from __future__ import annotations

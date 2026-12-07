@@ -78,6 +78,42 @@ jobs:
       - name: ruff format
         run: uv run ruff format --check .
 
+      # The suite builds its schema with create_all, so it only ever sees what
+      # the models describe and would not notice a model and a migration
+      # drifting apart (apps/api/tests/conftest.py says so at more length).
+      # This is the check that closes that: migrate a database from empty,
+      # then ask autogenerate whether the models would still add anything. If
+      # they would, a migration is missing.
+      #
+      # On its own database, not the test one. pytest has not run yet, but
+      # ordering is a thin guarantee to rest on -- against a database
+      # create_all had already built, this would compare the models with
+      # themselves and pass no matter what the migrations say.
+      #
+      # It runs before pytest because it is seconds against minutes, and a
+      # missing migration is not a failure worth finding at the end.
+      - name: Models match the migrations
+        env:
+          DATABASE_URL: postgresql+psycopg://extraschool:extraschool@localhost:5432/extraschool_migrations
+        run: |
+          set -euo pipefail
+          uv run python - <<'PY'
+          import psycopg
+          base = "postgresql://extraschool:extraschool@localhost:5432"
+          with psycopg.connect(f"{base}/extraschool_test", autocommit=True) as conn:
+              conn.execute("DROP DATABASE IF EXISTS extraschool_migrations")
+              conn.execute("CREATE DATABASE extraschool_migrations")
+          # The migrations build trigram and gin indexes, so the extensions
+          # have to exist before the first one runs, exactly as they do for
+          # the test database.
+          with psycopg.connect(f"{base}/extraschool_migrations", autocommit=True) as conn:
+              for ext in ("pg_trgm", "btree_gin", '"uuid-ossp"'):
+                  conn.execute(f"CREATE EXTENSION IF NOT EXISTS {ext}")
+          print("migration database ready")
+          PY
+          uv run alembic upgrade head
+          uv run alembic check
+
       - name: pytest
         run: uv run pytest --cov --cov-report=term-missing
 
