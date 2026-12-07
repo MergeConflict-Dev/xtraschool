@@ -10,12 +10,27 @@ collection time -- before pytest-asyncio builds a loop -- so the loop is
 already correct. Verified by removing it and watching the suite still pass,
 rather than assumed.
 
-The schema is built with create_all rather than by running Alembic. That is
-safe only because `alembic check` runs in CI and fails when the models and
-the migrations disagree -- it is the check, not this file, that guarantees
-the tables here match the ones production gets. Running Alembic instead would
-mean pointing its env.py at a different database from the one in .env, which
-is one typo away from migrating the development database from a test run.
+The schema is built with create_all rather than by running Alembic, because
+running Alembic here would mean pointing its env.py at a different database
+from the one in .env, which is one typo away from migrating the development
+database from a test run.
+
+Nothing checks that the models and the migrations agree. This paragraph used
+to say that `alembic check` runs in CI and is what makes create_all safe. It
+does not run anywhere -- no workflow, hook or make target invokes Alembic at
+all -- so that sentence described a guarantee the repository never had.
+
+What follows from that is worth stating plainly, because a passing suite
+reads like reassurance it has not earned. These tests run against the schema
+the *models* describe, which is not necessarily the one a *migration* builds.
+A column added to a model and forgotten in a migration passes here and fails
+in production. A table a migration creates with no model behind it is
+invisible to create_all, so nothing here touches it at all -- and if such a
+table carries a foreign key into one of these, even the teardown breaks.
+
+Closing the gap means `uv run alembic check` as a CI step, against a database
+that has been migrated rather than created. Until that exists, a green run
+says the models are self-consistent and says nothing about the migrations.
 """
 
 from __future__ import annotations
