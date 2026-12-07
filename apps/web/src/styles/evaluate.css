@@ -163,6 +163,10 @@
   }
 }
 
+.es-batch__note {
+  margin: 8px 0 0;
+}
+
 .es-batch__figures {
   display: flex;
   flex-wrap: wrap;

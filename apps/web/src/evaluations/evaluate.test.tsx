@@ -251,6 +251,9 @@ describe('evaluate (PT-023)', () => {
     // $2.00 at 88 to the dollar; all of it, $80.00.
     expect(dialog).toHaveTextContent('500 sheets go to fake-v1, for about ₹176')
     expect(dialog).toHaveTextContent('40 batches of up to 500, about ₹7,040 in all')
+    expect(dialog).toHaveTextContent(
+      'You can stop the batch at any point; what is marked by then stays marked. A batch stops itself at 500 sheets.',
+    )
     expect(start).not.toHaveBeenCalled()
 
     await user.click(within(dialog).getByRole('button', { name: 'Start marking' }))
@@ -285,6 +288,7 @@ describe('evaluate (PT-023)', () => {
     expect(await screen.findByText('Marking a batch')).toBeVisible()
     expect(screen.getByText(/of 500 marked/)).toHaveTextContent('212 of 500 marked')
     expect(screen.getByText('42%')).toBeVisible()
+    expect(screen.getByText(/A batch stops itself at 500 sheets\./)).toBeVisible()
     expect(screen.getByText(/minutes left/)).toHaveTextContent('About 3 minutes left')
     expect(screen.getByRole('progressbar', { name: 'Marked so far' })).toHaveAttribute(
       'aria-valuenow',

@@ -229,7 +229,13 @@ function Body({
       )}
 
       {running && run && (
-        <BatchProgress run={run} mayStop={mayRun} actions={actions} money={money} />
+        <BatchProgress
+          run={run}
+          module={contest.module}
+          mayStop={mayRun}
+          actions={actions}
+          money={money}
+        />
       )}
 
       {askNext && run && (
@@ -317,10 +323,7 @@ function Body({
                 admin to set them before marking a large batch.
               </p>
             )}
-            <p className="es-hint">
-              You can stop the batch at any point; what is marked by then stays marked. A batch
-              stops itself at {money(data.cap_usd)} spent.
-            </p>
+            <p className="es-hint">{stopNote(batchSize, contest.module)}</p>
           </div>
         }
         confirmLabel={asking === 'stale' ? 'Re-evaluate' : 'Start marking'}
@@ -358,13 +361,21 @@ function useDecided(evaluationId: string): [ReadonlySet<string>, (runId: string)
   return [decided, decide]
 }
 
+/** The same words before a batch starts and while it goes. */
+function stopNote(size: number, module: string) {
+  const unit = module === 'handwriting' ? 'submissions' : 'sheets'
+  return `You can stop the batch at any point; what is marked by then stays marked. A batch stops itself at ${N.format(size)} ${unit}.`
+}
+
 function BatchProgress({
   run,
+  module,
   mayStop,
   actions,
   money,
 }: {
   run: RunOut
+  module: string
   mayStop: boolean
   actions: ReturnType<typeof useEvaluateActions>
   money: (usd: string) => string
@@ -433,6 +444,7 @@ function BatchProgress({
         )}
         <span>You can leave this page; marking carries on.</span>
       </p>
+      <p className="es-hint es-batch__note">{stopNote(run.total, module)}</p>
       {run.stalled && (
         <p className="es-hint" role="status">
           Nothing has been marked since {WHEN.format(new Date(run.last_progress_at))}, so the job
