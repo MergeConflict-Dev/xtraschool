@@ -1,5 +1,6 @@
 import type { EvaluationOut, ReportOut, ReportRowOut } from '@extraschool/api-client'
 import { screen, waitFor, within } from '@testing-library/react'
+import { toast } from '@extraschool/ui'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -97,6 +98,7 @@ function aReport(overrides: Partial<ReportOut> = {}): ReportOut {
     tied_groups: 0,
     not_marked: 2,
     showing: '',
+    pdf_row_limit: 5000,
     ...overrides,
   }
 }
@@ -173,6 +175,55 @@ describe('merged report (PT-032)', () => {
     render(aReport(), { roles: ['viewer'] })
     expect(await screen.findByRole('table')).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Export Excel' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Download PDF' })).toBeNull()
+  })
+
+  it('downloads the view on screen as a PDF (PT-033)', async () => {
+    const fetchPdf = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response('%PDF-1.4', {
+        status: 200,
+        headers: {
+          'content-type': 'application/pdf',
+          'content-disposition':
+            "attachment; filename*=UTF-8''Drawing%202026%20merged%20report.pdf",
+        },
+      }),
+    )
+    const made = vi.fn(() => 'blob:report')
+    Object.assign(URL, { createObjectURL: made, revokeObjectURL: vi.fn() })
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    render(aReport(), { route: '?class=7&top_n=3' })
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Download PDF' }))
+    await waitFor(() => expect(clicked).toHaveBeenCalled())
+    expect(fetchPdf).toHaveBeenCalledWith(
+      '/api/evaluations/e-1/report.pdf?class=7&top_n=3&top_scope=class',
+      {
+        credentials: 'same-origin',
+      },
+    )
+    const link = clicked.mock.contexts[0] as HTMLAnchorElement
+    expect(link.download).toBe('Drawing 2026 merged report.pdf')
+    expect(link.href).toBe('blob:report')
+  })
+
+  it('says why when the PDF is refused', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ detail: 'A PDF holds up to 5,000 students and this view has 9,000.' }),
+        {
+          status: 422,
+          headers: { 'content-type': 'application/problem+json' },
+        },
+      ),
+    )
+    const said = vi.spyOn(toast, 'error')
+    render()
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Download PDF' }))
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith(
+        'A PDF holds up to 5,000 students and this view has 9,000.',
+      ),
+    )
   })
 
   it('sends you to Evaluate when nobody is marked', async () => {

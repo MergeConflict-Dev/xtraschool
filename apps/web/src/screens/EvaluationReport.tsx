@@ -9,6 +9,7 @@ import {
   type PillTone,
   SearchSelect,
   Select,
+  toast,
 } from '@extraschool/ui'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
@@ -18,6 +19,7 @@ import { useCurrentSession } from '../auth/session'
 import { ContestPage } from '../evaluations/ContestPage'
 import { ResultDetail } from '../evaluations/ResultDetail'
 import {
+  downloadReportPdf,
   filterQuery,
   NO_FILTERS,
   readFilters,
@@ -79,14 +81,37 @@ export function EvaluationReport() {
       lede="Every marked student across papers, compared by percentage."
       actions={
         mayExport ? (
-          <a className="es-btn" href={reportXlsxUrl(evaluationId, readFilters(params))} download>
-            Export Excel
-          </a>
+          <>
+            <PdfButton evaluationId={evaluationId} filters={readFilters(params)} />
+            <a className="es-btn" href={reportXlsxUrl(evaluationId, readFilters(params))} download>
+              Export Excel
+            </a>
+          </>
         ) : undefined
       }
     >
       {(contest) => <Body contest={contest} />}
     </ContestPage>
+  )
+}
+
+/** PT-033: the view on screen as a PDF to print or send. */
+function PdfButton({ evaluationId, filters }: { evaluationId: string; filters: ReportFilters }) {
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try {
+      await downloadReportPdf(evaluationId, filters)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The PDF could not be made.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button variant="soft" loading={busy} onClick={() => void download()}>
+      Download PDF
+    </Button>
   )
 }
 

@@ -93,6 +93,8 @@ class Row:
     flags: list[str]
     checked_by: str | None
     status: Status
+    #: The class as a number (-2 LKG ... 12), for grouping by class.
+    class_key: int | None = None
 
 
 @dataclass(frozen=True)
@@ -231,6 +233,7 @@ def _row(row: Any) -> Row:
         flags=list(row.ai_flags or []),
         checked_by=row.checked_by,
         status=row.status,
+        class_key=None if row.class_key is None else int(row.class_key),
     )
 
 

@@ -2,6 +2,7 @@
 
 GET /evaluations/{id}/report        figures, filter options, the leaderboard page
 GET /evaluations/{id}/report.xlsx   the same rows, every page, filters on top
+GET /evaluations/{id}/report.pdf    the same again, laid out to print (PT-033)
 
 Both take the same filters, so an export is exactly what is on screen:
 `state`, `class` (a class number: -2 LKG ... 12), `school`, `status`, `flag`
@@ -23,7 +24,7 @@ from extraschool_api.api.deps import Principal, require
 from extraschool_api.api.envelope import Envelope, envelope
 from extraschool_api.db import SessionDep
 from extraschool_api.security.permissions import Permission
-from extraschool_api.services import audit
+from extraschool_api.services import audit, report_pdf
 from extraschool_api.services import report as service
 from extraschool_api.services.results import STATUS_WORDS
 from extraschool_api.services.rubrics import class_label
@@ -139,6 +140,8 @@ class ReportOut(BaseModel):
     not_marked: int
     #: The filters in words, as an export prints them.
     showing: str
+    #: The most students a PDF holds; past it, the screen offers Excel.
+    pdf_row_limit: int
 
 
 @router.get("/report", summary="The merged report", response_model=Envelope[ReportOut])
@@ -167,6 +170,7 @@ async def get_report(
             tied_groups=found.tied_groups,
             not_marked=found.not_marked,
             showing=describe(the_filters),
+            pdf_row_limit=report_pdf.MAX_ROWS,
         ),
         _rid(request),
     )
@@ -200,5 +204,37 @@ async def report_xlsx(
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
+@router.get(
+    "/report.pdf",
+    summary="The merged report as a PDF, as filtered",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def report_as_pdf(
+    evaluation_id: uuid.UUID,
+    session: SessionDep,
+    principal: ExportDep,
+    the_filters: FiltersDep,
+) -> Response:
+    showing = describe(the_filters)
+    name, data = await report_pdf.report_pdf(
+        session, evaluation_id, the_filters, describe=showing, by=principal.user.name
+    )
+    audit.note(
+        session,
+        "export.report",
+        evaluation_id=evaluation_id,
+        target=name,
+        filters=showing or None,
+        format="pdf",
+    )
+    await session.commit()
+    return Response(
+        data,
+        media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
     )

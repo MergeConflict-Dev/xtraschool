@@ -10,6 +10,7 @@ export type ReportOut = {
   not_marked: number;
   options: OptionsOut;
   page_size: number;
+  pdf_row_limit: number;
   rows: Array<ReportRowOut>;
   showing: string;
   tied_groups: number;
