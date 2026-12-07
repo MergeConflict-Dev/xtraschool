@@ -384,9 +384,10 @@ async def page_rate(db: AsyncSession, scorer: ScorerProvider) -> Decimal:
     """What one page costs to mark, in US dollars.
 
     Measured, once there is something to measure: the average cost per page
-    of this model's last `RATE_SAMPLE` marks, from the cost each reply
-    recorded. Until then, the scorer's own estimate. So the first batch is
-    quoted from the price sheet and every batch after it from the bill.
+    of this model's last `RATE_SAMPLE` marks, made with the same thinking
+    setting, from the cost each reply recorded. Until then, the scorer's own
+    estimate. So the first batch is quoted from the price sheet and every
+    batch after it from the bill.
     """
     if scorer.name == "fake":
         return scorer.price_per_page
@@ -396,12 +397,21 @@ async def page_rate(db: AsyncSession, scorer: ScorerProvider) -> Decimal:
         .select_from(AiResult)
         .join(Entry, Entry.id == AiResult.entry_id)
         .where(AiResult.model == scorer.model, cost.is_not(None))
+        .where(*_same_thinking(scorer))
         .order_by(AiResult.created_at.desc())
         .limit(RATE_SAMPLE)
         .subquery()
     )
     measured = await db.scalar(select(func.avg(recent.c.per_page)))
     return Decimal(measured) if measured else scorer.price_per_page
+
+
+def _same_thinking(scorer: ScorerProvider) -> list[Any]:
+    """Marks made with this scorer's thinking setting: it changes the bill."""
+    thinking = getattr(scorer, "thinking", None)
+    if thinking is None:
+        return []
+    return [AiResult.raw_reply["_meta"]["thinking"].astext == thinking]
 
 
 def _label(grade: str) -> str:

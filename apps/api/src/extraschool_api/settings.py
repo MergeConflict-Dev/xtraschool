@@ -113,6 +113,12 @@ class Settings(BaseSettings):
     #: sheet actually cost from the tokens the reply reports.
     gemini_price_input_per_m: Decimal = Field(default=Decimal("0"), ge=0)
     gemini_price_output_per_m: Decimal = Field(default=Decimal("0"), ge=0)
+    #: How much the model reasons before it answers. Its thinking is billed
+    #: as output -- the dearest tokens -- and with it on, a drawing cost
+    #: about twice as much to mark. "off" is as little as the model allows
+    #: (no thinking on Gemini 2.5; the minimal level on Gemini 3);
+    #: "default" leaves it to the model.
+    gemini_thinking: Literal["off", "low", "medium", "high", "default"] = "off"
     #: The longest side a page is shrunk to before it is sent. Smaller is
     #: cheaper (image tokens grow with size) and still legible for a drawing.
     scoring_image_px: int = Field(default=1024, ge=384, le=3072)

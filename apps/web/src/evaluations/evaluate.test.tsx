@@ -329,6 +329,9 @@ describe('evaluate (PT-023)', () => {
     expect(screen.getByText('Last run finished')).toBeVisible()
     expect(screen.getByText('Why 2 sheets were not marked')).toBeVisible()
     expect(localStorage.getItem('es-evaluate-decided:e-1')).toBe('["r-1"]')
+    // Batches so far: whether each one finished, not what kind it was.
+    const batches = screen.getByRole('columnheader', { name: 'Status' }).closest('table')!
+    expect(within(batches).getByText('Completed')).toBeVisible()
   })
 
   it('offers to re-mark sheets marked on an earlier version', async () => {

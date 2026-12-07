@@ -1130,6 +1130,13 @@ function TickAll({
   )
 }
 
+/** A batch's status, as a dot and a word like the list above. */
+const RUN_STATUS: Record<string, { label: string; tone: string }> = {
+  done: { label: 'Completed', tone: 'marked' },
+  stopped: { label: 'Stopped', tone: 'stale' },
+  running: { label: 'Marking…', tone: 'waiting' },
+}
+
 function EarlierRuns({ runs, money }: { runs: readonly RunOut[]; money: (usd: string) => string }) {
   return (
     <Card flush className="es-evaluate__earlier">
@@ -1139,7 +1146,7 @@ function EarlierRuns({ runs, money }: { runs: readonly RunOut[]; money: (usd: st
           <tr>
             <th scope="col">Started</th>
             <th scope="col">By</th>
-            <th scope="col">What</th>
+            <th scope="col">Status</th>
             <th scope="col" className="es-runs__n">
               Marked
             </th>
@@ -1160,14 +1167,23 @@ function EarlierRuns({ runs, money }: { runs: readonly RunOut[]; money: (usd: st
             <tr key={run.id}>
               <td>{WHEN.format(new Date(run.started_at))}</td>
               <td>{run.started_by ?? '—'}</td>
-              <td>{run.kind === 'stale' ? 'Re-mark' : 'Pending'}</td>
+              <td>
+                <span
+                  className="es-stuSheet"
+                  data-tone={RUN_STATUS[run.status]?.tone ?? 'pending'}
+                  title={run.stop_reason ?? undefined}
+                >
+                  {RUN_STATUS[run.status]?.label ?? run.status}
+                  {run.kind === 'stale' ? ' · re-mark' : ''}
+                </span>
+              </td>
               <td className="es-runs__n">
                 {N.format(run.scored)} / {N.format(run.total)}
               </td>
               <td className="es-runs__n">{N.format(run.failed)}</td>
               <td className="es-runs__n">{money(run.quoted_usd)}</td>
               <td className="es-runs__n">{money(run.cost_usd)}</td>
-              <td>{run.status === 'done' ? 'Finished' : (run.stop_reason ?? 'Stopped')}</td>
+              <td>{run.finished_at ? WHEN.format(new Date(run.finished_at)) : '—'}</td>
             </tr>
           ))}
         </tbody>
