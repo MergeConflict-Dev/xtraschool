@@ -44,8 +44,8 @@ from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.repositories import users as repo
 from extraschool_api.security.permissions import Role
+from extraschool_api.services import audit, examiner_auth
 from extraschool_api.services import auth as auth_service
-from extraschool_api.services import examiner_auth
 from extraschool_api.services.tasks import TaskQueue
 from extraschool_api.settings import Settings
 
@@ -194,7 +194,15 @@ async def create_user(
         # they have been through the reset flow.
         must_change_password=True,
     )
-    await repo.replace_grants(db, user.id, [(g.role, g.evaluation_id) for g in grants])
+    pairs = [(g.role, g.evaluation_id) for g in grants]
+    await repo.replace_grants(db, user.id, pairs)
+    audit.note(
+        db,
+        "user.created",
+        evaluation_id=None,
+        target=_who(user),
+        roles=await _grant_words(db, pairs),
+    )
     await db.commit()
 
     log.info("user_created", user_id=str(user.id), roles=[g.role.value for g in grants])
@@ -215,6 +223,7 @@ async def update_user(
     if user is None:
         raise not_found("That user")
 
+    before = {"name": user.name, "email": user.email}
     if name is not None:
         user.name = name.strip()
 
@@ -228,6 +237,10 @@ async def update_user(
             user.email = email
             log.info("user_email_changed", user_id=str(user.id))
 
+    after = {"name": user.name, "email": user.email}
+    changed = {key: [before[key], after[key]] for key in before if before[key] != after[key]}
+    if changed:
+        audit.note(db, "user.edited", evaluation_id=None, target=_who(user), changed=changed)
     db.add(user)
     await db.commit()
     return user, await repo.grants_for(db, user.id)
@@ -241,7 +254,15 @@ async def set_active(db: AsyncSession, user_id: uuid.UUID, active: bool) -> User
     if not active:
         await _refuse_if_last_admin(db, user, action="disabled")
 
+    was_active = user.is_active
     await repo.set_active(db, user, active)
+    if was_active != active:
+        audit.note(
+            db,
+            "user.enabled" if active else "user.disabled",
+            evaluation_id=None,
+            target=_who(user),
+        )
     await db.commit()
     log.info("user_active_changed", user_id=str(user.id), is_active=active)
     return user
@@ -253,10 +274,43 @@ async def delete_user(db: AsyncSession, user_id: uuid.UUID) -> User:
         raise not_found("That user")
 
     await _refuse_if_last_admin(db, user, action="removed")
+    roles = await _grant_words(
+        db, [(g.role, g.evaluation_id) for g in await repo.grants_for(db, user.id)]
+    )
     await repo.soft_delete(db, user, datetime.now(UTC))
+    audit.note(db, "user.removed", evaluation_id=None, target=_who(user), roles=roles or None)
     await db.commit()
     log.info("user_deleted", user_id=str(user.id))
     return user
+
+
+def _who(user: User) -> str:
+    """How an audit line names the person it is about."""
+    return f"{user.name} ({user.email})"
+
+
+async def _grant_words(
+    db: AsyncSession, grants: Sequence[tuple[Role | str, uuid.UUID | None]]
+) -> list[str]:
+    """Grants as an audit line shows them: "Admin", "Organiser on Drawing 2026".
+
+    By contest name rather than id: an id in a log is a lookup the reader
+    has to make, and the contest may be deleted by the time they make it.
+    """
+    ids = {evaluation_id for _, evaluation_id in grants if evaluation_id is not None}
+    names: dict[uuid.UUID, str] = {}
+    if ids:
+        rows = await db.execute(
+            select(Evaluation.id, Evaluation.name, Evaluation.year).where(Evaluation.id.in_(ids))
+        )
+        names = {row[0]: f"{row[1]} {row[2]}" for row in rows.all()}
+    words = []
+    for role, evaluation_id in grants:
+        label = Role(role).value.capitalize()
+        if evaluation_id is not None:
+            label += f" on {names.get(evaluation_id, str(evaluation_id))}"
+        words.append(label)
+    return sorted(words)
 
 
 async def _refuse_unknown_evaluations(db: AsyncSession, grants: Sequence[GrantIn]) -> None:
@@ -296,7 +350,21 @@ async def replace_grants(
     await _refuse_if_last_admin(db, user, action="demoted", keeping_admin=keeps_admin)
     await _refuse_unknown_evaluations(db, grants)
 
-    await repo.replace_grants(db, user_id, [(g.role, g.evaluation_id) for g in grants])
+    before = await _grant_words(
+        db, [(g.role, g.evaluation_id) for g in await repo.grants_for(db, user_id)]
+    )
+    pairs = [(g.role, g.evaluation_id) for g in grants]
+    after = await _grant_words(db, pairs)
+    await repo.replace_grants(db, user_id, pairs)
+    if before != after:
+        audit.note(
+            db,
+            "roles.changed",
+            evaluation_id=None,
+            target=_who(user),
+            removed=[one for one in before if one not in after] or None,
+            added=[one for one in after if one not in before] or None,
+        )
     await db.commit()
     log.info(
         "user_grants_replaced",
@@ -338,5 +406,15 @@ async def revoke_device(
     if device is None:
         raise not_found("That device")
 
+    if device.revoked_at is None:
+        owner = await repo.get_by_id(db, user_id)
+        audit.note(
+            db,
+            "device.revoked",
+            evaluation_id=None,
+            target=_who(owner) if owner else str(user_id),
+            device=f"{device.name} ({device.platform})",
+        )
+    # Commits, and the line with it.
     await examiner_auth.revoke_device(db, device)
     return device

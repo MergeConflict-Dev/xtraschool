@@ -91,6 +91,10 @@ export function Sidebar({
                 <path d="M1.8 13.5c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7" />
                 <path d="M10.6 3.4a2.3 2.3 0 0 1 0 4.4M12 9.9c1.2.5 2 1.6 2.2 3.6" />
               </Item>
+              <Item to="/admin/audit" label="Audit log" rail={rail} onClick={navigated}>
+                <path d="M4 1.8h6l2.6 2.6v9.8H4z" />
+                <path d="M6.2 7h4.2M6.2 9.4h4.2M6.2 11.8h2.6" />
+              </Item>
             </>
           )}
         </nav>

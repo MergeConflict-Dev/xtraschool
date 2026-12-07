@@ -78,35 +78,45 @@ function pageSize(raw: string | null): number {
   return (AUDIT_PAGE_SIZES as readonly number[]).includes(n) ? n : AUDIT_PAGE_SIZE
 }
 
-export function useAudit(evaluationId: string, filters: AuditFilters, enabled: boolean) {
+/**
+ * Which log: a contest's, by its id, or with `null` the platform's -- users,
+ * roles, examiners' devices and the word bank, which belong to no contest.
+ */
+export type AuditScope = string | null
+
+export function useAudit(scope: AuditScope, filters: AuditFilters, enabled: boolean) {
   return useQuery({
-    queryKey: [...AUDIT_KEY, evaluationId, filters] as const,
-    queryFn: () =>
-      api.evaluation.auditLines({
-        evaluationId,
-        ...query(filters),
-        page: filters.page,
-        pageSize: filters.size,
-      }),
+    queryKey: [...AUDIT_KEY, scope ?? 'platform', filters] as const,
+    queryFn: () => {
+      const asked = { ...query(filters), page: filters.page, pageSize: filters.size }
+      return scope === null
+        ? api.users.platformAuditLines(asked)
+        : api.evaluation.auditLines({ evaluationId: scope, ...asked })
+    },
     placeholderData: (previous) => previous,
     enabled,
   })
 }
 
-export function useAuditOptions(evaluationId: string, enabled: boolean) {
+export function useAuditOptions(scope: AuditScope, enabled: boolean) {
   return useQuery({
-    queryKey: [...AUDIT_KEY, 'options', evaluationId] as const,
-    queryFn: () => api.evaluation.auditOptions({ evaluationId }),
+    queryKey: [...AUDIT_KEY, 'options', scope ?? 'platform'] as const,
+    queryFn: () =>
+      scope === null
+        ? api.users.platformAuditOptions()
+        : api.evaluation.auditOptions({ evaluationId: scope }),
     enabled,
   })
 }
 
 /** The CSV's address, carrying the same filters. */
-export function auditCsvUrl(evaluationId: string, filters: AuditFilters): string {
+export function auditCsvUrl(scope: AuditScope, filters: AuditFilters): string {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query(filters))) {
     if (value) params.set(key, String(value))
   }
   const search = params.toString()
-  return `/api/evaluations/${encodeURIComponent(evaluationId)}/audit.csv${search ? `?${search}` : ''}`
+  const path =
+    scope === null ? '/api/audit.csv' : `/api/evaluations/${encodeURIComponent(scope)}/audit.csv`
+  return `${path}${search ? `?${search}` : ''}`
 }

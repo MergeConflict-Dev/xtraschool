@@ -7,6 +7,7 @@ import { useCurrentSession } from '../auth/session'
 import { ContestPage } from '../evaluations/ContestPage'
 import {
   AUDIT_PAGE_SIZES,
+  type AuditScope,
   auditCsvUrl,
   useAudit,
   useAuditFilters,
@@ -53,7 +54,12 @@ export function EvaluationAudit() {
     >
       {() =>
         mayRead ? (
-          <Body evaluationId={evaluationId} />
+          <AuditLog
+            scope={evaluationId}
+            families={CONTEST_FAMILIES}
+            searchPlaceholder="Student, file or person"
+            empty="Nothing has been done to this contest yet. Each change will be listed here."
+          />
         ) : (
           <p className="es-notice">
             Only an admin can read the audit log, because it names everyone and what they did.
@@ -64,8 +70,11 @@ export function EvaluationAudit() {
   )
 }
 
-/** The families the "what" filter offers, each covering its actions. */
-const FAMILIES: readonly (readonly [string, string])[] = [
+/** A family the "what" filter offers: an action prefix and its words. */
+export type AuditFamily = readonly [string, string]
+
+/** The families a contest's "what" filter offers, each covering its actions. */
+const CONTEST_FAMILIES: readonly AuditFamily[] = [
   ['contest', 'The contest'],
   ['master', 'Student master'],
   ['folder', 'Folders'],
@@ -82,10 +91,25 @@ const FAMILIES: readonly (readonly [string, string])[] = [
   ['export', 'Downloads'],
 ]
 
-function Body({ evaluationId }: { evaluationId: string }) {
+/**
+ * The log itself -- filters, lines, pager -- for a contest (`scope` its id)
+ * or for the platform (`scope` null). The pages around it differ; what a
+ * line is and how it is filtered do not.
+ */
+export function AuditLog({
+  scope,
+  families,
+  searchPlaceholder,
+  empty,
+}: {
+  scope: AuditScope
+  families: readonly AuditFamily[]
+  searchPlaceholder: string
+  empty: string
+}) {
   const { filters, setFilter, reset } = useAuditFilters()
-  const list = useAudit(evaluationId, filters, true)
-  const options = useAuditOptions(evaluationId, true).data?.data
+  const list = useAudit(scope, filters, true)
+  const options = useAuditOptions(scope, true).data?.data
   const rows = list.data?.data ?? []
   const total = list.data?.meta?.total ?? 0
   const filtered =
@@ -108,7 +132,7 @@ function Body({ evaluationId }: { evaluationId: string }) {
               <SearchBox
                 value={filters.q}
                 onSearch={(value) => setFilter({ q: value })}
-                placeholder="Student, file or person"
+                placeholder={searchPlaceholder}
               />
             </div>
             <Choose
@@ -126,7 +150,7 @@ function Body({ evaluationId }: { evaluationId: string }) {
               search="Search actions"
               value={filters.action ?? ''}
               onChange={(value) => setFilter({ action: value || null })}
-              options={[['', 'Every action'], ...whatOptions(options?.actions ?? [])]}
+              options={[['', 'Every action'], ...whatOptions(families, options?.actions ?? [])]}
             />
             <label className="es-audit__date">
               <span>From</span>
@@ -165,7 +189,7 @@ function Body({ evaluationId }: { evaluationId: string }) {
                 </button>
               </>
             ) : (
-              'Nothing has been done to this contest yet. Each change will be listed here.'
+              empty
             )}
           </p>
         ) : (
@@ -206,11 +230,14 @@ function Body({ evaluationId }: { evaluationId: string }) {
 }
 
 /** Families first ("Mark decisions"), then each action on its own. */
-function whatOptions(actions: readonly ActionOut[]): [string, string][] {
-  const families = FAMILIES.filter(([key]) =>
-    actions.some((action) => action.key.startsWith(`${key}.`)),
-  ).map(([key, label]): [string, string] => [key, label])
-  return [...families, ...actions.map((a): [string, string] => [a.key, `· ${a.label}`])]
+function whatOptions(
+  families: readonly AuditFamily[],
+  actions: readonly ActionOut[],
+): [string, string][] {
+  const offered = families
+    .filter(([key]) => actions.some((action) => action.key.startsWith(`${key}.`)))
+    .map(([key, label]): [string, string] => [key, label])
+  return [...offered, ...actions.map((a): [string, string] => [a.key, `· ${a.label}`])]
 }
 
 function Row({ line }: { line: AuditLineOut }) {
@@ -240,6 +267,12 @@ const TONE: Record<string, string> = {
   submission: 'danger',
   page: 'warning',
   sheets: 'warning',
+  user: 'accent',
+  roles: 'warning',
+  examiner: 'accent',
+  device: 'danger',
+  word: 'neutral',
+  words: 'neutral',
 }
 
 const KEY_WORDS: Record<string, string> = {
