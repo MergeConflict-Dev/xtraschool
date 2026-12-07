@@ -210,9 +210,16 @@ that user.
 2. No alerting. Nothing pages anyone on a 5xx rate or on OTP email failure,
    so a broken sign-in flow is discovered by an examiner telephoning
    somebody. That is **SH-005**. It was scheduled before the Spell Bee
-   release, and Spell Bee shipped without it. The examiner app reports its
-   errors to Sentry (`apps/examiner/src/main/log/sentry.ts`); the API and
-   the portal report theirs nowhere but the log.
+   release, and Spell Bee shipped without it.
+
+   *Built 7 Dec, not yet live.* The alerts are in
+   `infra/terraform/env/monitoring.tf` behind `enable_alerts`, which waits
+   on a hand-applied platform stack (the Terraform README has the steps).
+   The API and the portal can now report errors to Sentry, as the examiner
+   app already could, scrubbed of anything that names a person
+   (`api/error_reporting.py`, `web/src/errorReporting.ts`). Each is off until
+   it is given a DSN, which is a data-protection decision rather than a
+   configuration one (V8).
 
 ---
 

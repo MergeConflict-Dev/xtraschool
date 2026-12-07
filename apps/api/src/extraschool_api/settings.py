@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     environment: Environment = "local"
     debug: bool = False
 
+    # --- error reporting (SH-005) -------------------------------------------
+    #: Sentry's address for this project. Empty is off, and off is the
+    #: default: see api/error_reporting.py for what is sent when it is on.
+    #: On Cloud Run it comes from Secret Manager (es-<env>-sentry-dsn).
+    sentry_dsn: str = ""
+    #: The commit this image was built from, baked in by the deploy so an
+    #: error report says which build it came from. Empty outside a deploy.
+    app_release: str = ""
+
     # --- identity -------------------------------------------------------
     secret_key: str = Field(min_length=16)
 

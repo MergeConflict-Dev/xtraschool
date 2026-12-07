@@ -274,6 +274,35 @@ Secret Manager so nobody ever handles it. That value does land in Terraform
 state — which is why the state bucket has uniform access, public access
 prevention and versioning, and why nobody downloads it.
 
+## Alerts and error reporting (SH-005)
+
+**Alerts** live in `env/monitoring.tf`: one when sign-in email fails (OTP
+codes, password resets) and one when the api answers more than four 5xx in
+five minutes. Both email `alert_emails`, the project mailbox by default.
+They are behind `enable_alerts`, off until the Terraform service account
+can create them:
+
+1. Apply `platform/` by hand. It now grants that account
+   `roles/monitoring.alertPolicyEditor` and `roles/logging.configWriter`.
+2. Set `enable_alerts = true` in `staging.tfvars` and push. CI applies it.
+
+The email channel sends a verification message the first time; somebody
+with the mailbox has to click it, or nothing arrives.
+
+**Sentry** is off everywhere until it has an address, and turning it on is a
+decision about children's data leaving India (see the README), not only a
+configuration step. Each app has its own switch:
+
+| App | Switch | Where |
+| --- | --- | --- |
+| api | `es-<env>-sentry-dsn` | Secret Manager, as above. Picked up by the next revision. |
+| portal | `PORTAL_SENTRY_DSN` | GitHub environment *variable* (not a secret: it is in the page). Also add the DSN's ingest host, by its full name, to `connect-src` in `apps/web/firebase.json` for both sites; the deploy refuses to build otherwise. |
+| examiner | `EXAMINER_SENTRY_DSN` | Read at runtime on the examiner's machine; whether the installer carries one is EX-013's decision. |
+
+What each sends is in `apps/api/src/extraschool_api/api/error_reporting.py`
+and `apps/web/src/errorReporting.ts`: errors with their stack, the path and
+the request id, and nothing that names a person.
+
 ## First administrator
 
 A new environment has no accounts, and every other account is made by an

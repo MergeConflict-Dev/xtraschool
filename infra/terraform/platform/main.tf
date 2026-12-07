@@ -307,6 +307,12 @@ locals {
     # does not exist at all; the apply rejected it.
     "roles/firebase.admin",
     "roles/monitoring.notificationChannelEditor",
+    # SH-005: the alert policies and the log-based metric they count, in
+    # env/monitoring.tf. configWriter is the narrowest role that can create
+    # a log-based metric; it also covers sinks and exclusions, which nothing
+    # here uses.
+    "roles/monitoring.alertPolicyEditor",
+    "roles/logging.configWriter",
   ]
 }
 

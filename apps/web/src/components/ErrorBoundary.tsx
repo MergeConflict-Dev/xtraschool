@@ -1,6 +1,8 @@
 import { Button } from '@extraschool/ui'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
+import { reportError } from '../errorReporting'
+
 interface Props {
   children: ReactNode
 }
@@ -28,9 +30,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    // console.error is what Sentry's browser SDK hooks when it lands
-    // (SH-005). Until then this is the only record that it happened.
+    // React catches a render error before the browser's global handler
+    // can, so it is reported here or not at all (SH-005).
     console.error('Unhandled error in the portal', error, info.componentStack)
+    reportError('render', error)
   }
 
   override render(): ReactNode {
