@@ -1868,6 +1868,21 @@
         "title": "Envelope[SignedIn]",
         "type": "object"
       },
+      "Envelope_SpellBeeSettingsOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SpellBeeSettingsOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[SpellBeeSettingsOut]",
+        "type": "object"
+      },
       "Envelope_StudentUploadOut_": {
         "properties": {
           "data": {
@@ -5704,6 +5719,40 @@
           "csrf_token"
         ],
         "title": "SignedIn",
+        "type": "object"
+      },
+      "SpellBeeSettingsIn": {
+        "properties": {
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            },
+            "minItems": 1,
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scopes"
+        ],
+        "title": "SpellBeeSettingsIn",
+        "type": "object"
+      },
+      "SpellBeeSettingsOut": {
+        "description": "Never empty. See services/settings_store.py for why an absent row is both.",
+        "properties": {
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/Scope"
+            },
+            "title": "Scopes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scopes"
+        ],
+        "title": "SpellBeeSettingsOut",
         "type": "object"
       },
       "StartRunIn": {
@@ -13319,6 +13368,56 @@
         ]
       }
     },
+    "/api/examiner/settings": {
+      "get": {
+        "description": "The same row the portal's Configure panel writes.\n\nBearer, not the session cookie: this is called from a laptop in a\nschool hall, before the setup screen and before every next student.\nHolding a valid examiner token is the whole check -- there is no\nper-installation scoping to apply, and refusing a signed-in examiner\nthe list of contests they may run would leave them a screen with no\nbuttons and no explanation.",
+        "operationId": "get_examiner_settings",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SpellBeeSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "What this installation lets an examiner run",
+        "tags": [
+          "spellbee"
+        ]
+      }
+    },
     "/api/examiner/sync": {
       "get": {
         "description": "Everything that changed after `since`, oldest first.",
@@ -13450,6 +13549,67 @@
         "summary": "Sync Status",
         "tags": [
           "spellbee"
+        ]
+      }
+    },
+    "/api/settings/spellbee": {
+      "get": {
+        "operationId": "get_spellbee_settings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SpellBeeSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Which Spell Bee scopes an examiner may run",
+        "tags": [
+          "settings"
+        ]
+      },
+      "put": {
+        "description": "Change them, and write a line saying who did.\n\nDuplicates in the list are harmless and collapse; an empty list cannot\nreach here (`min_length=1`), and is refused again below in case that\nconstraint is ever loosened without this being reconsidered.",
+        "operationId": "put_spellbee_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpellBeeSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SpellBeeSettingsOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose which Spell Bee scopes an examiner may run",
+        "tags": [
+          "settings"
         ]
       }
     },
@@ -14876,6 +15036,10 @@
     {
       "description": "Users, roles and grants.",
       "name": "users"
+    },
+    {
+      "description": "Decisions made in the portal for everybody.",
+      "name": "settings"
     },
     {
       "description": "Words, audio, examiner devices, sessions.",

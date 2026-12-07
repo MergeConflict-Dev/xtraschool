@@ -44,6 +44,9 @@ from extraschool_api.routers import (
     users,
     words,
 )
+from extraschool_api.routers import (
+    settings as app_settings,
+)
 
 # Imported for the side effect of registering their @task handlers. A
 # handler that nothing imports is a 404 from the queue, which Cloud Tasks
@@ -64,6 +67,10 @@ OPENAPI_TAGS = [
     {"name": "health", "description": "Liveness and readiness."},
     {"name": "auth", "description": "Sign in, sessions, OTP."},
     {"name": "users", "description": "Users, roles and grants."},
+    # Its own namespace rather than part of spellbee: the one setting here
+    # today is a Spell Bee one, but the table and the permission are the
+    # platform's, and the second setting will not be about words.
+    {"name": "settings", "description": "Decisions made in the portal for everybody."},
     {"name": "spellbee", "description": "Words, audio, examiner devices, sessions."},
     {"name": "evaluation", "description": "Evaluations, entries, scoring, results."},
 ]
@@ -202,6 +209,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dashboard.router, prefix=settings.api_prefix)
     app.include_router(users.router, prefix=settings.api_prefix)
     app.include_router(words.router, prefix=settings.api_prefix)
+    app.include_router(app_settings.router, prefix=settings.api_prefix)
+    # The desktop app's bearer-authenticated read of the same value.
+    app.include_router(app_settings.examiner_router, prefix=settings.api_prefix)
     # Not in the OpenAPI schema: Cloud Tasks calls this, never a browser.
     app.include_router(tasks.router, prefix=settings.api_prefix)
 

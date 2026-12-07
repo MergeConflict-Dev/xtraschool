@@ -86,6 +86,14 @@ class Permission(StrEnum):
     RESULTS_READ = "results:read"
     RESULTS_EXPORT = "results:export"
 
+    # --- the platform's own settings
+    #: Change what the portal has decided for everybody: today, which Spell
+    #: Bee scopes an examiner may run. Its own permission rather than part
+    #: of WORDS_WRITE, because "may edit the word list" and "decides which
+    #: contests happen" are not the same right -- an Organiser holds the
+    #: first to prepare a contest and must not hold the second.
+    SETTINGS_WRITE = "settings:write"
+
     # --- spell bee
     WORDS_READ = "words:read"
     WORDS_WRITE = "words:write"
@@ -144,6 +152,7 @@ _ADMIN: frozenset[Permission] = _ORGANISER | {
     Permission.USERS_WRITE,
     Permission.AUDIT_READ,
     Permission.EVALUATIONS_DELETE,
+    Permission.SETTINGS_WRITE,
 }
 
 #: An Examiner is the desktop app, and nothing else. DEVELOPMENT.md 3.3:

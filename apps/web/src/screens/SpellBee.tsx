@@ -4,8 +4,10 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 
 import { errorMessage } from '../api/client'
+import { useCurrentSession } from '../auth/session'
 import { AddWord } from '../spellbee/AddWord'
 import { AudioProgress } from '../spellbee/AudioProgress'
+import { ConfigureScopes } from '../spellbee/ConfigureScopes'
 import { EditWord } from '../spellbee/EditWord'
 import { ImportWords } from '../spellbee/ImportWords'
 import { PAGE_SIZE, useWordFilters } from '../spellbee/filters'
@@ -52,6 +54,7 @@ function Stat({
 
 /** DESIGN.md 3.11. The word list the examiner app syncs from. */
 export function SpellBee() {
+  const { role } = useCurrentSession()
   const { filters, setFilter, reset, isFiltered } = useWordFilters()
   const words = useWords(filters)
   const stats = useWordStats(filters)
@@ -65,6 +68,7 @@ export function SpellBee() {
   const [editing, setEditing] = useState<WordOut | null>(null)
   const [removing, setRemoving] = useState<WordOut | null>(null)
   const [importing, setImporting] = useState(false)
+  const [configuring, setConfiguring] = useState(false)
 
   const rows = words.data?.data ?? []
   const total = words.data?.meta?.total ?? 0
@@ -144,6 +148,20 @@ export function SpellBee() {
             <Link className="es-btn es-hero__btn" to="/spell-bee/sessions">
               Sessions
             </Link>
+            {/* Admin only, because only an Admin may save it (SETTINGS_WRITE).
+                An Organiser owns the word list; which contests run at all is
+                the platform's decision, not a contest's -- and a button that
+                opens a panel whose Save always answers 403 is worse than no
+                button. */}
+            {role === 'admin' && (
+              <button
+                type="button"
+                className="es-btn es-hero__btn"
+                onClick={() => setConfiguring(true)}
+              >
+                Configure
+              </button>
+            )}
             {/* Last and filled: the only one of the three that changes the
               word list, and the only one worth finding without looking. */}
             <Button variant="primary" onClick={() => setImporting(true)}>
@@ -226,6 +244,8 @@ export function SpellBee() {
           )}
         </>
       )}
+
+      <ConfigureScopes open={configuring} onClose={() => setConfiguring(false)} />
 
       <EditWord word={editing} onClose={() => setEditing(null)} />
       <ImportWords open={importing} onClose={() => setImporting(false)} />
