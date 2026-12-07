@@ -3574,29 +3574,6 @@ a.es-reconcile__figure:hover {
   background: var(--panel);
 }
 
-.es-hc__ring {
-  --share: 0%;
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: conic-gradient(var(--green) var(--share), var(--sunk) 0);
-}
-
-.es-hc__ring span {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--panel);
-  font-size: 15px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
 .es-hc__figures {
   display: flex;
   flex-wrap: wrap;

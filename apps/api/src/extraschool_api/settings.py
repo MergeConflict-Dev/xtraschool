@@ -127,6 +127,9 @@ class Settings(BaseSettings):
     #: safety net, not a quote: the quote is the estimate shown before the
     #: run starts.
     scoring_run_cap_usd: Decimal = Field(default=Decimal("50"), ge=0)
+    #: Rupees to the US dollar. The model is priced in dollars; the screens
+    #: show the quote and the spend in rupees at this rate.
+    inr_per_usd: Decimal = Field(default=Decimal("88"), gt=0)
     #: How long one call to Gemini may take before it is abandoned and
     #: retried. With two retries and their waits, one sheet's worst case is
     #: about 3 x this + 8 s, and a chunk's is that times

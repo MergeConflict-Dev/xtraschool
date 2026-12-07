@@ -5,6 +5,8 @@ POST /evaluations/{id}/evaluate                     start a run (pending or stal
 GET  /evaluations/{id}/runs/{run_id}                one run's progress
 POST /evaluations/{id}/runs/{run_id}/stop           stop it after the sheet in hand
 GET  /evaluations/{id}/evaluate/entries             "Check a student": find a submission
+GET  /evaluations/{id}/evaluate/options             what its filters can be set to
+POST /evaluations/{id}/evaluate/remove              remove the marks, back to pending
 POST /evaluations/{id}/entries/{entry_id}/evaluate  mark one submission now
 
 `?folder=` scopes the counts and a run to one folder's subtree; `?batch=`
@@ -19,7 +21,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from extraschool_api.api.deps import ObjectStoreDep, Principal, TaskQueueDep, require
 from extraschool_api.api.envelope import Envelope, Page, PageMeta, envelope
@@ -48,12 +50,16 @@ def _rid(request: Request) -> str | None:
 
 
 class CountsOut(BaseModel):
+    """Each submission counted once: the five add up to `entries`."""
+
     entries: int
     pending: int
     scored: int
     stale: int
     no_paper: int
     duplicate: int
+    #: Pending or stale, but in the list of the run that is going.
+    waiting: int
 
 
 class EstimateOut(BaseModel):
@@ -157,6 +163,8 @@ class EvaluateOut(BaseModel):
     #: True while the stand-in scorer is marking: the marks are made up.
     stand_in: bool
     cap_usd: Decimal
+    #: Rupees to the dollar, for showing the quotes and spend in rupees.
+    inr_per_usd: Decimal
     #: Newest first; the first is the one going, when one is.
     runs: list[RunOut]
 
@@ -175,13 +183,36 @@ class EntryScoreOut(BaseModel):
     class_label: str
     school: str
     sheets: int
-    state: service.State
+    state: service.Shown
     paper: str | None
     out_of: int | None
     total: Decimal | None
     flags: list[str]
     #: The paper version the shown total was marked on.
     marked_version: int | None
+    #: Decided on in Human check, so its marks cannot be removed here.
+    checked: bool
+
+
+class SectionOut(BaseModel):
+    rubric_id: uuid.UUID
+    name: str
+
+
+class EntryOptionsOut(BaseModel):
+    sections: list[SectionOut]
+    #: The states the students come from.
+    regions: list[str]
+    schools: list[str]
+
+
+class RemoveMarksIn(BaseModel):
+    entry_ids: list[uuid.UUID] = Field(min_length=1, max_length=service.MAX_REMOVE)
+
+
+class RemovedOut(BaseModel):
+    #: How many had marks, and now have none.
+    count: int
 
 
 class ScoredOut(BaseModel):
@@ -225,7 +256,15 @@ async def evaluate_overview(
     counts = found.counts
     return envelope(
         EvaluateOut(
-            counts=CountsOut(entries=sum(counts.values()), **counts),
+            counts=CountsOut(
+                entries=sum(counts.values()),
+                pending=counts["pending"] - found.waiting.get("pending", 0),
+                scored=counts["scored"],
+                stale=counts["stale"] - found.waiting.get("stale", 0),
+                no_paper=counts["no_paper"],
+                duplicate=counts["duplicate"],
+                waiting=sum(found.waiting.values()),
+            ),
             batch_size=found.batch_size,
             batch_sizes=list(service.BATCH_SIZES),
             pending=_quote(found.pending),
@@ -235,6 +274,7 @@ async def evaluate_overview(
             model=found.model,
             stand_in=found.stand_in,
             cap_usd=found.cap_usd,
+            inr_per_usd=settings.inr_per_usd,
             runs=[RunOut.of(run, settings.scoring_stall_s) for run in found.runs],
         ),
         _rid(request),
@@ -307,12 +347,27 @@ async def list_entry_scores(
     session: SessionDep,
     _: ReadDep,
     q: Annotated[str | None, Query(max_length=100)] = None,
-    state: service.State | None = None,
+    state: service.Shown | None = None,
     folder: FolderQuery = None,
+    section: uuid.UUID | None = None,
+    region: Annotated[str | None, Query(max_length=100)] = None,
+    school: Annotated[str | None, Query(max_length=300)] = None,
+    sort: service.Sort = "name",
     page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=max(service.PAGE_SIZES))] = service.PAGE_SIZE,
 ) -> Page[EntryScoreOut]:
     rows, total = await service.entries(
-        session, evaluation_id, q=q, state=state, folder_id=folder, page=page
+        session,
+        evaluation_id,
+        q=q,
+        state=state,
+        folder_id=folder,
+        section=section,
+        region=region,
+        school=school,
+        sort=sort,
+        page=page,
+        page_size=page_size,
     )
     return Page[EntryScoreOut](
         data=[
@@ -329,12 +384,13 @@ async def list_entry_scores(
                 total=r.total,
                 flags=r.flags,
                 marked_version=r.marked_version,
+                checked=r.checked,
             )
             for r in rows
         ],
         meta=PageMeta(
             request_id=_rid(request),
-            has_more=(page - 1) * service.PAGE_SIZE + len(rows) < total,
+            has_more=(page - 1) * page_size + len(rows) < total,
             total=total,
         ),
     )
@@ -362,3 +418,41 @@ async def evaluate_entry(
         ),
         _rid(request),
     )
+
+
+@router.get(
+    "/evaluate/options",
+    summary="What the Check a student filters can be set to",
+    response_model=Envelope[EntryOptionsOut],
+)
+async def entry_score_options(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    session: SessionDep,
+    _: ReadDep,
+) -> Envelope[EntryOptionsOut]:
+    found = await service.entry_options(session, evaluation_id)
+    return envelope(
+        EntryOptionsOut(
+            sections=[SectionOut(rubric_id=s.rubric_id, name=s.name) for s in found.sections],
+            regions=found.regions,
+            schools=found.schools,
+        ),
+        _rid(request),
+    )
+
+
+@router.post(
+    "/evaluate/remove",
+    summary="Remove the marks, so the submissions are pending again",
+    response_model=Envelope[RemovedOut],
+)
+async def remove_marks(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    body: RemoveMarksIn,
+    session: SessionDep,
+    _: RunDep,
+) -> Envelope[RemovedOut]:
+    count = await service.remove_marks(session, evaluation_id, body.entry_ids)
+    return envelope(RemovedOut(count=count), _rid(request))

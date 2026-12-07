@@ -19,21 +19,14 @@ import {
   toast,
 } from '@extraschool/ui'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  type CSSProperties,
-  type MutableRefObject,
-  type RefObject,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { type MutableRefObject, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { ContestPage } from '../evaluations/ContestPage'
 import { Compare, type Pair, type Slot } from '../evaluations/HumanCheckCompare'
+import { ordinal } from '../evaluations/MarkBreakdown'
 import { ENTRIES_KEY, useEntry } from '../evaluations/useEntries'
 import {
   type QueueQuery,
@@ -139,8 +132,8 @@ function Body({ contest }: { contest: EvaluationOut }) {
 
   return (
     <>
-      <RuleCard data={data} evaluationId={contest.id} mayRule={mayRule} />
       <Progress data={data} evaluationId={contest.id} mayCheck={mayCheck} />
+      <RuleCard data={data} evaluationId={contest.id} mayRule={mayRule} />
       <Workspace evaluationId={contest.id} data={data} mayCheck={mayCheck} />
     </>
   )
@@ -153,9 +146,9 @@ function describeRule(rule: RuleIn): string {
   if (rule.top_n > 0) parts.push(`the top ${N.format(rule.top_n)} in ${SCOPE[rule.top_scope]}`)
   if (rule.include_flagged) parts.push('everything the AI flagged')
   if (rule.sample_pct > 0) parts.push(`a ${rule.sample_pct}% sample of the rest`)
-  if (parts.length === 0) return 'Nobody is checked: every mark is the AI’s.'
+  if (parts.length === 0) return 'nobody. Every mark is the AI’s.'
   const last = parts.pop()
-  return `A person checks ${parts.length ? `${parts.join(', ')} and ${last}` : last}.`
+  return `${parts.length ? `${parts.join(', ')} and ${last}` : last}.`
 }
 
 function RuleCard({
@@ -205,10 +198,9 @@ function RuleCard({
   return (
     <Card className="es-hc__rule">
       <div className="es-hc__ruleHead">
-        <div>
-          <h2 className="es-panelHeading">Who gets checked</h2>
-          <p className="es-muted">{describeRule(data.rule)}</p>
-        </div>
+        <p className="es-hc__ruleLine">
+          <strong>Who gets checked:</strong> {describeRule(data.rule)}
+        </p>
         {mayRule && !editing && (
           <Button size="sm" variant="soft" onClick={begin}>
             Change
@@ -292,20 +284,12 @@ function Progress({
   return (
     <>
       <div className="es-hc__progress">
-        <div
-          className="es-hc__ring"
-          role="img"
-          aria-label={`${N.format(looked)} of ${N.format(summary.in_check)} checked`}
-          style={{ '--share': `${share}%` } as CSSProperties}
-        >
-          <span>{share}%</span>
-        </div>
         <dl className="es-hc__figures">
           <div>
             <dt>In the check</dt>
             <dd>{N.format(summary.in_check)}</dd>
           </div>
-          <div data-tone={summary.to_check > 0 ? 'warn' : 'good'}>
+          <div data-tone={summary.to_check > 0 ? 'warn' : undefined}>
             <dt>To check</dt>
             <dd>{N.format(summary.to_check)}</dd>
           </div>
@@ -313,11 +297,24 @@ function Progress({
             <dt>Checked</dt>
             <dd>{N.format(summary.checked)}</dd>
           </div>
-          <div data-tone={summary.flagged > 0 ? 'warn' : undefined}>
+          <div data-tone={summary.flagged > 0 ? 'bad' : undefined}>
             <dt>For the organiser</dt>
             <dd>{N.format(summary.flagged)}</dd>
           </div>
         </dl>
+        <div className="es-hc__bar">
+          <div
+            className="es-hc__barTrack"
+            role="progressbar"
+            aria-label="Checked so far"
+            aria-valuemin={0}
+            aria-valuemax={summary.in_check}
+            aria-valuenow={looked}
+          >
+            <span style={{ width: `${share}%` }} />
+          </div>
+          <span className="es-hc__barLabel">{share}% checked</span>
+        </div>
         <div className="es-hc__rest">
           <p className="es-muted">
             {summary.outside > 0
@@ -385,14 +382,17 @@ function Workspace({
   mayCheck: boolean
 }) {
   // Results opens a sheet here with ?entry=: show it, whatever its state.
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const asked = params.get('entry')
+  // Evaluate's "Check this batch" opens it with ?run=: that batch only.
+  const batch = params.get('run')
   const [query, setQuery] = useState<QueueQuery>({
     show: asked ? 'all' : 'to_check',
     why: null,
     q: '',
     sort: 'score',
     page: 1,
+    run: batch,
   })
   const queue = useQueue(evaluationId, query)
   const cards = useMemo(() => queue.data?.data ?? [], [queue.data])
@@ -495,53 +495,94 @@ function Workspace({
 
   return (
     <>
-      <div className="es-viewSwitch es-hc__modes" role="tablist" aria-label="View">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === 'one'}
-          onClick={() => setView('one')}
-        >
-          One at a time
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={view === 'compare'}
-          onClick={() => {
-            if (view !== 'compare') startCompare()
-          }}
-        >
-          Compare two
-        </button>
+      {query.run && (
+        <p className="es-hc__batch" role="status">
+          <span>
+            <strong>One batch.</strong> Showing the picks for the human check among the submissions
+            that batch marked.
+          </span>
+          <button
+            type="button"
+            className="es-linkBtn"
+            onClick={() => {
+              set({ run: null })
+              setParams(
+                (before) => {
+                  const next = new URLSearchParams(before)
+                  next.delete('run')
+                  return next
+                },
+                { replace: true },
+              )
+            }}
+          >
+            Show every batch
+          </button>
+        </p>
+      )}
+      <div className="es-hc__modeBar">
+        <div className="es-viewSwitch es-hc__modes" role="tablist" aria-label="View">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'one'}
+            onClick={() => setView('one')}
+          >
+            One at a time
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'compare'}
+            onClick={() => {
+              if (view !== 'compare') startCompare()
+            }}
+          >
+            Compare two
+          </button>
+        </div>
+        <div className="es-hc__modeSide">
+          <span className="es-muted">
+            <strong>{N.format(data.summary.to_check)}</strong> still to check
+          </span>
+          {mayCheck && data.summary.acceptable > 0 && (
+            <Button
+              size="sm"
+              variant="primary"
+              className="es-hc__acceptAll"
+              onClick={() => setAcceptingAll(true)}
+            >
+              ✓ Accept AI marks for all
+            </Button>
+          )}
+        </div>
       </div>
       <div className="es-hc" data-view={view}>
         <Card flush className="es-hc__queue">
           <div className="es-hc__queueTools">
             <div className="es-people__search es-hc__search">
-              {' '}
               <SearchBox
                 value={query.q}
                 onSearch={(q) => set({ q })}
-                placeholder="Name, REG NO or school"
+                placeholder="Name, reg no or school"
               />
-            </div>
-            <div className="es-viewSwitch es-hc__shows" role="tablist" aria-label="Show">
-              {SHOWS.map((s) => (
-                <button
-                  key={s.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={query.show === s.key}
-                  onClick={() => set({ show: s.key })}
-                >
-                  {s.label} <span className="es-hc__count">{N.format(s.count(data.summary))}</span>
-                </button>
-              ))}
             </div>
             <div className="es-hc__selects">
               <Select
+                label="Show"
+                labelHidden
+                value={query.show}
+                onChange={(event) => set({ show: event.target.value as Show })}
+              >
+                {SHOWS.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.label} ({N.format(s.count(data.summary))})
+                  </option>
+                ))}
+              </Select>
+              <Select
                 label="Why"
+                labelHidden
                 value={query.why ?? ''}
                 onChange={(event) => set({ why: (event.target.value || null) as Why | null })}
               >
@@ -552,19 +593,15 @@ function Workspace({
               </Select>
               <Select
                 label="Sort"
+                labelHidden
                 value={query.sort}
                 onChange={(event) => set({ sort: event.target.value as Sort })}
               >
-                <option value="score">Highest marks first</option>
+                <option value="score">Highest marks</option>
                 <option value="name">Name</option>
                 <option value="school">School</option>
               </Select>
             </div>
-            {mayCheck && data.summary.acceptable > 0 && (
-              <Button size="sm" variant="soft" onClick={() => setAcceptingAll(true)}>
-                Accept all AI marks · {N.format(data.summary.acceptable)}
-              </Button>
-            )}
           </div>
 
           {queue.isError ? (
@@ -629,6 +666,8 @@ function Workspace({
             acceptRef={acceptRef}
             onDecided={advance}
             onStep={step}
+            position={index === -1 ? null : (query.page - 1) * PAGE_SIZE + index + 1}
+            total={total}
           />
         ) : (
           <Card className="es-hc__nothing">
@@ -664,14 +703,10 @@ function Workspace({
   )
 }
 
+/** Why it is in the check besides its rank, which the panel says in words. */
 function WhyChips({ card }: { card: CardOut }) {
   return (
     <>
-      {card.why.includes('top') && (
-        <Pill tone="gold" className="es-hc__chip">
-          #{card.rank} in {card.rank_in}
-        </Pill>
-      )}
       {card.why.includes('ai_flag') &&
         card.ai_flags.map((flag) => (
           <Pill key={flag} tone="danger" className="es-hc__chip">
@@ -726,16 +761,23 @@ function QueueCard({
       <span className="es-muted es-hc__meta">
         <span className="es-mono">{card.reg_no}</span> · {card.class_label} · {card.school}
       </span>
-      <span className="es-hc__chips">
-        <Pill tone={status.tone} className="es-hc__chip">
+      <span className="es-hc__line">
+        <span className="es-hc__state" data-status={card.status}>
           {status.label}
-        </Pill>
-        {changed && (
-          <Pill tone="accent" className="es-hc__chip">
-            AI gave {mark(card.ai_total)}
-          </Pill>
+        </span>
+        {card.why.includes('top') && (
+          <span>
+            {ordinal(card.rank)} in {card.rank_in}
+          </span>
         )}
-        <WhyChips card={card} />
+        {card.why.includes('ai_flag') &&
+          card.ai_flags.map((flag) => (
+            <span key={flag} className="es-hc__aiFlag">
+              AI: {FLAGS[flag] ?? flag}
+            </span>
+          ))}
+        {card.why.includes('sample') && <span>Sample</span>}
+        {changed && <span className="es-hc__changed">AI gave {mark(card.ai_total)}</span>}
       </span>
     </button>
   )
@@ -751,6 +793,8 @@ function Opened({
   acceptRef,
   onDecided,
   onStep,
+  position,
+  total,
 }: {
   evaluationId: string
   entryId: string
@@ -759,12 +803,20 @@ function Opened({
   acceptRef: MutableRefObject<() => void>
   onDecided: () => void
   onStep: (by: 1 | -1) => void
+  position: number | null
+  total: number
 }) {
   const review = useReview(evaluationId, entryId)
   const found = review.data?.data
   return (
     <>
-      <Stage evaluationId={evaluationId} entryId={entryId} onStep={onStep} />
+      <Stage
+        evaluationId={evaluationId}
+        entryId={entryId}
+        onStep={onStep}
+        position={position}
+        total={total}
+      />
       <Card className="es-hc__panel">
         {review.isError ? (
           <p className="es-notice" role="alert">
@@ -794,10 +846,15 @@ function Stage({
   evaluationId,
   entryId,
   onStep,
+  position,
+  total,
 }: {
   evaluationId: string
   entryId: string
   onStep: (by: 1 | -1) => void
+  /** Where the open submission is in the list, counted from 1. */
+  position: number | null
+  total: number
 }) {
   const entry = useEntry(evaluationId, entryId)
   const pages = entry.data?.data.pages ?? []
@@ -814,12 +871,22 @@ function Stage({
             size="sm"
             variant="ghost"
             aria-label="Previous submission"
+            disabled={position === 1}
             onClick={() => onStep(-1)}
           >
-            ‹ Prev
+            ‹
           </Button>
-          <Button size="sm" variant="ghost" aria-label="Next submission" onClick={() => onStep(1)}>
-            Next ›
+          <span className="es-hc__position" aria-live="polite">
+            {position === null ? '—' : N.format(position)} of {N.format(total)}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="Next submission"
+            disabled={position === total}
+            onClick={() => onStep(1)}
+          >
+            ›
           </Button>
         </div>
         {pages.length > 1 && (
@@ -987,26 +1054,25 @@ function Marks({
             <span className="es-mono">{card.reg_no}</span> · {card.class_label} · {card.school}
           </p>
         </div>
-        <Pill tone={status.tone}>{status.label}</Pill>
+        <span className="es-hc__state" data-status={card.status}>
+          {status.label}
+        </span>
       </header>
       <p className="es-hc__chips">
         <span className="es-hc__rank">
-          AI rank #{card.rank} in {card.rank_in}
+          AI rank: {ordinal(card.rank)} in {card.rank_in}
         </span>
         <WhyChips card={card} />
       </p>
 
-      {review.note && (
-        <div className="es-hc__observation">
-          <p>{review.note}</p>
-          <p className="es-muted">
-            {review.confidence !== null && (
-              <>Confidence {Math.round(review.confidence * 100)}% · </>
-            )}
-            {review.model} · {review.paper}, version {review.version}
-          </p>
-        </div>
-      )}
+      <div className="es-hc__observation">
+        <h3>What the AI said</h3>
+        <p>{review.note || 'No note on the sheet as a whole.'}</p>
+        <p className="es-muted">
+          {review.confidence !== null && <>Confidence {Math.round(review.confidence * 100)}% · </>}
+          {review.model} · {review.paper}, version {review.version}
+        </p>
+      </div>
 
       <table className="es-hc__table">
         <thead>
@@ -1017,9 +1083,6 @@ function Marks({
             </th>
             <th scope="col" className="es-runs__n">
               Final
-            </th>
-            <th scope="col" className="es-runs__n">
-              Max
             </th>
           </tr>
         </thead>
@@ -1032,23 +1095,25 @@ function Marks({
               </th>
               <td className="es-runs__n">{mark(c.ai_mark)}</td>
               <td className="es-runs__n">
-                {mayCheck ? (
-                  <NumericInput
-                    label={`Final mark for ${c.name}`}
-                    labelHidden
-                    compact
-                    value={marks[c.key] ?? ''}
-                    onValueChange={(value) => setMarks((m) => ({ ...m, [c.key]: value }))}
-                    min={0}
-                    max={c.max}
-                    decimals={1}
-                    fieldClassName="es-hc__mark"
-                  />
-                ) : (
-                  mark(c.final_mark)
-                )}
+                <span className="es-hc__final">
+                  {mayCheck ? (
+                    <NumericInput
+                      label={`Final mark for ${c.name}`}
+                      labelHidden
+                      compact
+                      value={marks[c.key] ?? ''}
+                      onValueChange={(value) => setMarks((m) => ({ ...m, [c.key]: value }))}
+                      min={0}
+                      max={c.max}
+                      decimals={1}
+                      fieldClassName="es-hc__mark"
+                    />
+                  ) : (
+                    mark(c.final_mark)
+                  )}
+                  <span className="es-muted es-hc__max"> / {c.max}</span>
+                </span>
               </td>
-              <td className="es-runs__n es-muted">{c.max}</td>
             </tr>
           ))}
         </tbody>
@@ -1058,8 +1123,8 @@ function Marks({
             <td className="es-runs__n">{mark(card.ai_total)}</td>
             <td className="es-runs__n">
               <strong>{mark(finalTotal)}</strong>
+              <span className="es-muted es-hc__max"> / {card.out_of}</span>
             </td>
-            <td className="es-runs__n es-muted">{card.out_of}</td>
           </tr>
         </tfoot>
       </table>

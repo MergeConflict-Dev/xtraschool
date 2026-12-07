@@ -157,15 +157,18 @@ function render(
 describe('human check (PT-025)', () => {
   it('says who gets checked and opens the first card', async () => {
     render()
-    expect(
-      await screen.findByText(
-        'A person checks the top 10 in each class, everything the AI flagged and a 5% sample of the rest.',
-      ),
-    ).toBeVisible()
+    expect((await screen.findByText('Who gets checked:')).closest('p')).toHaveTextContent(
+      'Who gets checked: the top 10 in each class, everything the AI flagged and a 5% sample of the rest.',
+    )
     expect(await screen.findByRole('heading', { name: 'DHANISH A' })).toBeVisible()
-    expect(screen.getByText('AI rank #1 in Class I')).toBeVisible()
+    expect(screen.getByText('AI rank: 1st in Class I')).toBeVisible()
     expect(screen.getByText(/Confidence 82%/)).toBeVisible()
-    expect(screen.getByRole('img', { name: '2 of 30 checked' })).toBeVisible()
+    expect(screen.getByRole('progressbar', { name: 'Checked so far' })).toHaveAttribute(
+      'aria-valuenow',
+      '2',
+    )
+    expect(screen.getByText('7% checked')).toBeVisible()
+    expect(screen.getByText(/of 1$/)).toHaveTextContent('1 of 1')
     expect(await screen.findByRole('img', { name: 'Sheet 1 of DHANISH A' })).toBeVisible()
   })
 
@@ -175,7 +178,9 @@ describe('human check (PT-025)', () => {
       meta: META,
     })
     render()
-    await userEvent.setup().click(await screen.findByRole('button', { name: /Accept AI marks/ }))
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: /^Accept AI marks A$/ }))
     await waitFor(() =>
       expect(accept).toHaveBeenCalledWith({
         evaluationId: 'e-1',
@@ -195,7 +200,7 @@ describe('human check (PT-025)', () => {
     await user.clear(colouring)
     await user.type(colouring, '1')
     expect(screen.getByText('−0.5 vs AI')).toBeVisible()
-    expect(screen.getByRole('button', { name: /Accept AI marks/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^Accept AI marks A$/ })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Save my marks' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -257,7 +262,7 @@ describe('human check (PT-025)', () => {
   it('is read-only for a viewer', async () => {
     render(aSummary(), { roles: ['viewer'] })
     expect(await screen.findByRole('heading', { name: 'DHANISH A' })).toBeVisible()
-    expect(screen.queryByRole('button', { name: /Accept AI marks/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Accept AI marks A$/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Change' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Confirm AI marks/ })).toBeNull()
   })
@@ -329,7 +334,7 @@ describe('compare two (PT-029)', () => {
     expect(within(colouring).getByText('1.5')).toHaveAttribute('data-lead', 'true')
     expect(within(colouring).getByText('1')).not.toHaveAttribute('data-lead')
     // Nothing is decided here.
-    expect(screen.queryByRole('button', { name: /Accept AI marks/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Accept AI marks A$/ })).toBeNull()
   })
 
   it('fills the chosen side from the list, and swaps when it is the other side', async () => {
@@ -361,7 +366,7 @@ describe('compare two (PT-029)', () => {
     await user.click(within(pane).getByRole('button', { name: 'Open to decide' }))
     expect(screen.queryByRole('region', { name: 'Compare two submissions' })).toBeNull()
     expect(await screen.findByRole('heading', { name: 'NILA S' })).toBeVisible()
-    expect(screen.getByRole('button', { name: /Accept AI marks/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Accept AI marks A$/ })).toBeVisible()
   })
 
   it('compares by share when the two are on different papers', async () => {

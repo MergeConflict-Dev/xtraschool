@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session as SyncSession
 
 from extraschool_api.api.deps import task_queue
+from extraschool_api.models.audit import AuditLine
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
 from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
 from extraschool_api.models.rubric import AiResult
@@ -217,8 +218,10 @@ class TestTheOverview:
             "stale": 0,
             "no_paper": 1,
             "duplicate": 0,
+            "waiting": 0,
         }
-        assert found["batch_size"] == 100
+        assert found["inr_per_usd"] == "88"
+        assert found["batch_size"] == 500
         assert found["pending"] == {
             "entries": 2,
             "sheets": 2,
@@ -547,3 +550,128 @@ class TestOneSubmission:
             f"/api/evaluations/{drawing.id}/evaluate/entries", params={"state": "pending"}
         )
         assert [r["student"] for r in pending.json()["data"]] == ["NILA S"]
+
+
+# ------------------------------------------------------- check a student
+
+
+async def _list(client: AsyncClient, contest: Evaluation, **params: Any) -> dict[str, Any]:
+    response = await client.get(f"/api/evaluations/{contest.id}/evaluate/entries", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _names(body: dict[str, Any]) -> list[str]:
+    return [row["student"] for row in body["data"]]
+
+
+class TestCheckAStudent:
+    async def test_a_running_batch_shows_as_waiting(
+        self, client: AsyncClient, app: FastAPI, drawing: Evaluation, three: Any
+    ) -> None:
+        app.dependency_overrides[task_queue] = HeldQueue
+        await _run(client, drawing)
+        found = await _overview(client, drawing)
+        assert (found["counts"]["pending"], found["counts"]["waiting"]) == (0, 2)
+        assert _names(await _list(client, drawing, state="waiting")) == ["DHANISH A", "NILA S"]
+        assert _names(await _list(client, drawing, state="pending")) == []
+
+    async def test_filters_sorts_and_pages(
+        self, client: AsyncClient, drawing: Evaluation, three: dict[str, uuid.UUID]
+    ) -> None:
+        await client.post(f"/api/evaluations/{drawing.id}/entries/{three['nila']}/evaluate")
+        options = (await client.get(f"/api/evaluations/{drawing.id}/evaluate/options")).json()[
+            "data"
+        ]
+        assert [s["name"] for s in options["sections"]] == ["Classes I-III"]
+        assert options["regions"] == ["TAMIL NADU"]
+        assert options["schools"] == ["ACHYUTA PUBLIC SCHOOL"]
+
+        section = options["sections"][0]["rubric_id"]
+        assert _names(await _list(client, drawing, section=section)) == ["DHANISH A", "NILA S"]
+        assert _names(await _list(client, drawing, sort="name_desc")) == [
+            "RIYA K",
+            "NILA S",
+            "DHANISH A",
+        ]
+        # Marked first, highest first; the unmarked after, by name.
+        assert _names(await _list(client, drawing, sort="marks_desc"))[0] == "NILA S"
+        assert _names(await _list(client, drawing, region="KERALA")) == []
+        assert _names(await _list(client, drawing, q="achyuta"))[:1] == ["DHANISH A"]
+        paged = await _list(client, drawing, page_size=2, page=2)
+        assert (_names(paged), paged["meta"]["total"], paged["meta"]["has_more"]) == (
+            ["RIYA K"],
+            3,
+            False,
+        )
+
+
+class TestRemovingMarks:
+    async def _remove(self, client: AsyncClient, contest: Evaluation, ids: list[uuid.UUID]) -> Any:
+        return await client.post(
+            f"/api/evaluations/{contest.id}/evaluate/remove",
+            json={"entry_ids": [str(i) for i in ids]},
+        )
+
+    async def test_puts_them_back_to_pending_and_notes_it(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+        db_session: AsyncSession,
+    ) -> None:
+        await _run(client, drawing)
+        response = await self._remove(client, drawing, [three["dhanish"], three["riya"]])
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["count"] == 1
+        assert await _results(db_session) == 1
+        assert _names(await _list(client, drawing, state="pending")) == ["DHANISH A"]
+
+        line = await db_session.scalar(select(AuditLine).where(AuditLine.action == "marks.removed"))
+        assert line is not None
+        assert (line.target, line.detail["submissions"]) == ("DHANISH A (ADW1001)", 1)
+
+    async def test_a_viewer_may_not(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+    ) -> None:
+        await _run(client, drawing)
+        await signed_in_as(Role.VIEWER)
+        assert (await self._remove(client, drawing, [three["nila"]])).status_code == 403
+
+    async def test_refused_while_a_run_is_going(
+        self, client: AsyncClient, app: FastAPI, drawing: Evaluation, three: Any
+    ) -> None:
+        app.dependency_overrides[task_queue] = HeldQueue
+        await _run(client, drawing)
+        response = await self._remove(client, drawing, [three["nila"]])
+        assert response.status_code == 409
+
+    async def test_refused_once_a_person_has_checked_it(
+        self, client: AsyncClient, drawing: Evaluation, three: dict[str, uuid.UUID]
+    ) -> None:
+        await _run(client, drawing)
+        review = await client.get(
+            f"/api/evaluations/{drawing.id}/human-check/entries/{three['nila']}"
+        )
+        result_id = review.json()["data"]["ai_result_id"]
+        accepted = await client.post(
+            f"/api/evaluations/{drawing.id}/entries/{three['nila']}/accept",
+            json={"ai_result_id": result_id},
+        )
+        assert accepted.status_code == 200, accepted.text
+        response = await self._remove(client, drawing, [three["nila"]])
+        assert response.status_code == 409
+        assert "NILA S was checked" in response.json()["detail"]
+
+    async def test_another_contests_submission_is_not_found(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: Any,
+    ) -> None:
+        response = await self._remove(client, drawing, [uuid.uuid4()])
+        assert response.status_code == 404

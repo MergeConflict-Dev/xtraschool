@@ -223,10 +223,19 @@ async def human_check_queue(
     q: Annotated[str | None, Query(max_length=100)] = None,
     sort: service.Sort = "score",
     folder: FolderQuery = None,
+    run: uuid.UUID | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> Page[CardOut]:
     cards, total = await service.queue(
-        session, evaluation_id, show=show, why=why, q=q, sort=sort, folder_id=folder, page=page
+        session,
+        evaluation_id,
+        show=show,
+        why=why,
+        q=q,
+        sort=sort,
+        folder_id=folder,
+        run_id=run,
+        page=page,
     )
     return Page[CardOut](
         data=[CardOut.of(card) for card in cards],
