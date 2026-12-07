@@ -33,7 +33,7 @@ import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, get_args
+from typing import Any, Literal, get_args
 
 import structlog
 from PIL import Image
@@ -146,12 +146,31 @@ def _paper(criteria: Sequence[CriterionAsk], context: ScoreContext, pages: int) 
     return "\n".join(lines)
 
 
+Thinking = Literal["off", "low", "medium", "high", "default"]
+
+#: Gemini 2.5 takes a token budget for its thinking; Gemini 3 takes a level,
+#: and cannot switch it off entirely -- "minimal" is its least.
+_BUDGETS: dict[str, int] = {"off": 0, "low": 1024, "medium": 8192, "high": 24576}
+_LEVELS: dict[str, str] = {"off": "MINIMAL", "low": "LOW", "medium": "MEDIUM", "high": "HIGH"}
+
+
+def _thinking(model: str, thinking: Thinking) -> dict[str, Any] | None:
+    """The `thinkingConfig` for this model, or None to leave it to the model."""
+    if thinking == "default":
+        return None
+    if model.startswith("gemini-2"):
+        return {"thinkingBudget": _BUDGETS[thinking]}
+    return {"thinkingLevel": _LEVELS[thinking]}
+
+
 def build_request(
     pages: Sequence[PageImage],
     criteria: Sequence[CriterionAsk],
     context: ScoreContext,
     *,
     image_px: int,
+    model: str = "",
+    thinking: Thinking = "off",
 ) -> dict[str, Any]:
     kind = "handwriting" if context.module == "handwriting" else "drawing"
     parts: list[dict[str, Any]] = [{"text": _paper(criteria, context, len(pages))}]
@@ -164,14 +183,18 @@ def build_request(
                 }
             }
         )
+    config: dict[str, Any] = {
+        "temperature": 0,
+        "responseMimeType": "application/json",
+        "responseSchema": _schema(criteria),
+    }
+    thinking_config = _thinking(model, thinking)
+    if thinking_config is not None:
+        config["thinkingConfig"] = thinking_config
     return {
         "systemInstruction": {"parts": [{"text": INSTRUCTIONS.format(kind=kind)}]},
         "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {
-            "temperature": 0,
-            "responseMimeType": "application/json",
-            "responseSchema": _schema(criteria),
-        },
+        "generationConfig": config,
     }
 
 
@@ -209,6 +232,7 @@ class GeminiScorer:
     price_output_per_m: Decimal = Decimal("0")
     image_px: int = 1024
     timeout_s: float = 60.0
+    thinking: Thinking = "off"
     name: str = "gemini"
     _credentials: Any = field(default=None, repr=False)
 
@@ -272,6 +296,17 @@ class GeminiScorer:
                     return payload
             except urllib.error.HTTPError as error:
                 detail = error.read()[:500].decode(errors="replace")
+                config = body.get("generationConfig", {})
+                if (
+                    error.code == 400
+                    and "thinking" in detail.lower()
+                    and "thinkingConfig" in config
+                ):
+                    # The model would not take the thinking setting: ask again
+                    # with the model's own, rather than fail every sheet.
+                    log.warning("gemini_thinking_refused", model=self.model, detail=detail[:200])
+                    config.pop("thinkingConfig")
+                    return self._post(body)
                 if error.code in RETRY_STATUS and attempt < len(RETRY_WAITS):
                     log.warning("gemini_retry", status=error.code, attempt=attempt + 1)
                     time.sleep(RETRY_WAITS[attempt])
@@ -300,7 +335,14 @@ class GeminiScorer:
         criteria: Sequence[CriterionAsk],
         context: ScoreContext,
     ) -> dict[str, Any]:
-        body = build_request(pages, criteria, context, image_px=self.image_px)
+        body = build_request(
+            pages,
+            criteria,
+            context,
+            image_px=self.image_px,
+            model=self.model,
+            thinking=self.thinking,
+        )
         started = time.monotonic()
         payload = self._post(body)
         reply = read_reply(payload)
@@ -308,6 +350,11 @@ class GeminiScorer:
         reply["_meta"] = {
             "model_version": payload.get("modelVersion") or self.model,
             "prompt_hash": PROMPT_HASH,
+            # So the quote is worked out only from marks made the same way;
+            # "default" if the model refused the setting.
+            "thinking": self.thinking
+            if "thinkingConfig" in body["generationConfig"]
+            else "default",
             "usage": usage,
             "cost_usd": str(self.cost(usage).quantize(Decimal("0.000001"))),
             "seconds": round(time.monotonic() - started, 2),

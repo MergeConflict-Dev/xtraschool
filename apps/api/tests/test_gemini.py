@@ -90,7 +90,7 @@ GOOD = {
 
 def _scorer(**kw: Any) -> GeminiScorer:
     return GeminiScorer(
-        model="gemini-test",
+        model=kw.pop("model", "gemini-test"),
         project="xtraschool-test",
         location=kw.pop("location", "asia-south1"),
         price_input_per_m=Decimal("1"),
@@ -120,6 +120,62 @@ class TestTheRequest:
         with Image.open(io.BytesIO(base64.b64decode(image["inlineData"]["data"]))) as sent:
             assert max(sent.size) == 1024
         assert "drawing competition" in body["systemInstruction"]["parts"][0]["text"]
+
+    @pytest.mark.parametrize(
+        ("model", "thinking", "expected"),
+        [
+            # Off by default: thinking is billed as output, the dearest tokens.
+            ("gemini-3.5-flash", "off", {"thinkingLevel": "MINIMAL"}),
+            ("gemini-3.5-flash", "high", {"thinkingLevel": "HIGH"}),
+            ("gemini-2.5-flash", "off", {"thinkingBudget": 0}),
+            ("gemini-3.5-flash", "default", None),
+        ],
+    )
+    def test_asks_for_as_little_thinking_as_set(
+        self, model: str, thinking: Any, expected: dict[str, Any] | None
+    ) -> None:
+        body = gemini.build_request(
+            [PageImage(_jpeg(), "image/jpeg")],
+            CRITERIA,
+            CONTEXT,
+            image_px=1024,
+            model=model,
+            thinking=thinking,
+        )
+        assert body["generationConfig"].get("thinkingConfig") == expected
+
+    def test_asks_again_without_it_if_the_model_refuses_the_thinking_setting(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        scorer = _scorer(model="gemini-3.5-flash")
+        monkeypatch.setattr(scorer, "_bearer", lambda: "token")
+        sent: list[dict[str, Any]] = []
+
+        def urlopen(request: Any, timeout: float) -> Any:
+            body = json.loads(request.data)
+            sent.append(body)
+            if "thinkingConfig" in body["generationConfig"]:
+                raise urllib.error.HTTPError(
+                    request.full_url,
+                    400,
+                    "bad",
+                    {},
+                    io.BytesIO(b"Unknown name thinkingLevel in thinking_config"),
+                )  # type: ignore[arg-type]
+            answer = _payload(
+                {
+                    "marks": [{"key": c.key, "mark": 1, "reason": "Fair."} for c in CRITERIA],
+                    "note": "Fair.",
+                    "confidence": 0.5,
+                    "flags": [],
+                }
+            )
+            return io.BytesIO(json.dumps(answer).encode())
+
+        monkeypatch.setattr(gemini.urllib.request, "urlopen", urlopen)
+        reply = scorer.score([PageImage(_jpeg(), "image/jpeg")], CRITERIA, CONTEXT)
+        assert len(sent) == 2
+        assert reply["_meta"]["thinking"] == "default"
 
     def test_the_global_region_has_its_own_host(self) -> None:
         assert _scorer().endpoint.startswith(
@@ -276,6 +332,9 @@ class TestARun:
             assert {Decimal(r["total"]) for r in rows} == {Decimal("2")}
             # And from now on a page is quoted at what it really cost.
             assert await runs.page_rate(db_session, scorer) == Decimal("0.004")
+            # Marks made with another thinking setting cost differently: not counted.
+            thinking = _scorer(thinking="high")
+            assert await runs.page_rate(db_session, thinking) == thinking.price_per_page
         finally:
             app.dependency_overrides.pop(evaluate_router.scorer, None)
 
