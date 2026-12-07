@@ -6,6 +6,7 @@ to it -- the migration comes back empty and the table is silently never
 created.
 """
 
+from extraschool_api.models.audit import AuditLine
 from extraschool_api.models.auth import LoginAttempt, PasswordResetToken, Session
 from extraschool_api.models.base import Base, Timestamped, UUIDPrimaryKey
 from extraschool_api.models.email import EmailLog, EmailStatus, EmailSuppression
@@ -34,6 +35,7 @@ from extraschool_api.models.word import Scope, Word
 
 __all__ = [
     "AiResult",
+    "AuditLine",
     "Base",
     "BatchStatus",
     "EmailLog",
