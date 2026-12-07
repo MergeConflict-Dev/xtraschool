@@ -44,6 +44,7 @@ from extraschool_api.api.pagination import (
 )
 from extraschool_api.models.word import Scope, Word
 from extraschool_api.repositories import words as repo
+from extraschool_api.services import audit
 from extraschool_api.services import word_sheets as sheets
 from extraschool_api.services.storage import word_audio_url
 from extraschool_api.services.tasks import TaskQueue
@@ -189,6 +190,21 @@ async def get_word(session: AsyncSession, word_id: uuid.UUID) -> Word:
     return row
 
 
+def _named(word: str, class_number: int | None) -> str:
+    """How an audit line names a word: "NECESSARY (Class 6)"."""
+    return word if class_number is None else f"{word} (Class {class_number})"
+
+
+#: A meaning is a sentence; an audit line keeps enough of it to recognise.
+_AUDIT_TEXT = 160
+
+
+def _short(value: Any) -> Any:
+    if isinstance(value, str) and len(value) > _AUDIT_TEXT:
+        return value[: _AUDIT_TEXT - 1] + "…"
+    return value
+
+
 async def create_word(
     session: AsyncSession,
     *,
@@ -215,6 +231,14 @@ async def create_word(
         level=level,
         scope=scope,
         class_number=class_number,
+    )
+    audit.note(
+        session,
+        "word.added",
+        evaluation_id=None,
+        target=_named(row.word, row.class_number),
+        level=row.level,
+        scope=row.scope,
     )
     await session.commit()
     # After the commit, never before: a job for a word the database never
@@ -286,6 +310,18 @@ async def update_word(
     actual = {field: value for field, value in changes.items() if getattr(row, field) != value}
     if not actual:
         return row
+
+    # Before the audio fields join `actual` below: those are bookkeeping, and
+    # the line is about what the person edited.
+    audit.note(
+        session,
+        "word.edited",
+        evaluation_id=None,
+        target=_named(row.word, row.class_number),
+        changed={
+            field: [_short(getattr(row, field)), _short(value)] for field, value in actual.items()
+        },
+    )
 
     # A corrected spelling makes the stored recording wrong, and a wrong
     # recording is worse than none: the examiner's Indian voice would say
@@ -393,6 +429,12 @@ async def delete_word(session: AsyncSession, word_id: uuid.UUID) -> Word:
     """
     row = await get_word(session, word_id)
     withdrawn = await repo.soft_delete(session, row, datetime.now(UTC))
+    audit.note(
+        session,
+        "word.withdrawn",
+        evaluation_id=None,
+        target=_named(withdrawn.word, withdrawn.class_number),
+    )
     await session.commit()
     return withdrawn
 
@@ -450,7 +492,12 @@ def _changes_for(row: sheets.ParsedRow, existing: Word) -> dict[str, Any]:
 
 
 async def import_words(
-    session: AsyncSession, data: bytes, *, dry_run: bool = False, queue: TaskQueue | None = None
+    session: AsyncSession,
+    data: bytes,
+    *,
+    dry_run: bool = False,
+    queue: TaskQueue | None = None,
+    filename: str | None = None,
 ) -> ImportReport:
     """Apply a spreadsheet to the word list.
 
@@ -556,6 +603,18 @@ async def import_words(
         # what it says whatever the layers above did.
         await session.rollback()
     else:
+        # One line for the file, not one per word: an import is one decision
+        # by one person, and the per-row outcomes are in the report they saw.
+        audit.note(
+            session,
+            "words.imported",
+            evaluation_id=None,
+            target=filename or "Spreadsheet",
+            added=counts["added"],
+            updated=counts["updated"],
+            unchanged=counts["unchanged"],
+            rejected=counts["rejected"],
+        )
         await session.commit()
         await queue_audio(queue, spoke)
 

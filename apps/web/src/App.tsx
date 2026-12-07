@@ -28,6 +28,7 @@ import { ResetPassword } from './screens/ResetPassword'
 import { Sessions } from './screens/Sessions'
 import { SignIn } from './screens/SignIn'
 import { SpellBee } from './screens/SpellBee'
+import { PlatformAudit } from './screens/PlatformAudit'
 import { Users } from './screens/Users'
 
 /**
@@ -145,6 +146,7 @@ export function AppRoutes() {
           */}
           <Route element={<RequireRole allow={['admin']} />}>
             <Route path="/admin/users" element={<Users />} />
+            <Route path="/admin/audit" element={<PlatformAudit />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />

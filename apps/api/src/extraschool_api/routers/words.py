@@ -14,9 +14,9 @@ decorators and not an audit. This is a known gap, not an oversight: SH-014 is
 a separate task and inventing half a role system here would be the thing
 nobody later trusts enough to remove.
 
-Writes are also not audited yet. SH-015 builds `audit_log`, and the word list
-is exactly the kind of thing section 2 wants a trail for — who withdrew a
-word three days before a contest is a question somebody will ask.
+Writes are audited (SH-015): adding, editing and withdrawing a word, and
+each import as one line, all in the platform's log -- who withdrew a word
+three days before a contest is a question somebody will ask.
 """
 
 from __future__ import annotations
@@ -412,7 +412,9 @@ async def import_words(
     """
     data = await read_upload(file)
     try:
-        report = await service.import_words(session, data, dry_run=dry_run, queue=queue)
+        report = await service.import_words(
+            session, data, dry_run=dry_run, queue=queue, filename=file.filename
+        )
     except sheets.SheetError as exc:
         # The message is written for the person holding the file.
         raise ProblemError(422, ErrorCode.UNPROCESSABLE, str(exc)) from exc

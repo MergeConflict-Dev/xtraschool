@@ -2,10 +2,12 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { Envelope_AuditOptionsOut_ } from '../models/Envelope_AuditOptionsOut_';
 import type { Envelope_DeviceDetail_ } from '../models/Envelope_DeviceDetail_';
 import type { Envelope_list_DeviceDetail__ } from '../models/Envelope_list_DeviceDetail__';
 import type { Envelope_UserDetail_ } from '../models/Envelope_UserDetail_';
 import type { GrantsIn } from '../models/GrantsIn';
+import type { Page_AuditLineOut_ } from '../models/Page_AuditLineOut_';
 import type { Page_UserDetail_ } from '../models/Page_UserDetail_';
 import type { Role } from '../models/Role';
 import type { UserIn } from '../models/UserIn';
@@ -14,6 +16,119 @@ import type { CancelablePromise } from '../core/CancelablePromise';
 import type { BaseHttpRequest } from '../core/BaseHttpRequest';
 export class UsersService {
   constructor(public readonly httpRequest: BaseHttpRequest) {}
+  /**
+   * What was done to users, roles and the word bank
+   * @returns Page_AuditLineOut_ Successful Response
+   * @throws ApiError
+   */
+  public platformAuditLines({
+    page = 1,
+    pageSize = 50,
+    actor,
+    action,
+    from,
+    to,
+    q = '',
+  }: {
+    page?: number,
+    pageSize?: number,
+    /**
+     * One person's lines.
+     */
+    actor?: (string | null),
+    /**
+     * An action, or a family of them: "mark".
+     */
+    action?: (string | null),
+    /**
+     * From this day.
+     */
+    from?: (string | null),
+    /**
+     * To this day, inclusive.
+     */
+    to?: (string | null),
+    /**
+     * Who or what it was about.
+     */
+    q?: string,
+  }): CancelablePromise<Page_AuditLineOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/audit',
+      query: {
+        'page': page,
+        'page_size': pageSize,
+        'actor': actor,
+        'action': action,
+        'from': from,
+        'to': to,
+        'q': q,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * The platform's audit log as CSV
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public platformAuditCsv({
+    actor,
+    action,
+    from,
+    to,
+    q = '',
+  }: {
+    /**
+     * One person's lines.
+     */
+    actor?: (string | null),
+    /**
+     * An action, or a family of them: "mark".
+     */
+    action?: (string | null),
+    /**
+     * From this day.
+     */
+    from?: (string | null),
+    /**
+     * To this day, inclusive.
+     */
+    to?: (string | null),
+    /**
+     * Who or what it was about.
+     */
+    q?: string,
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/audit.csv',
+      query: {
+        'actor': actor,
+        'action': action,
+        'from': from,
+        'to': to,
+        'q': q,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Who and what the platform's audit log can be filtered by
+   * @returns Envelope_AuditOptionsOut_ Successful Response
+   * @throws ApiError
+   */
+  public platformAuditOptions(): CancelablePromise<Envelope_AuditOptionsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/audit/options',
+    });
+  }
   /**
    * List users
    * Cursor-paged by default; numbered when `page` is given.

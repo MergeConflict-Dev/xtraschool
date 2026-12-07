@@ -1,5 +1,9 @@
 """Writing and reading the audit log (SH-015, PT-036).
 
+Two scopes share the one table. A contest's lines carry its id; the
+platform's -- users, roles, examiners' devices, the word bank -- carry none,
+and `evaluation_id=None` is how the readers below ask for them.
+
 `note()` adds a line to the session, to be committed with the change it
 describes -- never in a transaction of its own, so a change cannot happen
 without its line or a line be written for a change that rolled back.
@@ -31,9 +35,10 @@ REQUEST_KEY = "audit_request_id"
 
 SYSTEM = "System"
 
-#: Every action written, with the words the audit screen filters by. Kept
-#: here so the screen offers exactly what can appear, in a sensible order.
-ACTIONS: dict[str, str] = {
+#: Every action written inside a contest, with the words the contest's audit
+#: screen filters by. Kept here so the screen offers exactly what can appear,
+#: in a sensible order.
+CONTEST_ACTIONS: dict[str, str] = {
     "contest.created": "Contest created",
     "contest.edited": "Contest edited",
     "contest.finalised": "Contest finalised",
@@ -69,6 +74,26 @@ ACTIONS: dict[str, str] = {
     "export.results": "Results downloaded",
     "export.report": "Merged report downloaded",
 }
+
+#: Actions outside any contest: who may use the platform, and the Spell Bee
+#: word bank. Written with `evaluation_id=None` and read by the platform's
+#: own audit screen, never a contest's.
+PLATFORM_ACTIONS: dict[str, str] = {
+    "user.created": "User added",
+    "user.edited": "User edited",
+    "user.disabled": "User disabled",
+    "user.enabled": "User enabled",
+    "user.removed": "User removed",
+    "roles.changed": "Roles changed",
+    "examiner.signed_up": "Examiner signed up",
+    "device.revoked": "Examiner's device revoked",
+    "word.added": "Word added",
+    "word.edited": "Word edited",
+    "word.withdrawn": "Word withdrawn",
+    "words.imported": "Words imported",
+}
+
+ACTIONS: dict[str, str] = {**CONTEST_ACTIONS, **PLATFORM_ACTIONS}
 
 
 def bind(db: AsyncSession, *, user_id: uuid.UUID, name: str, request_id: str | None) -> None:
@@ -148,8 +173,15 @@ def _like(q: str) -> str:
     return f"%{escaped}%"
 
 
-def _lines(evaluation_id: uuid.UUID, chosen: AuditFilter) -> Select[tuple[AuditLine]]:
-    stmt = select(AuditLine).where(AuditLine.evaluation_id == evaluation_id)
+def _scope(evaluation_id: uuid.UUID | None) -> Any:
+    """One contest's lines, or with None the platform's: those of no contest."""
+    if evaluation_id is None:
+        return AuditLine.evaluation_id.is_(None)
+    return AuditLine.evaluation_id == evaluation_id
+
+
+def _lines(evaluation_id: uuid.UUID | None, chosen: AuditFilter) -> Select[tuple[AuditLine]]:
+    stmt = select(AuditLine).where(_scope(evaluation_id))
     if chosen.actor_id is not None:
         stmt = stmt.where(AuditLine.actor_id == chosen.actor_id)
     if chosen.action:
@@ -175,7 +207,7 @@ def _lines(evaluation_id: uuid.UUID, chosen: AuditFilter) -> Select[tuple[AuditL
 
 async def lines(
     db: AsyncSession,
-    evaluation_id: uuid.UUID,
+    evaluation_id: uuid.UUID | None,
     chosen: AuditFilter,
     *,
     page: int = 1,
@@ -192,11 +224,11 @@ async def lines(
     return list(rows.scalars()), total
 
 
-async def actors(db: AsyncSession, evaluation_id: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
-    """Everyone with a line in this contest, for the "who" filter."""
+async def actors(db: AsyncSession, evaluation_id: uuid.UUID | None) -> list[tuple[uuid.UUID, str]]:
+    """Everyone with a line in this contest (or the platform), for "who"."""
     rows = await db.execute(
         select(AuditLine.actor_id, func.max(AuditLine.actor_name))
-        .where(AuditLine.evaluation_id == evaluation_id, AuditLine.actor_id.is_not(None))
+        .where(_scope(evaluation_id), AuditLine.actor_id.is_not(None))
         .group_by(AuditLine.actor_id)
         .order_by(func.max(AuditLine.actor_name))
     )
@@ -213,7 +245,9 @@ def _cell(value: object) -> str:
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
-async def lines_csv(db: AsyncSession, evaluation_id: uuid.UUID, chosen: AuditFilter) -> bytes:
+async def lines_csv(
+    db: AsyncSession, evaluation_id: uuid.UUID | None, chosen: AuditFilter
+) -> bytes:
     rows = await db.execute(
         _lines(evaluation_id, chosen)
         .order_by(AuditLine.at.desc(), AuditLine.id.desc())
@@ -240,6 +274,8 @@ async def lines_csv(db: AsyncSession, evaluation_id: uuid.UUID, chosen: AuditFil
 
 __all__ = [
     "ACTIONS",
+    "CONTEST_ACTIONS",
+    "PLATFORM_ACTIONS",
     "AuditFilter",
     "actors",
     "bind",

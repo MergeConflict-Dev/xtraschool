@@ -43,7 +43,7 @@ from extraschool_api.repositories import users as users_repo
 from extraschool_api.security.authorize import load_roles
 from extraschool_api.security.permissions import Role
 from extraschool_api.security.tokens import hash_token, new_token
-from extraschool_api.services import mail_queue
+from extraschool_api.services import audit, mail_queue
 from extraschool_api.services.tasks import TaskQueue
 from extraschool_api.settings import Settings
 
@@ -160,6 +160,16 @@ async def _self_signup(db: AsyncSession, settings: Settings, email: str) -> User
         password_hash=None,
     )
     await users_repo.replace_grants(db, user.id, [(Role.EXAMINER, None)])
+    # Nobody is signed in to be the actor, so the line reads "System": the
+    # account was made by the self-signup rule (ADR 0009), not by a person.
+    # Committed by the caller with the code it issues.
+    audit.note(
+        db,
+        "examiner.signed_up",
+        evaluation_id=None,
+        target=f"{user.name} ({email})",
+        roles=["Examiner"],
+    )
     log.info("examiner_self_signed_up", email=email, user_id=str(user.id))
     return user
 

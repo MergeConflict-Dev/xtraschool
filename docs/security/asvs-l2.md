@@ -32,7 +32,7 @@ in production by this date, so its gaps are no longer pre-release ones.
 
 | | Gap | Chapter | Task |
 | --- | --- | --- | --- |
-| 1 | User, role, examiner and word changes are not audited | V4, V7 | SH-015 |
+| ~~1~~ | ~~User, role, examiner and word changes are not audited~~ — closed 7 Dec | V4, V7 | SH-015 |
 | 2 | Nothing alerts on a 5xx rate or on sign-in email failing; the API and portal report errors nowhere | V7 | SH-005 |
 | 3 | No retention period; deleting a whole contest is the only deletion | V8 | SH-008 |
 | 4 | No second factor for admins and organisers | V2 | — |
@@ -141,7 +141,7 @@ it is not rediscovered as a bug.
   from a master is `STUDENTS_REMOVE`, which an evaluator does not hold even
   though they may edit students.
 
-**Audit log: built for contests, not for the platform.** `audit_log`
+**Audit log: built for contests and for the platform.** `audit_log`
 (SH-015) is append-only by trigger — an UPDATE or DELETE is refused by the
 database, not by convention — and each line is written in the same
 transaction as the change it records, with the actor taken from the
@@ -149,13 +149,14 @@ session. It covers what decides a result: the master, folders, papers and
 rubrics, labels, bundles and pages, scoring runs, every human-check
 decision, exports, and deleting a contest.
 
-**Gap.** Nothing outside a contest is audited. Creating, disabling or
-deleting a user, changing anybody's role or grants, examiner accounts and
-devices, and every edit to the word bank leave no line
-(`routers/words.py` says so in its docstring). Login attempts and email
-sends are recorded, which is not the same thing. With Spell Bee in
-production, "who made this person an admin" is now the unanswerable question
-most likely to matter.
+**Closed 7 Dec: the platform's lines.** Outside any contest, the same table
+now records adding, editing, disabling, enabling and removing a user; every
+change of roles, as what was taken and what was given, by contest name;
+an examiner's self-signup (by "System", since nobody is signed in); an
+organiser revoking an examiner's laptop; and adding, editing, withdrawing
+and importing words. A save that changes nothing writes nothing. Admins
+read them at **Admin → Audit log** (`GET /api/audit`, AUDIT_READ), apart
+from any contest's own log.
 
 ---
 
@@ -205,7 +206,7 @@ that user.
 
 **Gap.** Two:
 
-1. Platform actions are not audited (V4).
+1. ~~Platform actions are not audited~~ — closed 7 Dec (V4).
 2. No alerting. Nothing pages anyone on a 5xx rate or on OTP email failure,
    so a broken sign-in flow is discovered by an examiner telephoning
    somebody. That is **SH-005**. It was scheduled before the Spell Bee
