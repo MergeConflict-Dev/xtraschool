@@ -1513,6 +1513,56 @@ export class EvaluationService {
     });
   }
   /**
+   * The merged report as a PDF, as filtered
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public reportAsPdf({
+    evaluationId,
+    state,
+    _class,
+    school,
+    status,
+    flag,
+    q,
+    topN,
+    topScope = 'class',
+    folder,
+  }: {
+    evaluationId: string,
+    state?: (string | null),
+    _class?: (number | null),
+    school?: (string | null),
+    status?: ('changed' | 'accepted' | 'confirmed' | 'flagged' | 'ai_only' | null),
+    flag?: (string | null),
+    q?: (string | null),
+    topN?: (number | null),
+    topScope?: 'class' | 'state' | 'school' | 'overall',
+    folder?: (string | null),
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/report.pdf',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      query: {
+        'state': state,
+        'class': _class,
+        'school': school,
+        'status': status,
+        'flag': flag,
+        'q': q,
+        'top_n': topN,
+        'top_scope': topScope,
+        'folder': folder,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * The merged report as Excel, as filtered
    * @returns any Successful Response
    * @throws ApiError

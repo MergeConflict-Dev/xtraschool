@@ -94,3 +94,52 @@ export function reportXlsxUrl(evaluationId: string, f: ReportFilters): string {
   const query = filterQuery(f).toString()
   return `/api/evaluations/${encodeURIComponent(evaluationId)}/report.xlsx${query ? `?${query}` : ''}`
 }
+
+export function reportPdfUrl(evaluationId: string, f: ReportFilters): string {
+  const query = filterQuery(f).toString()
+  return `/api/evaluations/${encodeURIComponent(evaluationId)}/report.pdf${query ? `?${query}` : ''}`
+}
+
+/** The name the server gave the file, from `filename*=UTF-8''...`. */
+function fileName(disposition: string | null, fallback: string): string {
+  const match = disposition?.match(/filename\*=UTF-8''([^;]+)/i)
+  if (!match?.[1]) return fallback
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return fallback
+  }
+}
+
+/**
+ * PT-033. Fetched rather than linked, so a refusal -- a view too big to
+ * print -- comes back as the server's sentence instead of a saved file of
+ * JSON. Throws an Error whose message is meant for the user.
+ */
+export async function downloadReportPdf(evaluationId: string, f: ReportFilters): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(reportPdfUrl(evaluationId, f), { credentials: 'same-origin' })
+  } catch {
+    throw new Error('The portal could not reach the server. Check your connection and try again.')
+  }
+  if (!response.ok) {
+    let detail = 'The PDF could not be made. Try again in a moment.'
+    try {
+      const body = (await response.json()) as { detail?: unknown }
+      if (typeof body.detail === 'string' && body.detail.trim()) detail = body.detail
+    } catch {
+      // No body to read: keep the sentence above.
+    }
+    throw new Error(detail)
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName(response.headers.get('content-disposition'), 'merged report.pdf')
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}

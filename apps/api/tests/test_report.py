@@ -189,3 +189,84 @@ class TestTheExport:
         await signed_in_as(Role.VIEWER)
         assert (await client.get(f"/api/evaluations/{drawing.id}/report")).status_code == 200
         assert (await client.get(f"/api/evaluations/{drawing.id}/report.xlsx")).status_code == 403
+
+
+def _pdf_text(data: bytes) -> str:
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument(data)
+    try:
+        # One space between words: a sentence may wrap anywhere.
+        pages = (document[i].get_textpage().get_text_range() for i in range(len(document)))
+        return " ".join(" ".join(page.split()) for page in pages)
+    finally:
+        document.close()
+
+
+class TestThePdf:
+    """PT-033: the same rows, laid out to print."""
+
+    async def test_carries_the_filters_and_the_rows(
+        self, client: AsyncClient, drawing: Evaluation, marked: Any
+    ) -> None:
+        response = await client.get(
+            f"/api/evaluations/{drawing.id}/report.pdf", params={"class": 1}
+        )
+        assert response.status_code == 200, response.text
+        assert response.headers["content-type"] == "application/pdf"
+        assert "Drawing%202026%20merged%20report.pdf" in response.headers["content-disposition"]
+        text = _pdf_text(response.content)
+        assert "Drawing 2026 - merged report" in text
+        assert "Showing: Class: Class I · 2 students" in text
+        assert "DHANISH A" in text and "NILA S" in text
+        assert "RIYA K" not in text
+        assert "Page 1 of 1" in text
+
+    async def test_groups_top_n_and_says_when_a_tie_runs_over(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        marked: dict[str, uuid.UUID],
+        sync_engine: Engine,
+    ) -> None:
+        _ai(sync_engine, {marked["nila"]: "3"})  # level with Dhanish
+        response = await client.get(
+            f"/api/evaluations/{drawing.id}/report.pdf", params={"top_n": 1, "top_scope": "class"}
+        )
+        assert response.status_code == 200, response.text
+        text = _pdf_text(response.content)
+        assert "Class: Class I" in text and "Class: Class VII" in text
+        assert "1 group holds more than 1" in text
+        assert text.index("Class: Class I 1 ADW1001") < text.index("Class: Class VII 1 ADW1003")
+
+    async def test_records_the_download(
+        self, client: AsyncClient, drawing: Evaluation, marked: Any, sync_engine: Engine
+    ) -> None:
+        from sqlalchemy import select
+
+        from extraschool_api.models.audit import AuditLine
+
+        assert (await client.get(f"/api/evaluations/{drawing.id}/report.pdf")).status_code == 200
+        with SyncSession(sync_engine) as db:
+            line = db.scalars(select(AuditLine).where(AuditLine.action == "export.report")).one()
+        assert line.detail == {"format": "pdf"}
+
+    async def test_refuses_a_view_too_big_to_print(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        marked: Any,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from extraschool_api.services import report_pdf
+
+        monkeypatch.setattr(report_pdf, "MAX_ROWS", 3)
+        response = await client.get(f"/api/evaluations/{drawing.id}/report.pdf")
+        assert response.status_code == 422
+        assert "up to 3 students and this view has 4" in response.json()["detail"]
+
+    async def test_a_viewer_cannot_download_it(
+        self, client: AsyncClient, signed_in_as: SignIn, drawing: Evaluation, marked: Any
+    ) -> None:
+        await signed_in_as(Role.VIEWER)
+        assert (await client.get(f"/api/evaluations/{drawing.id}/report.pdf")).status_code == 403
