@@ -28,13 +28,16 @@ from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, Up
 from extraschool_api.models.print_run import PrintRun
 from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
+from extraschool_api.models.setting import SPELLBEE_SCOPES_KEY, AppSetting
 from extraschool_api.models.student import Student
 from extraschool_api.models.task_run import TaskRun, TaskStatus
 from extraschool_api.models.user import User
 from extraschool_api.models.word import Scope, Word
 
 __all__ = [
+    "SPELLBEE_SCOPES_KEY",
     "AiResult",
+    "AppSetting",
     "AuditLine",
     "Base",
     "BatchStatus",

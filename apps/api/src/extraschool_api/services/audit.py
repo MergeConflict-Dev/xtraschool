@@ -74,6 +74,7 @@ CONTEST_ACTIONS: dict[str, str] = {
     "export.students": "Students downloaded",
     "export.results": "Results downloaded",
     "export.report": "Merged report downloaded",
+    "spellbee.scopes_changed": "Spell Bee scopes changed",
 }
 
 #: Actions outside any contest: who may use the platform, and the Spell Bee

@@ -12,6 +12,7 @@ import type { Envelope_RefreshOut_ } from '../models/Envelope_RefreshOut_';
 import type { Envelope_RequestCodeOut_ } from '../models/Envelope_RequestCodeOut_';
 import type { Envelope_SessionOut_ } from '../models/Envelope_SessionOut_';
 import type { Envelope_SessionUploadOut_ } from '../models/Envelope_SessionUploadOut_';
+import type { Envelope_SpellBeeSettingsOut_ } from '../models/Envelope_SpellBeeSettingsOut_';
 import type { Envelope_SyncDeltaOut_ } from '../models/Envelope_SyncDeltaOut_';
 import type { Envelope_SyncStatusOut_ } from '../models/Envelope_SyncStatusOut_';
 import type { Envelope_WordCountsOut_ } from '../models/Envelope_WordCountsOut_';
@@ -338,6 +339,35 @@ export class SpellbeeService {
       },
       body: requestBody,
       mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * What this installation lets an examiner run
+   * The same row the portal's Configure panel writes.
+   *
+   * Bearer, not the session cookie: this is called from a laptop in a
+   * school hall, before the setup screen and before every next student.
+   * Holding a valid examiner token is the whole check -- there is no
+   * per-installation scoping to apply, and refusing a signed-in examiner
+   * the list of contests they may run would leave them a screen with no
+   * buttons and no explanation.
+   * @returns Envelope_SpellBeeSettingsOut_ Successful Response
+   * @throws ApiError
+   */
+  public getExaminerSettings({
+    authorization,
+  }: {
+    authorization?: (string | null),
+  }): CancelablePromise<Envelope_SpellBeeSettingsOut_> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/examiner/settings',
+      headers: {
+        'authorization': authorization,
+      },
       errors: {
         422: `Validation Error`,
       },
