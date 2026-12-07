@@ -22,6 +22,22 @@ export type Level = 1 | 2
  */
 export type Scope = 'national' | 'state'
 
+/**
+ * Both, and the order they are offered in.
+ *
+ * Here rather than spelled out at each use: main validates what crosses the
+ * contextBridge against it, and the setup screen filters it by what the
+ * portal allows. Two copies that drifted would be a scope the screen offers
+ * and main refuses.
+ */
+export const SCOPES = ['state', 'national'] as const satisfies readonly Scope[]
+
+/** How a contest is named on screen, wherever it is named. */
+export const SCOPE_LABEL: Record<Scope, string> = {
+  state: 'State Level',
+  national: 'National Level',
+}
+
 export const LEVELS: readonly Level[] = [1, 2]
 
 /** One word as it was asked. `seq` is its position in the whole session. */
@@ -188,32 +204,28 @@ export function isClassChoice(value: unknown): value is ClassChoice {
 }
 
 /**
- * How many words a level asks before it hands on.
+ * How many words Round 1 asks before Round 2 begins by itself.
  *
- * Ten is the competition's own number, not a preference: the round deck
- * says "This round consists of 10 words" above Level 1. It is settable
- * because a practice evening is not a contest and an examiner running
- * fifteen children through a warm-up should not have to end and restart a
- * session every ten words.
+ * Ten is the competition's own number: the round deck says "This round
+ * consists of 10 words" above Level 1. **Not settable.** It was, on the
+ * theory that a practice evening is not a contest -- but the number it was
+ * set to was then the one thing on the setup screen that could make a
+ * contest run wrong, and nobody was ever meant to change it. A control
+ * whose only correct value is its default is a control that can only be
+ * got wrong.
+ *
+ * Round 2 is **not** ended by this. The same deck calls Level 2 "a minimum
+ * of 10 words", and whether an eleventh is asked is the examiner's
+ * judgement on the night -- a round that stopped itself would take that
+ * decision away and end a contest early.
  */
 export const DEFAULT_WORDS_PER_LEVEL = 10
-export const MIN_WORDS_PER_LEVEL = 1
-export const MAX_WORDS_PER_LEVEL = 50
 
 export interface SessionSetup {
   scope: Scope
   startLevel: Level
   /** Only words in this choice's classes are drawn. */
   classChoice: ClassChoice
-  /**
-   * After this many words at Level 1, Level 2 begins by itself.
-   *
-   * Level 2 is **not** ended by it. The same deck calls Level 2 "a minimum
-   * of 10 words", and whether an eleventh is asked is the examiner's
-   * judgement on the night -- a round that stopped itself would take that
-   * decision away and end a contest early.
-   */
-  wordsPerLevel: number
 }
 
 /** Why a session could not start. The screen says something different for each. */

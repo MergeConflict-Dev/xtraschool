@@ -33,6 +33,18 @@ import markTagline from '../../assets/wiz-tagline.png'
 
 const COUNTDOWN_FROM = 3
 
+/**
+ * How long each of 3, 2, 1 stays on screen.
+ *
+ * Half a second, so the whole countdown is 1.5s rather than 3s. It still
+ * counts all three: the numbers are what tell a hall that a sound is
+ * coming, and two would read as a stumble. Three seconds of silence before
+ * every word is a quarter of an hour across a long evening, and it is dead
+ * time in front of a room -- long enough that examiners were pressing the
+ * circle to cut it short, which is the countdown failing at its one job.
+ */
+const TICK_MS = 500
+
 const SCOPE_LABEL = {
   national: 'National Level',
   state: 'State Level',
@@ -515,7 +527,7 @@ function WordTurn({ word, speaking, voice, onVoice, onPlay, onShown, onNext }: W
         setRemaining(0)
         handlers.current.onPlay()
       }
-    }, 1000)
+    }, TICK_MS)
 
     return () => {
       clearTimeout(id)

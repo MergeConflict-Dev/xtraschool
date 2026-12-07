@@ -413,8 +413,40 @@ async function uploadSession(req, res) {
   ok(res, { id: body.id, created: !seen })
 }
 
+// --------------------------------------------------------------- settings
+
+/**
+ * Which contests examiners may run, as the portal's Configure panel sets it.
+ *
+ * The desktop app asks for this before every setup screen and before every
+ * next student, so the stub has to answer it or the app falls back to
+ * "both, and we could not check" on every screen -- which hides exactly the
+ * behaviour a developer is here to see.
+ */
+let allowedScopes = ['state', 'national']
+
+function spellBeeSettings(req, res) {
+  if (!bearer(req)) return problem(res, 401, 'session_expired', 'Sign in again.')
+  ok(res, { scopes: allowedScopes })
+}
+
 // Dev conveniences, so a developer can watch sync do something without
-// editing this file. Neither exists on the real portal.
+// editing this file. None of these exists on the real portal.
+
+/** POST /dev/scopes with {"scopes":["state"]}, or with nothing to get both back. */
+async function devSetScopes(req, res) {
+  const body = await readJson(req)
+  const asked = Array.isArray(body?.scopes) ? body.scopes : ['state', 'national']
+  const kept = ['state', 'national'].filter((scope) => asked.includes(scope))
+  if (kept.length === 0) {
+    // The same rule the real portal enforces: none is not a setting.
+    return problem(res, 422, 'unprocessable', 'At least one scope has to stay on.')
+  }
+  allowedScopes = kept
+  log(`examiners may now run: ${kept.join(', ')}`)
+  ok(res, { scopes: kept })
+}
+
 function devAddWord(req, res) {
   const id = randomUUID()
   nextVersion += 1
@@ -454,6 +486,11 @@ const ROUTES = {
   'POST /auth/examiner/signout': signOut,
   'GET /auth/examiner/me': me,
 
+  // Under /examiner, like everything else a laptop calls: the real API
+  // gates /settings/spellbee on the portal's session cookie, which this
+  // app does not have.
+  'GET /examiner/settings': spellBeeSettings,
+
   'GET /examiner/sync': syncDelta,
   'GET /examiner/sync/status': syncStatus,
   'POST /examiner/sessions': uploadSession,
@@ -462,6 +499,7 @@ const ROUTES = {
   // something to do without restarting the stub.
   'POST /dev/add-word': devAddWord,
   'POST /dev/withdraw-word': devWithdrawWord,
+  'POST /dev/scopes': devSetScopes,
 }
 
 const server = createServer((req, res) => {
@@ -489,4 +527,5 @@ server.listen(PORT, '127.0.0.1', () => {
   log(`access tokens last ${ACCESS_TTL}s; codes last ${CODE_TTL_MS / 1000}s`)
   log('sign in with any email address; the code is printed here')
   log(`${words.size} words seeded; POST /dev/add-word to make sync do something`)
+  log(`examiners may run: ${allowedScopes.join(', ')}; POST /dev/scopes to narrow it`)
 })

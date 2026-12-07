@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 
-import type { OverlayCard } from '../../shared/overlay'
+import type { OverlayCard, OverlayCorner } from '../../shared/overlay'
 import { spellOut } from '../../shared/overlay'
 
 /**
@@ -49,6 +49,59 @@ function useDragBar() {
   }
 }
 
+/**
+ * The four corner grips.
+ *
+ * Measured from where the pointer went down, like the drag, and pointer
+ * capture for the same reason: a gesture that leaves the grip keeps sizing
+ * the window instead of stopping dead.
+ *
+ * `stopPropagation` is what keeps a grip from also moving the window. The
+ * whole card is the drag handle, so without it a corner pull would start a
+ * drag and a resize at once and the card would slide while it grew.
+ */
+const CORNERS: OverlayCorner[] = ['nw', 'ne', 'se', 'sw']
+
+function Grips() {
+  const start = useRef<{ x: number; y: number } | null>(null)
+
+  return (
+    <>
+      {CORNERS.map((corner) => (
+        <span
+          key={corner}
+          className={`card__grip card__grip--${corner}`}
+          // Decorative to assistive technology: there is nothing here to
+          // read, and the card can be sized from the stage's own controls.
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            if (event.button !== 0) return
+            event.stopPropagation()
+            start.current = { x: event.screenX, y: event.screenY }
+            event.currentTarget.setPointerCapture(event.pointerId)
+            window.examiner.beginOverlayResize(corner)
+          }}
+          onPointerMove={(event) => {
+            if (!start.current) return
+            event.stopPropagation()
+            window.examiner.resizeOverlay(
+              event.screenX - start.current.x,
+              event.screenY - start.current.y,
+            )
+          }}
+          onPointerUp={(event) => {
+            if (!start.current) return
+            event.stopPropagation()
+            start.current = null
+            event.currentTarget.releasePointerCapture(event.pointerId)
+            window.examiner.endOverlayResize()
+          }}
+        />
+      ))}
+    </>
+  )
+}
+
 export function Card() {
   const [card, setCard] = useState<OverlayCard | null>(null)
   const drag = useDragBar()
@@ -68,6 +121,7 @@ export function Card() {
         <div className="card__waiting-body">
           <p className="card__hint">Waiting for the session…</p>
         </div>
+        <Grips />
       </div>
     )
   }
@@ -119,6 +173,7 @@ export function Card() {
         </span>
         <span className="card__kbd">Drag to move</span>
       </footer>
+      <Grips />
     </div>
   )
 }

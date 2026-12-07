@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import type { Scope } from '../../shared/exam'
+import { DEFAULT_WORDS_PER_LEVEL, type Scope } from '../../shared/exam'
 import { openDatabase } from '../db'
 import { ExamService } from './index'
 import { loadPool, poolCounts } from './pool'
@@ -61,11 +61,6 @@ function open() {
   }
   return db
 }
-
-// Higher than any pool in this fixture, so these tests go on describing
-// what they were written for -- running a level until its words run out --
-// rather than quietly testing the Level 1 cut-off instead.
-const PER_LEVEL = 99
 
 describe('the pool', () => {
   it('reads only the level and scope asked for', () => {
@@ -259,10 +254,30 @@ describe('a session on disk', () => {
         }
       | undefined
 
+  it('runs Round 1 at the competition’s ten, whatever it is handed', () => {
+    // This is where the rule lives now. The setup screen no longer offers
+    // a length, but these channels are reachable by anything in the
+    // renderer, so a caller sending one must not be able to set the number
+    // that decides when the contest changes round.
+    const db = open()
+    const exam = new ExamService(db)
+    const started = exam.start({
+      scope: 'national',
+      startLevel: 1,
+      classChoice: '5',
+      wordsPerLevel: 99,
+    } as never)
+
+    expect(started.ok).toBe(true)
+    if (!started.ok) return
+    expect(started.value.wordsPerLevel).toBe(DEFAULT_WORDS_PER_LEVEL)
+    expect(DEFAULT_WORDS_PER_LEVEL).toBe(10)
+  })
+
   it('writes the session before the first word', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
 
     expect(sessionRow(db)).toMatchObject({ scope: 'national', started_level: 1, ended_at: null })
     expect(rows(db)).toHaveLength(0)
@@ -271,7 +286,7 @@ describe('a session on disk', () => {
   it('writes each word as it is played, not when the session ends', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
 
     exam.play()
     expect(rows(db)).toHaveLength(1)
@@ -290,7 +305,7 @@ describe('a session on disk', () => {
   it('writes nothing for a word the student never heard', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
 
     exam.next()
     exam.next()
@@ -306,7 +321,7 @@ describe('a session on disk', () => {
   it('agrees with the summary it hands back', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
 
     exam.play()
     exam.play()
@@ -340,7 +355,6 @@ describe('a session on disk', () => {
       scope: 'national',
       startLevel: 1,
       classChoice: '5',
-      wordsPerLevel: PER_LEVEL,
     })
     expect(started.ok).toBe(true)
     if (!started.ok) return
@@ -358,7 +372,7 @@ describe('a session on disk', () => {
   it('shows up in the pending-upload count the moment it ends', () => {
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
     exam.play()
 
     const pending = () =>
@@ -384,7 +398,6 @@ describe('a session on disk', () => {
       scope: 'national',
       startLevel: 1,
       classChoice: '5',
-      wordsPerLevel: PER_LEVEL,
     })
     expect(started.ok).toBe(true)
     if (!started.ok) return
@@ -404,7 +417,6 @@ describe('the service', () => {
       scope: 'national',
       startLevel: 2,
       classChoice: '5',
-      wordsPerLevel: PER_LEVEL,
     })
     expect(result).toMatchObject({ ok: false, error: { code: 'no_words' } })
     if (result.ok) return
@@ -413,11 +425,9 @@ describe('the service', () => {
 
   it('refuses to run two sessions at once', () => {
     const exam = new ExamService(open())
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
 
-    expect(
-      exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL }),
-    ).toMatchObject({
+    expect(exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })).toMatchObject({
       ok: false,
       error: { code: 'already_running' },
     })
@@ -427,14 +437,11 @@ describe('the service', () => {
     // "Next student (same settings)" on the summary screen.
     const db = open()
     const exam = new ExamService(db)
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
     exam.play()
     exam.end()
 
-    expect(
-      exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
-        .ok,
-    ).toBe(true)
+    expect(exam.start({ scope: 'national', startLevel: 1, classChoice: '5' }).ok).toBe(true)
     expect(db.prepare(`SELECT count(*) n FROM sessions`).get()).toEqual({ n: 2 })
     // A fresh session draws from the whole pool again: no repeats is a rule
     // within a session, not across the evening. Three national Level 1
@@ -451,7 +458,7 @@ describe('the service', () => {
 
   it('stops offering a finished session as the current one', () => {
     const exam = new ExamService(open())
-    exam.start({ scope: 'national', startLevel: 1, classChoice: '5', wordsPerLevel: PER_LEVEL })
+    exam.start({ scope: 'national', startLevel: 1, classChoice: '5' })
     exam.play()
     exam.end()
 

@@ -175,11 +175,15 @@ function mount(session: SessionView = view()) {
   return { onChange, onEnded }
 }
 
-/** Runs the three one-second ticks that stand between a word and its audio. */
+/** TICK_MS in Stage.tsx. COUNTDOWN_FROM of these stand between a word and its audio. */
+const TICK = 500
+const COUNTDOWN_FROM = 3
+
+/** Runs the countdown out. */
 async function runCountdown() {
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < COUNTDOWN_FROM; i += 1) {
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1000)
+      await vi.advanceTimersByTimeAsync(TICK)
     })
   }
 }
@@ -201,22 +205,48 @@ describe('Stage', () => {
       expect(spokenWords).toHaveLength(0)
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000)
+        await vi.advanceTimersByTimeAsync(TICK)
       })
       expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('2')
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000)
+        await vi.advanceTimersByTimeAsync(TICK)
       })
       expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('1')
       expect(spokenWords).toHaveLength(0)
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000)
+        await vi.advanceTimersByTimeAsync(TICK)
       })
       // The renderer plays bytes, not text, so what it said is no longer
       // visible from here -- that it played once is the point.
       expect(spokenWords).toHaveLength(1)
+    })
+
+    it('is over in a second and a half, not three', async () => {
+      // Three seconds of silence before every word is dead time in front
+      // of a room, and long enough that an examiner reaches for the circle
+      // to cut it short. All three numbers still show.
+      mount()
+
+      // Two of the three, and nothing has played.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TICK)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TICK)
+      })
+      expect(spokenWords).toHaveLength(0)
+
+      // The third plays it. Driven at TICK rather than at a wall-clock
+      // figure: if Stage went back to a one-second tick, 500 would not
+      // reach the next number and this would fail.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(TICK)
+      })
+      expect(spokenWords).toHaveLength(1)
+
+      expect(COUNTDOWN_FROM * TICK).toBe(1500)
     })
 
     it('plays once, not once per render', async () => {
@@ -249,7 +279,7 @@ describe('Stage', () => {
       const { rerender } = render(<Stage session={view()} onChange={vi.fn()} onEnded={vi.fn()} />)
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1000)
+        await vi.advanceTimersByTimeAsync(TICK)
       })
       expect(screen.getByRole('button', { name: /play the word/i })).toHaveTextContent('2')
 

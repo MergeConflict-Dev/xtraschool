@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 
 import { BeeIllustration, Button, Card, Select } from '@extraschool/ui'
 
@@ -6,9 +6,10 @@ import {
   CLASS_CHOICES,
   classChoiceLabel,
   DEFAULT_WORDS_PER_LEVEL,
-  MAX_WORDS_PER_LEVEL,
-  MIN_WORDS_PER_LEVEL,
+  SCOPE_LABEL,
+  SCOPES,
 } from '../../shared/exam'
+import type { AllowedScopes } from '../../shared/settings'
 import type {
   ClassChoice,
   Level,
@@ -37,11 +38,6 @@ import type {
  * with nothing in it cannot be started from.
  */
 
-const SCOPES: { value: Scope; label: string }[] = [
-  { value: 'state', label: 'State Level' },
-  { value: 'national', label: 'National Level' },
-]
-
 /**
  * What each level is, which depends on the contest.
  *
@@ -55,7 +51,7 @@ const LEVELS: Record<Scope, { value: Level; title: string; detail: string }[]> =
     {
       value: 1,
       title: 'Round 1',
-      detail: 'Student hears the word only. Meaning stays on your overlay.',
+      detail: `${DEFAULT_WORDS_PER_LEVEL} words. Student hears the word only. Meaning stays on your overlay.`,
     },
     {
       value: 2,
@@ -67,7 +63,7 @@ const LEVELS: Record<Scope, { value: Level; title: string; detail: string }[]> =
     {
       value: 1,
       title: 'Round 1',
-      detail: 'Student reads the pronunciation on screen. Nothing is played.',
+      detail: `${DEFAULT_WORDS_PER_LEVEL} words. Student reads the pronunciation on screen. Nothing is played.`,
     },
     {
       value: 2,
@@ -77,12 +73,15 @@ const LEVELS: Record<Scope, { value: Level; title: string; detail: string }[]> =
   ],
 }
 
-const SCOPE_LABEL: Record<Scope, string> = {
-  national: 'National Level',
-  state: 'State Level',
-}
-
 export interface SessionSetupProps {
+  /**
+   * Which contests the portal allows, or null while it is being asked.
+   *
+   * Asked on the way into this screen rather than held, so an examiner who
+   * is told about a change on the phone sees it on the next session
+   * without restarting the app.
+   */
+  allowed: AllowedScopes | null
   counts: PoolCounts | null
   classChoice: ClassChoice
   /** Reloads the counts, which follow the chosen classes. */
@@ -95,6 +94,7 @@ export interface SessionSetupProps {
 }
 
 export function SessionSetup({
+  allowed,
   counts,
   classChoice,
   onClassChange,
@@ -102,16 +102,23 @@ export function SessionSetup({
   onBack,
   onShowChecklist,
 }: SessionSetupProps) {
-  const [scope, setScope] = useState<Scope>('state')
+  const [picked, setScope] = useState<Scope>('state')
   const [startLevel, setStartLevel] = useState<Level>(1)
-  const [wordsPerLevel, setWordsPerLevel] = useState<number>(DEFAULT_WORDS_PER_LEVEL)
-  const perLevelId = useId()
 
-  const clamp = (value: number) =>
-    Math.min(
-      Math.max(Math.round(value) || DEFAULT_WORDS_PER_LEVEL, MIN_WORDS_PER_LEVEL),
-      MAX_WORDS_PER_LEVEL,
-    )
+  const offered = allowed ? SCOPES.filter((option) => allowed.scopes.includes(option)) : []
+
+  /*
+   * The scope actually in force.
+   *
+   * Worked out while rendering rather than corrected afterwards by an
+   * effect: the pick starts at 'state' because that is what it has always
+   * been and the portal's answer has not arrived yet, so for one frame it
+   * can name a contest that is turned off. Deriving it means that frame
+   * never exists -- there is no render in which the screen shows a scope
+   * the portal does not allow, and no cascading re-render to produce one.
+   */
+  const scope: Scope =
+    offered.length > 0 && !offered.includes(picked) ? (offered[0] as Scope) : picked
 
   const available = counts?.[scope]
   const nothingAtAll = available !== undefined && available[1] === 0 && available[2] === 0
@@ -132,8 +139,9 @@ export function SessionSetup({
             <span className="setup__eyebrow">Spell Bee · New session</span>
             <h1>Set up the call</h1>
             <p>
-              One student per call. Ask as many words as you like in Round 1, then move to Round 2
-              when ready. Words are random and never repeat in a session.
+              One student per call. Round 1 asks {DEFAULT_WORDS_PER_LEVEL} words and then moves to
+              Round 2 by itself; Round 2 runs until you end it. Words are random and never repeat in
+              a session.
             </p>
           </div>
         </header>
@@ -160,29 +168,52 @@ export function SessionSetup({
 
             <div className="setup__scope">
               <span className="setup__legend">Scope</span>
-              <div className="setup__chips" role="radiogroup" aria-label="Scope">
-                {SCOPES.map((option) => {
-                  const pool = counts?.[option.value]
-                  const empty = pool !== undefined && pool[1] === 0 && pool[2] === 0
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={scope === option.value}
-                      // A scope with nothing in it is not a choice. Letting
-                      // it be picked only to fail at Start is a decision
-                      // taken twice.
-                      disabled={empty}
-                      className="setup__chip"
-                      data-selected={scope === option.value || undefined}
-                      onClick={() => setScope(option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  )
-                })}
-              </div>
+
+              {allowed === null ? (
+                // Asked on the way in, so this is normally one frame. It
+                // has a line of its own rather than showing both chips
+                // first, because chips that appear and then vanish are
+                // worse than a moment of nothing.
+                <p className="setup__checking">Checking which contests are running…</p>
+              ) : offered.length === 1 ? (
+                // A radio group of one is a question with one answer. The
+                // portal is running a single contest; this states it.
+                <p className="setup__onlyScope">{SCOPE_LABEL[offered[0] as Scope]}</p>
+              ) : (
+                <div className="setup__chips" role="radiogroup" aria-label="Scope">
+                  {offered.map((option) => {
+                    const pool = counts?.[option]
+                    const empty = pool !== undefined && pool[1] === 0 && pool[2] === 0
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        role="radio"
+                        aria-checked={scope === option}
+                        // A scope with nothing in it is not a choice. Letting
+                        // it be picked only to fail at Start is a decision
+                        // taken twice.
+                        disabled={empty}
+                        className="setup__chip"
+                        data-selected={scope === option || undefined}
+                        onClick={() => setScope(option)}
+                      >
+                        {SCOPE_LABEL[option]}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* Said plainly rather than hidden. The list below is the
+                  last answer the portal gave, which may no longer be what
+                  it would say now -- and an examiner who knows that can
+                  decide whether to retry or carry on. */}
+              {allowed?.stale && (
+                <p className="setup__stale">
+                  Could not check with the portal just now. Showing what it last allowed.
+                </p>
+              )}
             </div>
 
             <p className="setup__counts">
@@ -247,64 +278,13 @@ export function SessionSetup({
                           : `${remaining} ${remaining === 1 ? 'word' : 'words'} for ${classChoiceLabel(classChoice)}`}
                       </span>
                     </button>
-
-                    {/* Attached to Round 1 because it is Round 1's length.
-                        Floating under both cards, it read as a setting for
-                        whichever one you happened to be looking at. */}
-                    {option.value === 1 && (
-                      <div className="setup__perlevel">
-                        <span className="setup__perlevel-text">
-                          <label className="setup__perlevel-label" htmlFor={perLevelId}>
-                            Words in Round 1
-                          </label>
-                          <span className="setup__perlevel-hint">
-                            Round 2 starts by itself after this many.
-                          </span>
-                        </span>
-
-                        <div className="setup__stepper">
-                          <button
-                            type="button"
-                            aria-label="One word fewer"
-                            disabled={wordsPerLevel <= MIN_WORDS_PER_LEVEL}
-                            onClick={() => setWordsPerLevel((n) => clamp(n - 1))}
-                          >
-                            −
-                          </button>
-                          <input
-                            id={perLevelId}
-                            type="number"
-                            inputMode="numeric"
-                            min={MIN_WORDS_PER_LEVEL}
-                            max={MAX_WORDS_PER_LEVEL}
-                            value={wordsPerLevel}
-                            onChange={(event) => {
-                              // Not clamped per keystroke: typing "12" over
-                              // "10" passes through "1", and a field that
-                              // jumped to the minimum mid-edit cannot be
-                              // typed into at all. Clamped on blur instead.
-                              const next = Number(event.target.value)
-                              setWordsPerLevel(Number.isNaN(next) ? DEFAULT_WORDS_PER_LEVEL : next)
-                            }}
-                            onBlur={() => setWordsPerLevel(clamp)}
-                          />
-                          <button
-                            type="button"
-                            aria-label="One word more"
-                            disabled={wordsPerLevel >= MAX_WORDS_PER_LEVEL}
-                            onClick={() => setWordsPerLevel((n) => clamp(n + 1))}
-                          >
-                            +
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 )
               })}
             </div>
             <p className="setup__hint">
-              You can switch round any time during the call, and Round 2 runs until you end it.
+              Round 2 begins by itself after Round 1&rsquo;s {DEFAULT_WORDS_PER_LEVEL} words. You
+              can switch round any time during the call, and Round 2 runs until you end it.
             </p>
           </Card>
 
@@ -323,7 +303,10 @@ export function SessionSetup({
               <li>
                 Press <kbd>N</kbd> for another random word.
               </li>
-              <li>Press End Round 1 when you want to move to Round 2.</li>
+              <li>
+                Round 2 starts by itself after {DEFAULT_WORDS_PER_LEVEL} words. Press End Round 1 to
+                move there sooner.
+              </li>
               <li>End the session to see the summary.</li>
             </ol>
           </Card>
@@ -352,7 +335,7 @@ export function SessionSetup({
               size="lg"
               className="setup__cta"
               disabled={nothingAtAll || chosenLevelEmpty}
-              onClick={() => onChosen({ scope, startLevel, classChoice, wordsPerLevel })}
+              onClick={() => onChosen({ scope, startLevel, classChoice })}
             >
               Start the call
             </Button>

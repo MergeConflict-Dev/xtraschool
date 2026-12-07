@@ -20,7 +20,9 @@ import type {
   SessionSummary,
   SessionView,
 } from '../shared/exam'
+import { SCOPE_LABEL } from '../shared/exam'
 import type { AppInfo, StorageStatus } from '../shared/ipc'
+import type { AllowedScopes } from '../shared/settings'
 import { Diagnostics } from './components/Diagnostics'
 import { ProfileMenu } from './components/ProfileMenu'
 import { ThemeSwitch } from './components/ThemeSwitch'
@@ -88,6 +90,15 @@ export function App() {
   // Kept apart from `counts` above: one answers "what is on this computer",
   // the other "what will this session draw from".
   const [setupCounts, setSetupCounts] = useState<PoolCounts | null>(null)
+  /**
+   * Which contests the portal allows, or null while it is being asked.
+   *
+   * Asked on the way into setup and again before every next student,
+   * rather than once at launch: a laptop is open all evening, and the
+   * answer can change between two children. A session is run on a video
+   * call, so the request is on a connection the exam already depends on.
+   */
+  const [allowedScopes, setAllowedScopes] = useState<AllowedScopes | null>(null)
   const [syncTick, setSyncTick] = useState(0)
   const [checklistSeen, setChecklistSeen] = useState(true)
   const [forceChecklist, setForceChecklist] = useState(false)
@@ -128,6 +139,26 @@ export function App() {
     if (auth?.status !== 'signed-in') return
     window.examiner.hasSeenChecklist().then(setChecklistSeen, () => setChecklistSeen(false))
   }, [auth])
+
+  /**
+   * Opens setup, asking the portal what may be run on the way in.
+   *
+   * The counts and the scopes are fetched together because the screen
+   * cannot be right without both: one decides which chips exist, the
+   * other what each of them holds.
+   */
+  const openSetup = useCallback(
+    (choice: ClassChoice) => {
+      setSetupCounts(null)
+      setAllowedScopes(null)
+      window.examiner.getPoolCounts(choice).then(setSetupCounts, fail)
+      // Never rejects. main/settings.ts answers with the last known value
+      // rather than failing, so there is no error path to handle here.
+      void window.examiner.getAllowedScopes().then(setAllowedScopes)
+      setView('setup')
+    },
+    [fail],
+  )
 
   /** Starts the chosen session and shows the stage, or returns to setup. */
   const startSession = useCallback(async (setup: Setup) => {
@@ -362,13 +393,36 @@ export function App() {
       {summary ? (
         <SessionDone
           summary={summary}
-          onNextStudent={() => {
+          onNextStudent={async () => {
+            /*
+             * Checked before the next child, because this button is the
+             * one path that skips setup entirely.
+             *
+             * It reuses the ended session's scope, so without this an
+             * examiner who had been running National all evening would go
+             * on running it after the portal turned it off -- and the
+             * screen that would have said so is the screen this button
+             * exists to avoid. Sent to setup instead, which is where the
+             * choice now has to be made again.
+             */
+            const allowed = await window.examiner.getAllowedScopes()
+            if (!allowed.scopes.includes(summary.scope)) {
+              toast(
+                `${SCOPE_LABEL[summary.scope]} is no longer being run. Choose a contest for the next student.`,
+                { tone: 'warning' },
+              )
+              setAllowedScopes(allowed)
+              setSummary(null)
+              openSetup(summary.classChoice)
+              return
+            }
+
             // Same settings, straight into the next child: between
             // students is the one moment an examiner has no time at all.
             // Every child starts the round the examiner set up, at its
             // first word -- nothing of the last session carries over.
             setSummary(null)
-            void window.examiner
+            await window.examiner
               .startSession({
                 scope: summary.scope,
                 // The configured level, not the one the last child
@@ -378,9 +432,10 @@ export function App() {
                 startLevel: summary.startLevel,
                 // The next child is in the same class as the last one.
                 classChoice: summary.classChoice,
-                // And the same round length, so an examiner who set
-                // fifteen does not find the next child switching at ten.
-                wordsPerLevel: summary.wordsPerLevel,
+                // Round 1's length is no longer carried across, because it
+                // is no longer a choice: main applies the competition's ten
+                // whatever this sends. `summary.wordsPerLevel` still records
+                // what the session that just ended actually ran.
               })
               .then((result) => {
                 if (result.ok) {
@@ -408,13 +463,9 @@ export function App() {
           {view === 'home' && (
             <Home
               counts={counts}
-              onSetUpSession={() => {
-                // Fetched on entry rather than held: the class picker starts
-                // where it was left, and its counts must match it.
-                setSetupCounts(null)
-                window.examiner.getPoolCounts(setupClass).then(setSetupCounts, fail)
-                setView('setup')
-              }}
+              // Fetched on entry rather than held: the class picker starts
+              // where it was left, and its counts must match it.
+              onSetUpSession={() => openSetup(setupClass)}
               sync={sync}
               newWords={newWords}
               onDiagnostics={() => setView('diagnostics')}
@@ -423,6 +474,7 @@ export function App() {
 
           {view === 'setup' && (
             <SessionSetup
+              allowed={allowedScopes}
               counts={setupCounts}
               classChoice={setupClass}
               onClassChange={(value) => {

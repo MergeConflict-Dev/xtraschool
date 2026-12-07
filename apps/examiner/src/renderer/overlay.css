@@ -29,6 +29,8 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
+  /* The corner grips are positioned against this. */
+  position: relative;
   border: 1px solid #2b3040;
   border-radius: 12px;
   overflow: hidden;
@@ -175,4 +177,50 @@ body {
   border: 1px solid #2b3040;
   border-radius: 4px;
   color: #c7d2fe;
+}
+
+/* ------------------------------------------------------------ the corners
+
+   The only way to resize this window. The OS sizing border is turned off in
+   main/overlay.ts because the whole card is the drag handle, so an edge is
+   what an examiner catches by accident when reaching to move it -- and a
+   card stretched narrow wraps the word and pushes the meaning out of sight.
+
+   Sixteen pixels square: big enough to find without looking, small enough
+   that the card is still mostly draggable. Invisible, because the cursor
+   says what they are and anything drawn here would be four marks on a
+   window the examiner is reading a word off. */
+
+.card__grip {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  z-index: 2;
+  /* The card above sets this to none so a pen drag moves the window rather
+     than scrolling; the grips need the same or a touch resize scrolls. */
+  touch-action: none;
+}
+
+.card__grip--nw {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.card__grip--se {
+  bottom: 0;
+  right: 0;
+  cursor: nwse-resize;
+}
+
+.card__grip--ne {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.card__grip--sw {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
 }

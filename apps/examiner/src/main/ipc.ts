@@ -6,20 +6,9 @@ import { app, dialog, ipcMain, shell } from 'electron'
 import { AppStateKey, readFlag, writeFlag, readText, writeText } from './db/app-state'
 import type { Piper } from './tts/piper'
 import { readOrSpeak, speakPhrase } from './tts/speak'
-import {
-  DEFAULT_WORDS_PER_LEVEL,
-  isClassChoice,
-  MAX_WORDS_PER_LEVEL,
-  MIN_WORDS_PER_LEVEL,
-} from '../shared/exam'
-import type {
-  ClassChoice,
-  ExamResult,
-  Level,
-  Scope,
-  SessionSetup,
-  SessionView,
-} from '../shared/exam'
+import { allowedScopes } from './settings'
+import { isClassChoice, SCOPES } from '../shared/exam'
+import type { ClassChoice, ExamResult, Level, SessionSetup, SessionView } from '../shared/exam'
 import { IpcChannel, type LogExport, type LogInfo, type StorageStatus } from '../shared/ipc'
 import type { AuthService } from './auth'
 import { type Database } from './db'
@@ -35,7 +24,10 @@ import {
   beginOverlayDrag,
   closeOverlay,
   noteFallbackVoice,
+  beginOverlayResize,
   dragOverlayBy,
+  endOverlayResize,
+  resizeOverlayBy,
   endOverlayDrag,
   listDisplays,
   moveOverlayToDisplay,
@@ -65,8 +57,6 @@ export interface IpcContext {
   readonly piper: Piper
 }
 
-const SCOPES: readonly Scope[] = ['national', 'state']
-
 /**
  * The setup, sanitised. The renderer is typed, but these channels are
  * reachable by anything running in it, and a scope that is not one of the
@@ -84,16 +74,12 @@ function readSetup(value: unknown): SessionSetup {
   // Checked rather than trusted. This crosses the contextBridge, and an
   // unknown choice would reach the pool query as-is.
   const classChoice: ClassChoice = isClassChoice(raw.classChoice) ? raw.classChoice : '1'
-  // Clamped the same way, and for a sharper reason: this decides when the
-  // contest changes level. Zero would switch before the first word; a
-  // million would never switch at all, and the examiner would find out at
-  // the eleventh child.
-  const perLevel = Number(raw.wordsPerLevel)
-  const wordsPerLevel =
-    Number.isInteger(perLevel) && perLevel >= MIN_WORDS_PER_LEVEL && perLevel <= MAX_WORDS_PER_LEVEL
-      ? perLevel
-      : DEFAULT_WORDS_PER_LEVEL
-  return { scope, startLevel, classChoice, wordsPerLevel }
+  // Round 1's length is not read from here at all. It used to be, clamped
+  // to a range, which made the one number that decides when the contest
+  // changes round something the renderer could send. It is now
+  // DEFAULT_WORDS_PER_LEVEL and nothing else, applied where the session is
+  // built -- so a caller on this channel cannot set it whatever it sends.
+  return { scope, startLevel, classChoice }
 }
 
 function count(db: Database, sql: string): number {
@@ -335,6 +321,39 @@ export function registerIpc({
     }
   })
   ipcMain.on(IpcChannel.overlayDragEnd, () => endOverlayDrag())
+
+  ipcMain.on(IpcChannel.overlayResizeBegin, (_event, corner: unknown) => {
+    // One of four strings, checked rather than trusted: it decides which
+    // way the window grows and which edge stays put.
+    if (corner === 'nw' || corner === 'ne' || corner === 'se' || corner === 'sw') {
+      beginOverlayResize(corner)
+    }
+  })
+  ipcMain.on(IpcChannel.overlayResizeMove, (_event, dx: unknown, dy: unknown) => {
+    if (
+      typeof dx === 'number' &&
+      typeof dy === 'number' &&
+      Number.isFinite(dx) &&
+      Number.isFinite(dy)
+    ) {
+      resizeOverlayBy(dx, dy)
+    }
+  })
+  ipcMain.on(IpcChannel.overlayResizeEnd, () => endOverlayResize())
+
+  // Asked before the setup screen and before every next student, so the
+  // examiner is never offered a contest the portal has turned off. Never
+  // rejects: see main/settings.ts for what a failed fetch does.
+  //
+  // Bound, not wrapped. `(path) => auth.authed(path)` type-checks -- a
+  // function may take fewer arguments than the type it satisfies -- and
+  // silently drops the `{ method: 'GET' }` settings.ts passes, so the
+  // request leaves as a POST, comes back 405, and reads here as a portal
+  // that cannot be reached. Every laptop then offers both contests for
+  // ever and says the portal could not be checked. Found by running it.
+  ipcMain.handle(IpcChannel.allowedScopes, () =>
+    allowedScopes({ db, authed: auth.authed.bind(auth) }),
+  )
 
   ipcMain.handle(IpcChannel.checklistSeen, () => readFlag(db, AppStateKey.shareChecklistSeen))
 

@@ -17,6 +17,14 @@ export const AppStateKey = {
   audioBuiltBy: 'audio_built_by',
   /** Which voice the examiner last chose on the stage. */
   voice: 'voice',
+  /**
+   * The last answer the portal gave about which scopes may be run.
+   *
+   * Comma-separated. Not a cache in the offline sense -- it is read only
+   * when the portal cannot be reached, so a two-second blip between two
+   * children does not stop the evening. See main/settings.ts.
+   */
+  allowedScopes: 'allowed_scopes',
 } as const
 
 export type AppStateKey = (typeof AppStateKey)[keyof typeof AppStateKey]

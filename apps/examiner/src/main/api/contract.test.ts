@@ -1,5 +1,7 @@
 import { spawn, type ChildProcessByStdio } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
@@ -9,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Device } from '../../shared/auth'
 import { AuthService } from '../auth/service'
 import type { SessionStore, StoredRead, StoredSession } from '../auth/store'
+import { openDatabase } from '../db'
+import { allowedScopes, SETTINGS_ENDPOINT } from '../settings'
 import { createApiClient } from './client'
 import { Endpoint } from './contract'
 
@@ -270,6 +274,37 @@ describe('the examiner auth contract', () => {
 
     const result = await auth.verifyCode(email, await portal.codeFor(email))
     expect(result).toMatchObject({ ok: false, error: { code: 'account_disabled' } })
+  })
+
+  it('reads which contests the portal allows', async () => {
+    // settings.test.ts mocks `authed`, which cannot tell a GET from a POST
+    // -- and a POST here answers 404, which main/settings.ts is written to
+    // treat as "the portal is unreachable". The app would then fall back to
+    // offering both contests for ever and never say anything was wrong.
+    // Only a real socket catches that, so this goes through the real path.
+    const { auth } = await signIn('scopes@school.in')
+    const dir = mkdtempSync(join(tmpdir(), 'examiner-contract-'))
+    const db = openDatabase({ file: join(dir, 'test.db') })
+
+    try {
+      const allowed = await allowedScopes({
+        db,
+        authed: (path, options) => auth.authed(path, options),
+      })
+
+      expect(allowed).toEqual({ scopes: ['state', 'national'], stale: false })
+    } finally {
+      db.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('will not say which contests are allowed to a stranger', async () => {
+    // It is not a secret, but it is per-installation and the laptop asking
+    // is one that has been signed in to this portal.
+    const answer = await fetch(`${portal.url}${SETTINGS_ENDPOINT}`)
+
+    expect(answer.status).toBe(401)
   })
 
   it('signs out everywhere, and the refresh token stops working', async () => {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import { classChoiceLabel, classesIn } from '../../shared/exam'
+import { classChoiceLabel, classesIn, DEFAULT_WORDS_PER_LEVEL } from '../../shared/exam'
 import type {
   ClassChoice,
   ExamErrorCode,
@@ -41,7 +41,7 @@ export class ExamService {
     return this.#session.view()
   }
 
-  start({ scope, startLevel, classChoice, wordsPerLevel }: SessionSetup): ExamResult<SessionView> {
+  start({ scope, startLevel, classChoice }: SessionSetup): ExamResult<SessionView> {
     if (this.#session && !this.#session.ended) {
       return failure(
         'already_running',
@@ -56,7 +56,10 @@ export class ExamService {
         scope,
         classChoice,
         startLevel,
-        wordsPerLevel,
+        // The competition's number, not a choice. The session still carries
+        // it -- the round intro states it, and an uploaded session records
+        // what it ran -- but there is nothing left that can set it.
+        wordsPerLevel: DEFAULT_WORDS_PER_LEVEL,
         recorder: sqliteRecorder(this.#db),
       })
     } catch (err) {

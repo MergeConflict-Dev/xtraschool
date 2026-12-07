@@ -1424,8 +1424,36 @@
 
 .setup__chips {
   display: grid;
+  /* Three columns for two chips, so one chip is a third of the row rather
+     than half of it -- the grid is the same whether the portal is running
+     one contest or both. */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+/* One frame, normally. It has a line rather than showing both chips first,
+   because chips that appear and then vanish are worse than a brief gap. */
+.setup__checking {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+/* The portal is running one contest. Stated, not offered: a radio group of
+   one is a question with a single answer. */
+.setup__onlyScope {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The portal could not be reached, so the scopes above are the last answer
+   it gave. Said plainly -- an examiner who knows can decide whether to
+   retry or carry on, and one who is not told cannot. */
+.setup__stale {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--amber, #92400e);
 }
 
 .setup__levels {
@@ -2025,96 +2053,6 @@
   }
 }
 
-/* ------------------------------------------- how long Level 1 runs
-
-   Inside the Level 1 card, under a rule, because it is that level's
-   length and nothing else's. */
-
-.setup__perlevel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 0 14px;
-  padding: 12px 0 14px;
-  border-top: 1px solid var(--border);
-}
-
-.setup__perlevel-text {
-  display: grid;
-  gap: 2px;
-}
-
-.setup__perlevel-label {
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.setup__perlevel-hint {
-  font-size: 12.5px;
-  color: var(--text2);
-}
-
-.setup__stepper {
-  display: flex;
-  align-items: stretch;
-  border: 1px solid var(--border);
-  border-radius: var(--r-control, 10px);
-  background: var(--panel);
-  overflow: hidden;
-}
-
-.setup__stepper button {
-  width: 40px;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background var(--dur-control) var(--ease-out);
-}
-
-.setup__stepper button:hover:not(:disabled) {
-  background: var(--accent-wash);
-}
-
-.setup__stepper button:disabled {
-  color: var(--muted);
-  cursor: not-allowed;
-}
-
-.setup__stepper input {
-  width: 56px;
-  border: 0;
-  border-inline: 1px solid var(--border);
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  padding: 8px 0;
-}
-
-/* The browser's own spinners, removed: there are two larger buttons either
-   side doing the same job, and the tiny arrows inside the field are a third
-   target nobody can hit. */
-.setup__stepper input::-webkit-outer-spin-button,
-.setup__stepper input::-webkit-inner-spin-button {
-  appearance: none;
-  margin: 0;
-}
-
-.setup__stepper input {
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-
-.setup__stepper input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 /* The transcription in the summary, for a round that showed one. Set in an
    IPA face for the same reason as the stage: a missing glyph turns the
    record of what a child was asked into a row of boxes. */
@@ -2129,14 +2067,33 @@
   .home__fill {
     transition: none;
   }
+
+  /* The update banner stops pulsing, and stays red. The colour is what
+     carries the message; the pulse only makes it hard to walk past. */
+  .updatebar,
+  .updatebar__dot {
+    animation: none;
+  }
 }
 
 /* ------------------------------------------------------- the update banner
 
-   Sits under the top bar, across the content. Deliberately quieter than a
-   toast and louder than a line of help text: it is not urgent -- the update
-   installs on quit whatever happens -- but an examiner who never notices it
-   runs an old build for a fortnight. */
+   Sits under the top bar, across the content. **Red, and it pulses.** It
+   was a quiet accent-coloured bar on the theory that this is not urgent --
+   the update installs on quit whatever happens -- and the result was that
+   examiners ran a fortnight-old build without ever noticing the bar was
+   there. A laptop in a venue that is one release behind is a laptop running
+   a bug that was fixed, in front of a room.
+
+   The pulse is a slow breath, not a strobe: the whole cycle is 1.6s, about
+   0.6 flashes a second, well under the three a second that is a recognised
+   seizure trigger. Nothing under the text moves -- the border, the dot and
+   a soft glow carry it, so the words stay readable throughout. It is also
+   stopped entirely under prefers-reduced-motion, below.
+
+   Never shown during a session: the App renders the stage instead of this
+   whole shell while one is running, so a pulsing bar can never appear on a
+   screen that is being shared to a hall. */
 
 .updatebar {
   display: flex;
@@ -2144,9 +2101,30 @@
   gap: 14px;
   margin: 0 0 18px;
   padding: 12px 16px;
-  border: 1px solid var(--accent);
+  border: 1.5px solid var(--red);
   border-radius: 12px;
-  background: var(--accent-wash);
+  background: var(--reds);
+  color: var(--red);
+  animation: updatebar-pulse 1.6s ease-in-out infinite;
+}
+
+/* The one line that was grey. On a red wash it read as disabled. */
+.updatebar .updatebar__hint {
+  color: inherit;
+  opacity: 0.82;
+}
+
+@keyframes updatebar-pulse {
+  0%,
+  100% {
+    border-color: var(--red);
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  50% {
+    border-color: color-mix(in srgb, var(--red) 45%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 16%, transparent);
+  }
 }
 
 .updatebar__dot {
@@ -2154,7 +2132,19 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--red);
+  animation: updatebar-dot 1.6s ease-in-out infinite;
+}
+
+@keyframes updatebar-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.25;
+  }
 }
 
 .updatebar__text {
