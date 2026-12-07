@@ -23,6 +23,23 @@ holding money or medical records, which is where L3 starts to pay for itself.
 that does that for the Spell Bee surface; this document is its input, not its
 replacement.
 
+**Last reviewed 7 Dec 2026**, against `main` at `47fc2d8`. Written on
+18 Nov, before the Evaluation module could upload, score or export anything;
+this pass checks every chapter against the code as it now runs. Spell Bee is
+in production by this date, so its gaps are no longer pre-release ones.
+
+### Open gaps, most important first
+
+| | Gap | Chapter | Task |
+| --- | --- | --- | --- |
+| 1 | User, role, examiner and word changes are not audited | V4, V7 | SH-015 |
+| 2 | Nothing alerts on a 5xx rate or on sign-in email failing; the API and portal report errors nowhere | V7 | SH-005 |
+| 3 | No retention period; deleting a whole contest is the only deletion | V8 | SH-008 |
+| 4 | No second factor for admins and organisers | V2 | — |
+| 5 | The examiner installer and its updates are unsigned | V10 | — (decided) |
+| 6 | No written threat model | V1 | — |
+| 7 | No GitHub push protection; no required reviewer on production | V14 | — (decided) |
+
 ---
 
 ## Scope
@@ -119,11 +136,26 @@ it is not rediscovered as a bug.
 - Checks are server-side only. The portal hides what a user cannot do; it is
   never what stops them.
 
-**Gap.** No audit log (**SH-015**, Backlog). Today there is no durable record
-of who changed a role, deleted a word or revoked a device. Login attempts and
-email sends are recorded, which is not the same thing. For a system that
-decides contest results this is the gap most likely to matter in an argument
-about what happened.
+- Deleting a contest outright is a permission of its own,
+  `EVALUATIONS_DELETE`, held by the global Admin alone; removing students
+  from a master is `STUDENTS_REMOVE`, which an evaluator does not hold even
+  though they may edit students.
+
+**Audit log: built for contests, not for the platform.** `audit_log`
+(SH-015) is append-only by trigger — an UPDATE or DELETE is refused by the
+database, not by convention — and each line is written in the same
+transaction as the change it records, with the actor taken from the
+session. It covers what decides a result: the master, folders, papers and
+rubrics, labels, bundles and pages, scoring runs, every human-check
+decision, exports, and deleting a contest.
+
+**Gap.** Nothing outside a contest is audited. Creating, disabling or
+deleting a user, changing anybody's role or grants, examiner accounts and
+devices, and every edit to the word bank leave no line
+(`routers/words.py` says so in its docstring). Login attempts and email
+sends are recorded, which is not the same thing. With Spell Bee in
+production, "who made this person an admin" is now the unanswerable question
+most likely to matter.
 
 ---
 
@@ -173,10 +205,13 @@ that user.
 
 **Gap.** Two:
 
-1. No audit log (SH-015), as above.
+1. Platform actions are not audited (V4).
 2. No alerting. Nothing pages anyone on a 5xx rate or on OTP email failure,
    so a broken sign-in flow is discovered by an examiner telephoning
-   somebody. That is **SH-005**, scheduled before the release.
+   somebody. That is **SH-005**. It was scheduled before the Spell Bee
+   release, and Spell Bee shipped without it. The examiner app reports its
+   errors to Sentry (`apps/examiner/src/main/log/sentry.ts`); the API and
+   the portal report theirs nowhere but the log.
 
 ---
 
@@ -187,10 +222,16 @@ browser does not keep a page of children's names in its disk cache. Data
 collected is already minimal by design: roll number, name, school, state,
 class, and images of the child's own work.
 
-**Gap.** Retention and deletion are **SH-008** (Backlog): the 24-month
-retention default, the per-evaluation export, and the deletion job all still
-have to be built. Until then the honest statement is that nothing is ever
-deleted.
+**One deletion path exists.** A global Admin can delete a contest
+(`DELETE /api/evaluations/{id}`): its students, sheets, marks and reports go
+in one transaction, and a task then removes every stored file under the
+contest's prefix. The name must be typed to confirm, it is refused while a
+scoring run is in progress, and it is audited.
+
+**Gap.** Retention is **SH-008**: there is no 24-month default, nothing
+deletes a contest because it is old, and there is no per-contest export of
+a child's data on request. Until then the honest statement is that nothing
+is deleted unless an administrator deletes the whole contest.
 
 ---
 
@@ -217,10 +258,26 @@ network, so there is no database port exposed to anything.
 fetched at build time except Piper's binary and voice, which are checked
 against recorded digests. Dependency scanning now runs — see V14.
 
-**Gap.** No signed commits, and no provenance attestation on the published
-installer. The installer is code-signed (SH-024), which is the part that
-matters to a Windows user; the supply chain behind it is trusted rather than
-verified.
+Where a parent package pins a vulnerable child, the fixed version is forced
+in `pnpm-workspace.yaml` under `overrides`, each with the advisory and the
+condition for dropping it. As of 7 Dec: `cross-spawn` (under eslint) and
+`tar` (under electron-builder and node-gyp), checked by building the
+installer.
+
+**Gap, corrected 7 Dec.** This section used to say the installer is
+code-signed. It is not, by decision: a certificate costs more per year than
+this program justifies (`release.yml`, `electron-builder.ts`), and SH-022
+trains examiners through the SmartScreen warning instead. Two consequences
+follow and both are accepted rather than solved:
+
+- **Updates are not signature-checked** (`verifyUpdateCodeSignature:
+  false`). An update's integrity rests on HTTPS to GitHub Releases and the
+  SHA-512 in `latest.yml`, which come from the same place. So **whoever can
+  publish a release can run code on every examiner's laptop.** The guard is
+  that production releases come only from `v*` tags, which only the core
+  team can push (V14).
+- No signed commits, and no provenance attestation on the installer. The
+  supply chain is trusted rather than verified.
 
 ---
 
@@ -232,13 +289,32 @@ limit, pagination caps, and row ceilings on the Excel exports (20 000
 sessions, 2 000 with the per-word sheet) so one click cannot ask the database
 for a year of data at once.
 
+The Evaluation module added its own:
+
+- A scanned bundle is at most **200 MB**, checked on the server once the
+  file has arrived and before anything opens it.
+- The merged report as a PDF holds at most **5,000 students**, because it is
+  drawn inside the request; past that the answer is a 422 that says to
+  narrow it or use Excel.
+- A contest cannot be deleted while a scoring run is in progress.
+
+**AI marks are validated, not trusted.** The model's reply is parsed into a
+strict schema (`services/scorer.py`): unknown fields are refused, every
+criterion must be one the paper has, every mark must lie between 0 and that
+criterion's maximum, and the reasons and note are length-capped. A reply
+that fails is an error and stores nothing. A child's sheet can carry text
+addressed to the model; the schema bounds what such text can achieve to a
+mark the criterion already allows, and the human check is where a wrong one
+is caught.
+
 ---
 
 ## V12 — Files and resources
 
-**Partly met.** Nothing uploads a file yet — the examiner app sends JSON and
-the portal's imports are parsed in memory — but SH-017 has now built the way
-one will, so the answers exist to be checked rather than promised.
+**Met for what exists, as of 7 Dec.** Scanned bundles are now uploaded
+(PT-012): a PDF goes straight to storage on a signed URL, and the API opens
+it only in the intake task. Student masters are parsed in memory. The
+examiner app sends JSON.
 
 - Every key is **built from typed ids**, never from caller input
   (`services/storage.py`). There is no function that signs a URL for a path
@@ -247,7 +323,9 @@ one will, so the answers exist to be checked rather than promised.
   key comes from that type rather than from a filename. Without the binding,
   whoever holds the URL can store an HTML document at a key the rest of the
   system believes is a photograph.
-- Accepted types are an **allowlist**: JPEG, PNG, WebP.
+- Accepted types are an **allowlist**: PDF for a scanned bundle; JPEG, PNG
+  and WebP for images. A page image is written by the intake task, never
+  uploaded.
 - The **media bucket** — answer sheets, exports — has **uniform access and
   public access prevention enforced**, and CORS allows only the origins that
   need it.
@@ -270,11 +348,21 @@ one will, so the answers exist to be checked rather than promised.
 - Filenames reaching `Content-Disposition` are sanitised, because a quote or
   a newline in one is a header injection.
 
-**Gap.** A signed PUT cannot cap the number of bytes that arrive — that
-needs a POST policy document, which browsers upload very differently. The
-size limit therefore belongs to the intake job (**PT-012**), which is also
-where the file is first opened and found to be a 4 GB zip rather than a
-photograph. Until PT-012 exists, so does this gap.
+**Closed: the size of an upload.** A signed PUT cannot cap the number of
+bytes that arrive, so the cap is enforced after arrival: when the upload is
+confirmed the API asks storage for the object's size and fails the bundle
+past **200 MB** before anything reads it (`services/intake.py`).
+
+**Opening an untrusted PDF.** The intake task opens it with pdfium. A file
+that is not a PDF, is damaged or is password-protected fails the bundle
+with a sentence saying so. Every page is rendered at a fixed long side, so a
+page declaring enormous dimensions costs the same memory as an A4 one.
+
+**Residual.** No cap on page count other than the size cap; pages are
+worked through in chained tasks, so a very long bundle is slow rather than
+fatal. And pdfium is native code parsing a hostile format: it stays safe
+only as long as `pypdfium2` stays current, which `pip-audit` and Dependabot
+watch.
 
 ---
 
@@ -314,7 +402,14 @@ client generator, which does not require it to be on the internet.
 - **Dependency scanning**: Dependabot for four ecosystems, grouped weekly
   (`.github/dependabot.yml`), plus `pip-audit` and `pnpm audit` as a required
   check and a Monday cron (`.github/workflows/security.yml`). Both were clean
-  when this was written.
+  when this was written. **`pnpm audit` then failed on every push until
+  7 Dec** — one critical and 22 high advisories in `cross-spawn` and `tar`,
+  both pulled in by tools rather than shipped code — and nobody acted on a
+  red check. Fixed by the overrides in V10. Seven moderate advisories
+  remain, below the `high` threshold. The same day `pip-audit` went red on
+  eight new advisories in `filelock` 4.2.7, a dev-only dependency of
+  pre-commit; upgraded to 4.3.3. A red Security check is now to be treated
+  as a stop, not as background.
 - **Secret scanning**: `gitleaks` over the whole history in CI, and over the
   staged diff in `pre-commit`. `.gitleaksignore` carries a reason for every
   suppression.
@@ -344,4 +439,7 @@ client generator, which does not require it to be on the internet.
 The **examiner desktop surface** — token storage, the sync endpoints, the
 session upload, installer signing and the update feed — is assessed by
 **SH-025**, with this document as its starting point. It is listed here so
-that nobody reads the chapters above as covering it.
+that nobody reads the chapters above as covering it. Spell Bee is in
+production as of this review; if SH-025 was not carried out before that
+release, it is now overdue rather than upcoming. Examiner self-signup
+(ADR 0009) belongs to it too.
