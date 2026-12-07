@@ -9,6 +9,7 @@ import './styles/setup.css'
 import './styles/students.css'
 import './styles/entries.css'
 import './styles/evaluate.css'
+import './styles/humancheck.css'
 
 import { App } from './App'
 

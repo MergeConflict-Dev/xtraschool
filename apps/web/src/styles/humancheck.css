@@ -1,0 +1,280 @@
+/* Human check: the Dec 2026 redesign. Figures as cards with a bar under
+ * them, the rule on one line, the mode tabs with what is left and "accept
+ * all" beside them, then the queue, the sheet and the marks. Loaded after
+ * app.css, whose Human check rules it adjusts. */
+
+/* ------------------------------------------------------------ progress */
+
+.es-hc__progress {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.es-hc__figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.es-hc__figures > div {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.es-hc__figures dd {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+
+.es-hc__figures [data-tone='warn'] {
+  border-color: var(--hue-orange-line);
+  background: var(--hue-orange-wash);
+}
+
+.es-hc__figures [data-tone='warn'] dd {
+  color: var(--hue-orange);
+}
+
+.es-hc__figures [data-tone='good'] dd {
+  color: var(--green);
+}
+
+.es-hc__figures [data-tone='bad'] {
+  border-color: var(--hue-red-line);
+  background: var(--hue-red-wash);
+}
+
+.es-hc__figures [data-tone='bad'] dd {
+  color: var(--red);
+}
+
+.es-hc__bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0 8px;
+}
+
+.es-hc__barTrack {
+  flex: 1;
+  overflow: hidden;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sunk);
+}
+
+.es-hc__barTrack span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--green);
+  transition: width 500ms var(--ease-out);
+}
+
+.es-hc__barLabel {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-hc__rest {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  max-width: none;
+  margin: 0 0 14px;
+  text-align: left;
+}
+
+/* ------------------------------------------------------------ the rule */
+
+.es-hc__ruleHead {
+  align-items: center;
+}
+
+.es-hc__ruleLine {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* ------------------------------------------------------------ mode bar */
+
+.es-hc__batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--hue-purple-line);
+  border-radius: 12px;
+  background: var(--hue-purple-wash);
+  font-size: 13.5px;
+}
+
+.es-hc__modeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+
+.es-hc__modeBar .es-hc__modes {
+  margin: 0;
+}
+
+.es-hc__modeSide {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 13.5px;
+}
+
+.es-hc__modeSide strong {
+  color: var(--text);
+}
+
+.es-hc__acceptAll {
+  background: var(--green);
+  border-color: var(--green);
+}
+
+/* --------------------------------------------------------------- queue */
+
+.es-hc__selects {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* What to show, with its counts, is the long one: a row of its own. */
+.es-hc__selects > :first-child {
+  grid-column: 1 / -1;
+}
+
+.es-hc__line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.es-hc__line > * + *::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--faint);
+}
+
+.es-hc__aiFlag {
+  color: var(--red);
+}
+
+.es-hc__changed {
+  color: var(--hue-purple);
+}
+
+/* The status as a ring or dot and a word. */
+.es-hc__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.es-hc__state::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.es-hc__state[data-status='to_check'] {
+  color: var(--hue-orange);
+}
+
+.es-hc__state[data-status='to_check']::before {
+  width: 5px;
+  height: 5px;
+  border: 2px solid var(--hue-orange);
+  background: none;
+}
+
+.es-hc__state[data-status='checked']::before {
+  background: var(--green);
+}
+
+.es-hc__state[data-status='flagged'] {
+  color: var(--red);
+}
+
+.es-hc__state[data-status='flagged']::before {
+  background: var(--red);
+}
+
+/* --------------------------------------------------------------- stage */
+
+.es-hc__position {
+  min-width: 64px;
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- marks */
+
+.es-hc__observation {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--hue-purple-line);
+  background: var(--hue-purple-wash);
+}
+
+.es-hc__observation h3 {
+  margin: 0 0 6px;
+  color: var(--hue-purple);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.es-hc__final {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.es-hc__stageBar {
+  flex-wrap: nowrap;
+}
+
+.es-hc__stageBar .es-hc__zoom button {
+  padding-inline: 8px;
+}
+
+.es-hc__max {
+  margin-left: 2px;
+  white-space: nowrap;
+}
+
+@media (width <= 900px) {
+  .es-hc__figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
