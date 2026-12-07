@@ -221,7 +221,7 @@ class TestTheOverview:
             "waiting": 0,
         }
         assert found["inr_per_usd"] == "88"
-        assert found["batch_size"] == 100
+        assert found["batch_size"] == 500
         assert found["pending"] == {
             "entries": 2,
             "sheets": 2,

@@ -760,6 +760,7 @@
         "type": "object"
       },
       "CountsOut": {
+        "description": "Each submission counted once: the five add up to `entries`.",
         "properties": {
           "duplicate": {
             "title": "Duplicate",
@@ -5708,7 +5709,7 @@
       "StartRunIn": {
         "properties": {
           "batch_size": {
-            "default": 100,
+            "default": 500,
             "title": "Batch Size",
             "type": "integer"
           },
@@ -8937,7 +8938,7 @@
             "name": "batch",
             "required": false,
             "schema": {
-              "default": 100,
+              "default": 500,
               "title": "Batch",
               "type": "integer"
             }

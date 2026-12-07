@@ -28,7 +28,7 @@ import { SearchBox } from '../filters/SearchBox'
 
 const N = new Intl.NumberFormat('en-IN')
 const WHEN = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-const DEFAULT_BATCH = 100
+const DEFAULT_BATCH = 500
 const PAGE_SIZES = [10, 25, 50, 100] as const
 
 const mark = (value: string) => String(Number(value))

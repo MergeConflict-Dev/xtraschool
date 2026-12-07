@@ -22,7 +22,7 @@ reason, and stays pending, so the next run tries it again.
 
 **A run is one batch.** A season can bring 20,000 submissions, and nobody
 should press one button that sends all of them to a paid model: a run marks
-the next 100 (or 250, 500, 1,000 -- `BATCH_SIZES`) in upload order, and the
+the next 500 (or 100, 250, 1,000 -- `BATCH_SIZES`) in upload order, and the
 next press marks the next batch. Before each one, the overview quotes what
 that batch will cost and what everything still waiting would, and the run
 keeps the figure it was quoted beside what it actually spent. Inside a run
@@ -105,7 +105,7 @@ MAX_REMOVE = 500
 #: How many submissions one run may take. A fixed list rather than any
 #: number, so the quote on the screen is always for a size someone chose.
 BATCH_SIZES: tuple[int, ...] = (100, 250, 500, 1000)
-DEFAULT_BATCH = 100
+DEFAULT_BATCH = 500
 
 
 # ------------------------------------------------------------------ states

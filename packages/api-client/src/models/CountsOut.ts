@@ -2,6 +2,9 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+/**
+ * Each submission counted once: the five add up to `entries`.
+ */
 export type CountsOut = {
   duplicate: number;
   entries: number;

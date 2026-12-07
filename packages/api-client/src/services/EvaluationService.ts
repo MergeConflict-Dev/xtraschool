@@ -782,7 +782,7 @@ export class EvaluationService {
   public evaluateOverview({
     evaluationId,
     folder,
-    batch = 100,
+    batch = 500,
   }: {
     evaluationId: string,
     folder?: (string | null),

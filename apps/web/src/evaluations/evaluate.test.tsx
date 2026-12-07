@@ -99,7 +99,7 @@ function counts(overrides: Partial<Counts> = {}): Counts {
 function anOverview(overrides: Partial<EvaluateOut> = {}): EvaluateOut {
   return {
     counts: counts(),
-    batch_size: 100,
+    batch_size: 500,
     batch_sizes: [100, 250, 500, 1000],
     pending: aQuote(80, 94),
     stale: aQuote(0, 0),
@@ -250,14 +250,14 @@ describe('evaluate (PT-023)', () => {
     })
     // $2.00 at 88 to the dollar; all of it, $80.00.
     expect(dialog).toHaveTextContent('500 sheets go to fake-v1, for about ₹176')
-    expect(dialog).toHaveTextContent('40 batches of up to 100, about ₹7,040 in all')
+    expect(dialog).toHaveTextContent('40 batches of up to 500, about ₹7,040 in all')
     expect(start).not.toHaveBeenCalled()
 
     await user.click(within(dialog).getByRole('button', { name: 'Start marking' }))
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith({
         evaluationId: 'e-1',
-        requestBody: { kind: 'pending', batch_size: 100 },
+        requestBody: { kind: 'pending', batch_size: 500 },
       }),
     )
   })
@@ -359,7 +359,7 @@ describe('evaluate (PT-023)', () => {
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith({
         evaluationId: 'e-1',
-        requestBody: { kind: 'stale', batch_size: 100 },
+        requestBody: { kind: 'stale', batch_size: 500 },
       }),
     )
   })
