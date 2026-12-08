@@ -213,13 +213,28 @@ describe('PreFlight', () => {
       expect(screen.getByText(/Include computer sound/)).toBeInTheDocument()
     })
 
-    it('is honest that the examiner card does not exist yet', () => {
-      // EX-010 is blocked on the EX-019 spike. Claiming otherwise on the
-      // screen that exists to prevent a leak would be the worst possible
-      // place to be optimistic.
+    it('says what the examiner card will do, not that it is missing', () => {
+      // This item claimed the card was "not built yet" for releases after
+      // EX-010 shipped -- on the one screen whose job is to prevent a leak,
+      // moments before the word appeared on the examiner's own display.
+      //
+      // Asserted as the absence of the old copy as well as the presence of
+      // the new, because the failure mode here is text going stale again
+      // rather than text going missing.
       mount()
-      expect(screen.getByText(/Not built yet/)).toBeInTheDocument()
-      expect(screen.getByText(/working by\s+ear/)).toBeInTheDocument()
+      expect(screen.getByText(/opens by itself when the session starts/)).toBeInTheDocument()
+      expect(screen.getByText(/Windows keeps it out of the share/)).toBeInTheDocument()
+      expect(screen.queryByText(/Not built yet/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/working by\s+ear/)).not.toBeInTheDocument()
+    })
+
+    it('tells the examiner the one thing that means stop sharing', () => {
+      // The card is hidden by SetWindowDisplayAffinity, which PreFlight has
+      // already refused to run without -- so by this point the warning
+      // should be unreachable. Saying so is what gives it meaning if it
+      // ever does appear.
+      mount()
+      expect(screen.getByText(/if it does, stop sharing/)).toBeInTheDocument()
     })
 
     it('points at the Windows control for the output device', () => {
