@@ -585,9 +585,25 @@ describe('Stage', () => {
       expect(cancelled).toBeGreaterThan(0)
     })
 
-    it('switches level', async () => {
+    /*
+     * Round 1 ends itself on the tenth word, so for an ordinary session this
+     * button only ever offered to do what was about to happen anyway -- next
+     * to Next Word, where ending the round six words early is one misclick.
+     */
+    it('is not offered while a word is on screen', () => {
+      mount()
+
+      expect(screen.queryByRole('button', { name: /End Round 1/ })).not.toBeInTheDocument()
+    })
+
+    /*
+     * The case that keeps it. Fewer than ten Round 1 words for this class and
+     * scope means `current` is null and the count never reaches ten, so
+     * nothing advances on its own. Without the button the round is a dead end.
+     */
+    it('is offered, and switches level, once Round 1 has run dry', async () => {
       const user = userEvent.setup()
-      const { onChange } = mount()
+      const { onChange } = mount(view({ current: null, level: 1 }))
 
       await user.click(screen.getByRole('button', { name: /End Round 1/ }))
       expect(examiner.advanceLevel).toHaveBeenCalledOnce()
