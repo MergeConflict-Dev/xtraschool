@@ -331,15 +331,25 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
               </button>
             )}
 
-            {/* Only while there is a level left to go to. This offered "Back
-                to Level 1" on Level 2 and a session could return to a round
-                it had already finished -- not something to be one click away
-                in front of a room, by accident or otherwise.
+            {/* Only when Round 1 has run out of words, which is the one
+                time it is not redundant.
+
+                Round 1 is a fixed ten and `next()` crosses into Round 2 by
+                itself on the tenth, so for a whole session this button sat
+                in a hall offering to do what was about to happen anyway --
+                beside Next Word, a click away from ending the round six
+                words early by accident.
+
+                It stays for the dry pool. When a class and scope hold fewer
+                than ten Round 1 words, `#draw` sets `current` to null and
+                the count never reaches ten, so nothing advances on its own:
+                without this the round is a dead end with End Session the
+                only way out, under a line of text offering Round 2. That is
+                also why `advanceLevel` is still here at all.
 
                 Gone rather than disabled: a greyed-out control in a hall is
-                a question nobody can answer, and the only thing left to do
-                on Level 2 is end the session, the button beside it. */}
-            {session.level === 1 && (
+                a question nobody can answer. */}
+            {session.level === 1 && !current && (
               <button type="button" className="stagebtn" disabled={busy} onClick={advanceLevel}>
                 End Round 1 · Start Round 2
               </button>

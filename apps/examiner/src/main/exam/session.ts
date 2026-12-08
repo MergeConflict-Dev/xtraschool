@@ -189,6 +189,15 @@ export class ExamSession {
    * back.
    *
    * Words already asked stay asked, and stay drawn.
+   *
+   * The stage now offers this only when Round 1 has run dry -- `current` is
+   * null and the fixed ten will never be reached, so `next` cannot advance
+   * and End Session would be the only way out. For every other turn the
+   * button is gone, because a round that ends itself on the tenth word does
+   * not need a control in a hall offering to end it early.
+   *
+   * So this has one caller and a narrow one. It is not dead code: it is the
+   * only exit from a class and scope that hold fewer than ten Round 1 words.
    */
   advanceLevel(): SessionView {
     if (this.#level === 2) {
