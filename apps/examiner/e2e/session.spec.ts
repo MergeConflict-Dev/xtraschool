@@ -187,7 +187,16 @@ test('runs a session and reaches the summary', async () => {
   // EX-010: the card is a second window, and it opens with the session.
   await waitFor(() => app.windows().length === 2, 'the examiner card to open')
 
-  await window.getByRole('button', { name: /end session/i }).click()
+  // Ending asks first. It is the one irreversible control on the stage, and
+  // it sits a reach from the button pressed once per word.
+  //
+  // Exact names on both: `/end session/i` matches the trigger *and* the
+  // dialog's confirm, so once the dialog is up that locator is ambiguous
+  // and Playwright's strict mode fails on it rather than on anything real.
+  await window.getByRole('button', { name: 'End Session', exact: true }).click()
+  await expect(window.getByRole('alertdialog')).toBeVisible({ timeout: 10_000 })
+  await window.getByRole('button', { name: 'End session', exact: true }).click()
+
   await expect(window.getByText(/next student/i)).toBeVisible({ timeout: 20_000 })
 
   // And it closes with it. A card left open shows the last child's word on

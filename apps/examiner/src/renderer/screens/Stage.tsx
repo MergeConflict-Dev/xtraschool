@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
-import { toast } from '@extraschool/ui'
+import { ConfirmModal, toast } from '@extraschool/ui'
 
 import {
   classChoiceLabel,
@@ -146,6 +146,7 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
   const audio = useWordAudio(voice)
   const overlay = useOverlay()
   const [busy, setBusy] = useState(false)
+  const [confirmingEnd, setConfirmingEnd] = useState(false)
   const current = session.current
 
   const run = useCallback(async (action: () => Promise<{ ok: boolean }>, after?: () => void) => {
@@ -255,7 +256,27 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
             <span>{SCOPE_LABEL[session.scope]}</span>
             <span>Word {askedHere.length}</span>
           </span>
-          <OverlayControl overlay={overlay} />
+          {/* Both right-hand things share one group, because the card
+              control appears only when something is wrong -- it is null
+              while the card is hidden and alone on a single screen -- and
+              an End Session that moved sideways depending on that would be
+              a target changing place mid-session. */}
+          <div className="stage__barEnd">
+            <OverlayControl overlay={overlay} />
+            {/* Moved out of the footer, away from Next Word. It ends the
+                session outright and asks nothing first, so sitting it
+                beside the button pressed once per word put the whole
+                session one slip from over. Opposite corner, and red. */}
+            <button
+              type="button"
+              className="stage__end"
+              disabled={busy}
+              onClick={() => setConfirmingEnd(true)}
+            >
+              <CloseIcon />
+              End Session
+            </button>
+          </div>
         </header>
 
         {current ? (
@@ -354,10 +375,6 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
                 End Round 1 · Start Round 2
               </button>
             )}
-
-            <button type="button" className="stagebtn" disabled={busy} onClick={end}>
-              End Session
-            </button>
           </div>
 
           {/* Speed. A child who missed a word usually wants it slower rather
@@ -392,6 +409,48 @@ export function Stage({ session, onChange, onEnded }: StageProps) {
           </label>
         </footer>
       </div>
+
+      {/* Ending is the one thing on this screen that cannot be taken back:
+          the summary is written, the words are spent, and the child in
+          front of the examiner is finished whether or not they were.
+          Outside the frame so the backdrop does not sit over it.
+
+          It counts up rather than asking "are you sure?" -- a question
+          nobody can answer without the numbers it is standing in for. An
+          examiner who meant Next Word sees a Round 2 count one short of
+          what they expect and has the answer in front of them. */}
+      <ConfirmModal
+        open={confirmingEnd}
+        onCancel={() => setConfirmingEnd(false)}
+        onConfirm={() => {
+          setConfirmingEnd(false)
+          end()
+        }}
+        title="End this session?"
+        message={
+          <>
+            <span>
+              {classChoiceLabel(session.classChoice)} · {SCOPE_LABEL[session.scope]}. The summary is
+              written and this student is done. Words already asked are not given back, and a
+              session does not reopen.
+            </span>
+            <span className="stage__tally">
+              <span>
+                <b>{session.asked[1].length}</b> asked in Round 1
+              </span>
+              <span>
+                <b>{session.asked[2].length}</b> asked in Round 2
+              </span>
+              <span>
+                <b>{session.asked[1].length + session.asked[2].length}</b> in total
+              </span>
+            </span>
+          </>
+        }
+        confirmLabel="End session"
+        destructive
+        loading={busy}
+      />
     </div>
   )
 }
@@ -692,6 +751,20 @@ function WordTurn({ word, speaking, voice, onVoice, onPlay, onShown, onNext }: W
 }
 
 /* --------------------------------------------------------------- icons */
+
+function CloseIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false">
+      <path
+        d="M3 3l10 10M13 3L3 13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
 
 function EyeOffIcon() {
   return (

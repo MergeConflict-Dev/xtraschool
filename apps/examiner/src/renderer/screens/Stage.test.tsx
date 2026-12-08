@@ -164,6 +164,13 @@ beforeEach(() => {
   vi.mocked(examiner.playWord).mockResolvedValue({ ok: true, value: view() })
   vi.mocked(examiner.nextWord).mockResolvedValue({ ok: true, value: view() })
   vi.mocked(examiner.advanceLevel).mockResolvedValue({ ok: true, value: view({ level: 2 }) })
+  // Defaulted like the rest. Left unmocked it resolved undefined, so a press
+  // nobody intended surfaced as an unhandled rejection inside whichever test
+  // happened to be running -- which is how it was found.
+  vi.mocked(examiner.endSession).mockResolvedValue({
+    ok: true,
+    value: { id: 'session-1', counts: { total: 0 } } as never,
+  })
   // jsdom has no window.examiner; the preload is what provides it in the app.
   Object.defineProperty(window, 'examiner', { value: examiner, configurable: true })
 })
@@ -366,9 +373,18 @@ describe('Stage', () => {
       const user = userEvent.setup()
       mount()
 
-      // Tab to a real button; Space there means "press this button", and the
-      // stage must not also treat it as a replay.
-      await user.tab()
+      // A real control has focus, so the window handler must stand down --
+      // it bails on anything inside `button, select, input, textarea`.
+      //
+      // The speed slider, named, rather than a bare `user.tab()`. Tabbing
+      // blind takes whatever comes first in the DOM: that used to be a
+      // harmless control, and when End Session moved into the header it
+      // became End Session, so this test ended the session to make a point
+      // about replay. Next Word is no good either -- Space there really is
+      // Next Word, which is the call being asserted against. A slider does
+      // nothing with Space, which is what leaves the assertions meaning
+      // what they say.
+      screen.getByRole('slider').focus()
       await user.keyboard(' ')
 
       expect(spoken.length).toBeLessThanOrEqual(1)
@@ -569,6 +585,56 @@ describe('Stage', () => {
   })
 
   describe('the controls', () => {
+    /*
+     * In the top bar, not the footer. It ends the session outright and asks
+     * nothing first, and it used to sit beside Next Word -- the one button
+     * pressed once per word, all session, in a hall. Opposite corner.
+     */
+    it('keeps End Session away from Next Word', () => {
+      mount()
+
+      const end = screen.getByRole('button', { name: /End Session/ })
+      expect(end.closest('.stage__bar')).not.toBeNull()
+      expect(end.closest('.stage__controls')).toBeNull()
+    })
+
+    /*
+     * The press alone must not end anything. It is the only irreversible
+     * control on the stage and it sits where a hurried hand can reach it.
+     */
+    it('asks before ending, and ends nothing if the dialog is dismissed', async () => {
+      const user = userEvent.setup()
+      const { onEnded } = mount()
+
+      await user.click(screen.getByRole('button', { name: 'End Session' }))
+      expect(await screen.findByText(/End this session\?/)).toBeInTheDocument()
+      expect(examiner.endSession).not.toHaveBeenCalled()
+
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(examiner.endSession).not.toHaveBeenCalled()
+      expect(onEnded).not.toHaveBeenCalled()
+    })
+
+    /*
+     * "Are you sure?" is a question nobody can answer. The counts are what
+     * an examiner who meant Next Word would actually notice.
+     */
+    it('counts up what the session has asked', async () => {
+      const user = userEvent.setup()
+      const asked = [word({ level: 1, seq: 1 }), word({ level: 1, seq: 2 })]
+      mount(view({ level: 1, asked: { 1: asked, 2: [] } }))
+
+      await user.click(screen.getByRole('button', { name: 'End Session' }))
+
+      // Read off the tally as a whole. Each line is a <b> and its label, so
+      // querying for "2" alone finds both Round 1 and the total and fails
+      // on the ambiguity rather than on anything being wrong.
+      const tally = (await screen.findByRole('alertdialog')).querySelector('.stage__tally')
+      expect(tally?.textContent).toMatch(/2\s*asked in Round 1/)
+      expect(tally?.textContent).toMatch(/0\s*asked in Round 2/)
+      expect(tally?.textContent).toMatch(/2\s*in total/)
+    })
+
     it('ends the session and hands back the summary', async () => {
       const user = userEvent.setup()
       const summary = { id: 'session-1', counts: { total: 2 } }
@@ -578,7 +644,8 @@ describe('Stage', () => {
       })
 
       const { onEnded } = mount()
-      await user.click(screen.getByRole('button', { name: /End Session/ }))
+      await user.click(screen.getByRole('button', { name: 'End Session' }))
+      await user.click(await screen.findByRole('button', { name: 'End session' }))
 
       expect(onEnded).toHaveBeenCalledWith(summary)
       // Nothing should still be talking over the summary screen.

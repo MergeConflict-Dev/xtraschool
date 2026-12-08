@@ -282,9 +282,14 @@ export function SessionSetup({
                 )
               })}
             </div>
+            {/* No longer "you can switch round any time during the call".
+                The stage only offers that when Round 1 has run out of words,
+                so the sentence promised a control the examiner will not find
+                -- and the setup screen is read once, before anyone is in a
+                position to check. */}
             <p className="setup__hint">
-              Round 2 begins by itself after Round 1&rsquo;s {DEFAULT_WORDS_PER_LEVEL} words. You
-              can switch round any time during the call, and Round 2 runs until you end it.
+              Round 2 begins by itself after {DEFAULT_WORDS_PER_LEVEL} words of Round 1. Round 2
+              runs until you end it.
             </p>
           </Card>
 
