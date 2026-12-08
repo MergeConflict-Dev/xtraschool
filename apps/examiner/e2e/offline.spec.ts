@@ -116,7 +116,16 @@ test('runs a whole session with the portal down', async () => {
   // network nothing.
   await waitFor(() => app.windows().length === 2, 'the examiner card')
 
-  await window.getByRole('button', { name: /end session/i }).click()
+  // Ending asks first. Exact names on both buttons: `/end session/i` matches
+  // the trigger *and* the dialog's confirm, so once the dialog is up that
+  // locator is ambiguous and strict mode fails on it rather than on the
+  // offline behaviour this test is about.
+  //
+  // The dialog is drawn from what the session already holds, so it opens
+  // with the portal gone like everything else here.
+  await window.getByRole('button', { name: 'End Session', exact: true }).click()
+  await expect(window.getByRole('alertdialog')).toBeVisible({ timeout: 10_000 })
+  await window.getByRole('button', { name: 'End session', exact: true }).click()
 
   // The summary comes from SQLite, not from the portal. If this ever starts
   // waiting on an upload, an examiner with no signal gets a spinner instead
