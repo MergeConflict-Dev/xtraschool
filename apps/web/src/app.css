@@ -431,14 +431,19 @@
 }
 
 /* On a phone the tools alone were 600 px wide and pushed every page 220 px
-   sideways. The search has nothing behind it yet, so it gives way. */
+   sideways. Search shrinks to its word; there is no keyboard to show a
+   shortcut for. */
 @media (max-width: 640px) {
   .es-header {
     gap: 10px;
     padding: 0 16px;
   }
 
-  .es-header .es-header__search {
+  .es-header .es-search__label {
+    min-width: 0;
+  }
+
+  .es-header .es-search .es-kbd {
     display: none;
   }
 

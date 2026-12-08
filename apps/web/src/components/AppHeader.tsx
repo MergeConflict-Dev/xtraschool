@@ -2,6 +2,7 @@ import { initials, type Theme, useTheme } from '@extraschool/ui'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
+import { SearchPalette } from '../search/SearchPalette'
 import { Logo } from './Logo'
 
 export interface Crumb {
@@ -14,10 +15,10 @@ export interface Crumb {
  * the account moved to the sidebar (the client's sample, 2026-11-20); the
  * logo stays here only on a phone, where the sidebar is hidden.
  *
- * The search and the bell are placeholders with nothing behind them yet, and
- * they say so when pressed rather than doing nothing. A control that eats a
- * click is read as a broken control; one that explains itself is read as one
- * that has not arrived.
+ * The bell is a placeholder with nothing behind it yet, and it says so when
+ * pressed rather than doing nothing. A control that eats a click is read as
+ * a broken control; one that explains itself is read as one that has not
+ * arrived.
  */
 export function AppHeader({
   crumbs,
@@ -84,42 +85,41 @@ export function AppHeader({
   )
 }
 
+/** Where the shortcut is written as ⌘K; everywhere else it is Ctrl K. */
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
+
 /**
- * The ⌘K slot. Global search is PT-045; this is the affordance, keyboard
- * shortcut included, so the shape of the header is right and the shortcut is
- * not claimed by something else later.
+ * Global search (PT-035). The button, and ⌘K or Ctrl K from anywhere --
+ * including from inside a text box, which is the point of a shortcut with a
+ * modifier on it.
  */
 function SearchSlot() {
-  const [note, setNote] = useState(false)
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setNote(true)
+        setOpen((was) => !was)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  useEffect(() => {
-    if (!note) return
-    const timer = window.setTimeout(() => setNote(false), 2400)
-    return () => window.clearTimeout(timer)
-  }, [note])
-
   return (
     <div className="es-header__search">
-      <button type="button" className="es-search" onClick={() => setNote(true)}>
+      <button
+        type="button"
+        className="es-search"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-keyshortcuts={MAC ? 'Meta+K' : 'Control+K'}
+      >
         <span className="es-search__label">Search</span>
-        <kbd className="es-kbd">⌘K</kbd>
+        <kbd className="es-kbd">{MAC ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      {note && (
-        <span className="es-header__note" role="status">
-          Search arrives with the evaluations module.
-        </span>
-      )}
+      <SearchPalette open={open} onClose={() => setOpen(false)} />
     </div>
   )
 }

@@ -7,7 +7,7 @@ import type {
 } from '@extraschool/api-client'
 import { Button, Card, ConfirmModal, Pager, SearchSelect, Select, toast } from '@extraschool/ui'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 
 import { errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
@@ -711,9 +711,12 @@ function CheckAStudent({
   mayRun: boolean
   live: boolean
 }) {
-  const [query, setQuery] = useState<EntryQuery>(FIRST)
+  // Global search opens a student here with ?q=<reg no>&entry=<id>.
+  const [params] = useSearchParams()
+  const [query, setQuery] = useState<EntryQuery>(() => ({ ...FIRST, q: params.get('q') ?? '' }))
   const [opened, setOpened] = useState<Opened | null>(null)
   const [marks, setMarks] = useState<string | null>(null)
+  const [wanted, setWanted] = useState(params.get('entry'))
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
   const [confirming, setConfirming] = useState<ReadonlyMap<string, string> | null>(null)
   const found = useEntryScores(evaluationId, query, { live })
@@ -791,6 +794,15 @@ function CheckAStudent({
 
   const open = (row: EntryScoreOut) =>
     row.state === 'scored' ? setMarks(row.entry_id) : setOpened({ kind: 'entry', id: row.entry_id })
+
+  // Opened once its row has loaded, the way a click on the row would, so
+  // marks on an older paper version open the sheet rather than a breakdown
+  // that no longer applies. Adjusted during render, not in an effect.
+  const asked = wanted ? rows.find((r) => r.entry_id === wanted) : undefined
+  if (asked) {
+    setWanted(null)
+    open(asked)
+  }
 
   const going = confirming?.size ?? 0
   const onlyName = going === 1 ? [...(confirming?.values() ?? [])][0] : undefined
