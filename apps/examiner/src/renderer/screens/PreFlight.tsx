@@ -149,15 +149,24 @@ export function PreFlight({ info, onStart, onBack }: PreFlightProps) {
               <strong>The examiner card</strong>
             </div>
             {/*
-              EX-010 builds the overlay and is blocked on the EX-019 spike.
-              Until it exists there is nothing to flash and nothing to hide,
-              and claiming otherwise on the screen that exists to prevent a
-              leak would be the worst possible place to be optimistic.
+              This said "not built yet" long after EX-010 shipped. The screen
+              whose whole job is to prevent a leak was telling examiners the
+              word would not be on their screen at all, moments before it
+              appeared there -- and an examiner who believed it had no reason
+              to think about where that window was sitting.
             */}
             <p>
-              Not built yet. The window that shows you the word while hiding it from the share is
-              still to come, so for now the word is not on your screen at all — you are working by
-              ear.
+              It opens by itself when the session starts: a small window with the word, its spelling
+              and its meaning. Windows keeps it out of the share, so the students see the stage and
+              not the card.
+            </p>
+            <p>
+              Drag it anywhere — the whole card is the handle, and the corners resize it. If you
+              have a second screen, the stage offers a button to send it there.
+            </p>
+            <p className="shell__muted">
+              The stage says so if the card is ever not hidden. On this computer it should never say
+              that; if it does, stop sharing.
             </p>
             <Button size="sm" variant="secondary" onClick={() => setCard(true)}>
               Understood
