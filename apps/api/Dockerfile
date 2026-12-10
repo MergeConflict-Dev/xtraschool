@@ -69,6 +69,11 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
     PORT=8080
 
+# The commit this image was built from (SH-005), so an error report says
+# which build it came from. Last, so a new commit rebuilds one tiny layer.
+ARG APP_RELEASE=""
+ENV APP_RELEASE=${APP_RELEASE}
+
 USER app
 EXPOSE 8080
 

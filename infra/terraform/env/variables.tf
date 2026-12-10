@@ -239,3 +239,34 @@ variable "gemini_price_output_per_m" {
   default     = "0"
   description = "US dollars per million output tokens (thinking included) for gemini_model."
 }
+
+# ------------------------------------------------------------- alerts (SH-005)
+
+variable "enable_alerts" {
+  type        = bool
+  default     = false
+  description = <<-EOT
+    The log-based metric and alert policies in monitoring.tf. A separate
+    switch because the Terraform service account cannot create them until
+    the platform stack has granted it roles/monitoring.alertPolicyEditor and
+    roles/logging.configWriter -- and the platform stack is applied by hand,
+    not by CI. Turning this on first would fail every staging apply with a
+    403. Apply infra/terraform/platform, then set this.
+  EOT
+}
+
+variable "alert_emails" {
+  type        = list(string)
+  default     = ["hello@mergeconflict.in"]
+  description = <<-EOT
+    Who hears about a failing sign-in email or a burst of server errors. The
+    project mailbox, for the same reason the budget alert uses it: an alert
+    that reaches one person's inbox stops working the day they change jobs.
+  EOT
+}
+
+variable "alert_5xx_per_5m" {
+  type        = number
+  default     = 4
+  description = "Server errors from the api in five minutes above which someone is told."
+}

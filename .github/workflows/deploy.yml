@@ -106,6 +106,7 @@ jobs:
           # "which build is live" should not be a question with two answers.
           docker buildx build \
             --file apps/api/Dockerfile \
+            --build-arg "APP_RELEASE=${GITHUB_SHA}" \
             --tag "${repo}:${GITHUB_SHA}" \
             --cache-from "type=registry,ref=${repo}:buildcache" \
             --cache-to "type=registry,ref=${repo}:buildcache,mode=max" \
@@ -176,8 +177,30 @@ jobs:
       # No API URL is baked in. The portal calls /api on its own origin and
       # Firebase Hosting rewrites that to Cloud Run (ADR 0008), which is what
       # keeps the session cookie first-party.
+      #
+      # Error reporting (SH-005) is the one thing baked in, and only if the
+      # environment has a PORTAL_SENTRY_DSN variable; without one, reporting
+      # never starts and its code is never downloaded. A DSN is not a secret -- it ends up in
+      # the JavaScript every visitor downloads -- so a variable, not a secret.
+      #
+      # The page's CSP (apps/web/firebase.json) must name the DSN's ingest
+      # host, by its full name, or every report is blocked in the browser and
+      # nothing says so. Checked here rather than discovered after.
       - name: Build the portal
-        run: pnpm --filter @extraschool/web build
+        env:
+          VITE_SENTRY_DSN: ${{ vars.PORTAL_SENTRY_DSN }}
+          VITE_RELEASE: ${{ github.sha }}
+          VITE_ENVIRONMENT: ${{ needs.plan.outputs.environment }}
+        run: |
+          set -euo pipefail
+          if [ -n "${VITE_SENTRY_DSN}" ]; then
+            host="$(printf '%s' "${VITE_SENTRY_DSN}" | sed -E 's#^https://[^@]+@([^/]+)/.*$#\1#')"
+            if ! grep -q "https://${host}[ ;]" apps/web/firebase.json; then
+              echo "::error::PORTAL_SENTRY_DSN reports to ${host}, which connect-src in apps/web/firebase.json does not allow. Add https://${host} to both sites' CSP."
+              exit 1
+            fi
+          fi
+          pnpm --filter @extraschool/web build
 
       # firebase-tools picks up the federated credentials the auth step wrote,
       # so there is no FIREBASE_TOKEN secret either.

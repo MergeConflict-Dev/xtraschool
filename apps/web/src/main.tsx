@@ -12,6 +12,10 @@ import './styles/evaluate.css'
 import './styles/humancheck.css'
 
 import { App } from './App'
+import { startErrorReporting } from './errorReporting'
+
+// Off unless the build has a DSN (SH-005).
+startErrorReporting()
 
 const root = document.getElementById('root')
 if (!root) throw new Error('#root is missing from index.html')

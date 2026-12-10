@@ -262,6 +262,10 @@ async def send_email(session: AsyncSession, payload: dict[str, Any], settings: S
             Email(to=address, subject=rendered.subject, text=rendered.text, html=rendered.html)
         )
     except Exception as exc:
+        # Its own event, because the alert on failed sign-in mail (SH-005)
+        # counts this name. The address stays out of the log; the email log
+        # row has it, and the error, for whoever follows up.
+        log.error("email_send_failed", template=template, error=type(exc).__name__)
         await _settle(session, log_id, address, template, EmailStatus.FAILED, detail=str(exc))
         raise
 

@@ -370,6 +370,37 @@ class TestSendEmailTask:
         assert row.status == EmailStatus.FAILED
         assert "connection refused" in (row.detail or "")
 
+    async def test_a_delivery_failure_is_logged_under_the_name_the_alert_counts(
+        self, db: AsyncSession, settings: Settings, monkeypatch
+    ) -> None:
+        """The OTP-mail alert (SH-005) is a log-based metric on this event name.
+
+        Renaming it silences the alert with nothing failing anywhere, so the
+        name is pinned here. The address stays out of the log line.
+        """
+
+        class Broken:
+            async def send(self, message: Email) -> None:
+                raise OSError("connection refused for a@b.in")
+
+        lines: list[tuple[str, dict[str, object]]] = []
+
+        class Recorder:
+            def error(self, event: str, **fields: object) -> None:
+                lines.append((event, fields))
+
+        monkeypatch.setattr(mail_queue, "get_mailer", lambda _settings: Broken())
+        monkeypatch.setattr(mail_queue, "log", Recorder())
+
+        with pytest.raises(OSError):
+            await mail_queue.send_email(
+                db,
+                {"to": "a@b.in", "template": "examiner_otp", "context": {"code": "1"}},
+                settings,
+            )
+
+        assert lines == [("email_send_failed", {"template": "examiner_otp", "error": "OSError"})]
+
 
 # ------------------------------------------------------- end to end
 

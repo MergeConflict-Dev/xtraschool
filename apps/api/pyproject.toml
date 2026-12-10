@@ -44,6 +44,7 @@ dependencies = [
     "pypdfium2>=4.30.0",
     "zxing-cpp>=2.2.0",
     "pillow>=11.0.0",
+    "sentry-sdk>=3.0.2",
 ]
 
 

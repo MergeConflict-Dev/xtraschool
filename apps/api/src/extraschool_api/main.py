@@ -16,6 +16,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 
+from extraschool_api.api import error_reporting
 from extraschool_api.api.errors import register_error_handlers
 from extraschool_api.api.middleware import RequestContextMiddleware, configure_logging
 from extraschool_api.api.security_headers import SecurityHeadersMiddleware
@@ -124,6 +125,7 @@ def _refuse_an_incompatible_event_loop() -> None:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     configure_logging(debug=settings.debug)
+    error_reporting.start(settings)
     _refuse_an_incompatible_event_loop()
     init_engine(settings)
     try:

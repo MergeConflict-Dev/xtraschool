@@ -79,6 +79,10 @@ describe('the content security policy', () => {
    * signed URL (PT-012), so the page may connect to exactly one host besides
    * its own. A wildcard here, or a second host, is a place a script injected
    * into the page could send what it reads.
+   *
+   * The one exception is error reporting (SH-005), when it is on: the single
+   * ingest host of this project's Sentry DSN, by its full name. Never
+   * `*.sentry.io`, which would let a script report to its own Sentry project.
    */
   it('connects to its own origin and to cloud storage, nowhere else', () => {
     for (const site of sites) {
@@ -87,7 +91,9 @@ describe('the content security policy', () => {
         .split(';')
         .map((part) => part.trim())
         .find((part) => part.startsWith('connect-src'))
-      expect(connect).toBe("connect-src 'self' https://storage.googleapis.com")
+      expect(connect).toMatch(
+        /^connect-src 'self' https:\/\/storage\.googleapis\.com( https:\/\/o\d+\.ingest\.(?:(?:us|de)\.)?sentry\.io)?$/,
+      )
     }
   })
 

@@ -21,6 +21,8 @@ import structlog
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from extraschool_api.api.error_reporting import report_logged_errors
+
 REQUEST_ID_HEADER = "X-Request-Id"
 
 log = structlog.get_logger()
@@ -33,6 +35,9 @@ def configure_logging(*, debug: bool = False) -> None:
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
             structlog.processors.StackInfoRenderer(),
+            # Before format_exc_info, which turns the exception into text.
+            # A no-op unless Sentry was started (SH-005).
+            report_logged_errors,
             structlog.processors.format_exc_info,
             _cloud_logging_severity,
             structlog.dev.ConsoleRenderer() if debug else structlog.processors.JSONRenderer(),

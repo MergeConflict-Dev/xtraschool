@@ -48,3 +48,9 @@ gemini_model              = "gemini-3.5-flash"
 vertex_location           = "asia-south1"
 gemini_price_input_per_m  = "1.65"
 gemini_price_output_per_m = "9.90"
+
+# Alerts (SH-005): failing sign-in email and a burst of 5xx, to the project
+# mailbox. Off until infra/terraform/platform has been applied by hand with
+# the two monitoring roles it now grants the Terraform service account --
+# then set this true and push.
+enable_alerts = false
