@@ -87,6 +87,61 @@
   margin-top: 12px;
 }
 
+.es-bundleUp__stop {
+  justify-self: start;
+}
+
+/* What happened to a choice of files: one line, then only what needs a
+   person -- the failures -- spelled out; the skipped ones fold away. */
+.es-bundleUp__outcome {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--text2, var(--text));
+}
+
+.es-bundleUp__outcomeHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.es-bundleUp__summary {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-bundleUp__outcome .es-bundleUp__failure {
+  margin: 6px 0 0;
+  color: var(--red);
+}
+
+.es-bundleUp__note {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.es-bundleUp__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow-y: auto;
+  line-height: 1.6;
+}
+
+.es-bundleUp__skipped {
+  margin-top: 6px;
+}
+
+.es-bundleUp__skipped summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
 @media (width <= 760px) {
   .es-bundleUp__row {
     grid-template-columns: minmax(0, 1fr);

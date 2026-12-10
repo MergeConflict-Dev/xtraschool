@@ -116,6 +116,31 @@
         "title": "ActorOut",
         "type": "object"
       },
+      "AlreadyOut": {
+        "description": "A file the contest already has, and when it was sent.",
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "size_bytes",
+          "uploaded_at"
+        ],
+        "title": "AlreadyOut",
+        "type": "object"
+      },
       "AssignIn": {
         "additionalProperties": false,
         "properties": {
@@ -2085,6 +2110,25 @@
         "title": "Envelope[WordOut]",
         "type": "object"
       },
+      "Envelope_list_AlreadyOut__": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AlreadyOut"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[list[AlreadyOut]]",
+        "type": "object"
+      },
       "Envelope_list_BatchOut__": {
         "properties": {
           "data": {
@@ -2832,6 +2876,47 @@
           "error"
         ],
         "title": "FailureOut",
+        "type": "object"
+      },
+      "FileIn": {
+        "additionalProperties": false,
+        "properties": {
+          "filename": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          },
+          "size_bytes": {
+            "exclusiveMinimum": 0.0,
+            "title": "Size Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "size_bytes"
+        ],
+        "title": "FileIn",
+        "type": "object"
+      },
+      "FilesIn": {
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Files",
+            "type": "array"
+          }
+        },
+        "required": [
+          "files"
+        ],
+        "title": "FilesIn",
         "type": "object"
       },
       "FlagIn": {
@@ -8827,6 +8912,60 @@
           }
         },
         "summary": "Start uploading a scanned PDF",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/batches/already": {
+      "post": {
+        "description": "Asked before a choice of files is sent; a match is skipped, not sent twice.\n\nA file matches one that arrived before with the same name and size. A\nfailed upload does not count, so it can be sent again.",
+        "operationId": "already_uploaded",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_list_AlreadyOut__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Which of these PDFs this contest already has",
         "tags": [
           "evaluation"
         ]

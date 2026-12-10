@@ -1,4 +1,4 @@
-import type { BatchOut } from '@extraschool/api-client'
+import { ApiError, type BatchOut } from '@extraschool/api-client'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
@@ -74,6 +74,20 @@ export function putFile(
   })
 }
 
+/**
+ * Starting a batch was refused for a reason every other file would meet
+ * too: signed out, not allowed, the contest gone or closed. A run of files
+ * stops here rather than failing the same way a hundred times.
+ */
+export class RefusedForAll extends Error {
+  constructor(cause: unknown) {
+    super('The contest refused the upload.', { cause })
+    this.name = 'RefusedForAll'
+  }
+}
+
+const REFUSED_FOR_ALL = new Set([401, 403, 404, 409])
+
 /** The three steps: make the batch, send the file, say it has arrived. */
 export function useUploadBatch(evaluationId: string) {
   const queryClient = useQueryClient()
@@ -85,19 +99,28 @@ export function useUploadBatch(evaluationId: string) {
       file: File
       onProgress: (fraction: number) => void
     }) => {
-      const created = await api.evaluation.createBatch({
-        evaluationId,
-        requestBody: { filename: file.name, size_bytes: file.size },
-      })
+      const created = await api.evaluation
+        .createBatch({
+          evaluationId,
+          requestBody: { filename: file.name, size_bytes: file.size },
+        })
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && REFUSED_FOR_ALL.has(error.status)) {
+            throw new RefusedForAll(error)
+          }
+          throw error
+        })
       const { batch, upload } = created.data
       await queryClient.invalidateQueries({ queryKey: [...BATCHES_KEY, evaluationId] })
       await putFile(upload.url, file, upload.headers, onProgress)
       return api.evaluation.markUploaded({ evaluationId, batchId: batch.id })
     },
-    onSettled: async () => {
-      await queryClient.invalidateQueries({ queryKey: [...BATCHES_KEY, evaluationId] })
-      await queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
-      await queryClient.invalidateQueries({ queryKey: [...ENTRIES_KEY, evaluationId] })
+    // Not awaited: mutateAsync waits for onSettled, and a run of a hundred
+    // files would otherwise wait for three lists to reload between each.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: [...BATCHES_KEY, evaluationId] })
+      void queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
+      void queryClient.invalidateQueries({ queryKey: [...ENTRIES_KEY, evaluationId] })
     },
   })
 }

@@ -22,6 +22,7 @@ import type { Envelope_EvaluationOut_ } from '../models/Envelope_EvaluationOut_'
 import type { Envelope_FolderOut_ } from '../models/Envelope_FolderOut_';
 import type { Envelope_HumanCheckOut_ } from '../models/Envelope_HumanCheckOut_';
 import type { Envelope_LabelSummaryOut_ } from '../models/Envelope_LabelSummaryOut_';
+import type { Envelope_list_AlreadyOut__ } from '../models/Envelope_list_AlreadyOut__';
 import type { Envelope_list_BatchOut__ } from '../models/Envelope_list_BatchOut__';
 import type { Envelope_list_EvaluationOut__ } from '../models/Envelope_list_EvaluationOut__';
 import type { Envelope_list_FolderNode__ } from '../models/Envelope_list_FolderNode__';
@@ -47,6 +48,7 @@ import type { Envelope_StudentUploadOut_ } from '../models/Envelope_StudentUploa
 import type { EvaluationIn } from '../models/EvaluationIn';
 import type { EvaluationPatch } from '../models/EvaluationPatch';
 import type { EvaluationStatus } from '../models/EvaluationStatus';
+import type { FilesIn } from '../models/FilesIn';
 import type { FlagIn } from '../models/FlagIn';
 import type { FolderIn } from '../models/FolderIn';
 import type { FolderPatch } from '../models/FolderPatch';
@@ -448,6 +450,35 @@ export class EvaluationService {
     return this.httpRequest.request({
       method: 'POST',
       url: '/api/evaluations/{evaluation_id}/batches',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Which of these PDFs this contest already has
+   * Asked before a choice of files is sent; a match is skipped, not sent twice.
+   *
+   * A file matches one that arrived before with the same name and size. A
+   * failed upload does not count, so it can be sent again.
+   * @returns Envelope_list_AlreadyOut__ Successful Response
+   * @throws ApiError
+   */
+  public alreadyUploaded({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: FilesIn,
+  }): CancelablePromise<Envelope_list_AlreadyOut__> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/batches/already',
       path: {
         'evaluation_id': evaluationId,
       },

@@ -66,6 +66,17 @@ log = structlog.get_logger()
 MAX_BATCH_BYTES = 200 * 1024 * 1024
 MAX_BATCH_PAGES = 600
 
+#: Files the portal sends from one choice. Schools that scan one PDF per
+#: child send hundreds; a choice of a hundred is about an hour's sending on
+#: a school connection, short enough to watch through and to resend after
+#: a dropped connection. The portal refuses a larger choice before sending
+#: anything; this side caps the check that runs before it.
+MAX_FILES_AT_ONCE = 100
+
+#: A batch whose file arrived. A failed one is not counted -- it may be sent
+#: again -- and nor is one whose PUT never finished.
+_ARRIVED = (BatchStatus.QUEUED.value, BatchStatus.READING.value, BatchStatus.DONE.value)
+
 #: Pages per task. Small enough that a retry costs little and a chunk ends
 #: well inside any timeout; large enough that the PDF is not fetched from
 #: storage once a page.
@@ -212,6 +223,37 @@ async def mark_uploaded(
     )
     await db.refresh(batch)
     return batch
+
+
+async def already_uploaded(
+    db: AsyncSession, evaluation_id: uuid.UUID, files: list[tuple[str, int]]
+) -> list[UploadBatch]:
+    """Of these files, the ones this contest already has: same name, same size.
+
+    Asked by the portal before it sends a choice of files, so that sending
+    the same folder again after a dropped connection sends only what is
+    missing, instead of giving every child already sent a second entry.
+    Name and size together: a re-scan under the same name is a different
+    size, and is sent.
+    """
+    wanted = {(filename.strip()[:200], size) for filename, size in files}
+    if not wanted:
+        return []
+    rows = await db.execute(
+        select(UploadBatch)
+        .where(
+            UploadBatch.evaluation_id == evaluation_id,
+            UploadBatch.status.in_(_ARRIVED),
+            UploadBatch.filename.in_({name for name, _size in wanted}),
+        )
+        .order_by(UploadBatch.created_at)
+    )
+    first: dict[tuple[str, int], UploadBatch] = {}
+    for batch in rows.scalars():
+        key = (batch.filename, batch.size_bytes)
+        if key in wanted:
+            first.setdefault(key, batch)
+    return list(first.values())
 
 
 def _fail(batch: UploadBatch, reason: str) -> None:
@@ -479,6 +521,8 @@ __all__ = [
     "CHUNK",
     "MAX_BATCH_BYTES",
     "MAX_BATCH_PAGES",
+    "MAX_FILES_AT_ONCE",
+    "already_uploaded",
     "batch_sheets",
     "create_batch",
     "list_batches",
