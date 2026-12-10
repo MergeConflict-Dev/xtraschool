@@ -55,6 +55,26 @@ class Student(Base, UUIDPrimaryKey, Timestamped):
         # The students of one folder: the count on the tree, the students
         # screen filtered to a class, labels printed for a section.
         Index("ix_students_evaluation_folder", "evaluation_id", "folder_id"),
+        # Trigram, for global search (PT-034) and the students screen's own
+        # box: both match '%term%', which no btree index can serve.
+        Index(
+            "ix_students_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_students_reg_no_trgm",
+            "reg_no",
+            postgresql_using="gin",
+            postgresql_ops={"reg_no": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_students_school_trgm",
+            "school",
+            postgresql_using="gin",
+            postgresql_ops={"school": "gin_trgm_ops"},
+        ),
     )
 
     evaluation_id: Mapped[uuid.UUID] = mapped_column(

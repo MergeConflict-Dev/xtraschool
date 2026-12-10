@@ -44,6 +44,11 @@ class FilterSet(BaseModel):
         raise NotImplementedError
 
 
+def like_escape(term: str) -> str:
+    """`term` with LIKE's wildcards made literal, for use with escape='\\'."""
+    return term.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+
+
 def search(term: str | None, *columns: InstrumentedAttribute[Any]) -> ColumnElement[bool] | None:
     """Case-insensitive substring match across one or more columns.
 
@@ -63,8 +68,7 @@ def search(term: str | None, *columns: InstrumentedAttribute[Any]) -> ColumnElem
     if not cleaned:
         return None
 
-    escaped = cleaned.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
-    pattern = f"%{escaped}%"
+    pattern = f"%{like_escape(cleaned)}%"
     matches = [column.ilike(pattern, escape="\\") for column in columns]
     if not matches:
         raise ValueError("search() needs at least one column")

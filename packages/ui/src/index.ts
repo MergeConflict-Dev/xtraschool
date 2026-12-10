@@ -64,6 +64,10 @@ export {
   type Theme,
 } from './theme'
 export { cx } from './internal/cx'
+// The dialog plumbing ConfirmModal and SlideOver share, for a dialog of a
+// different shape -- the portal's search palette (PT-035).
+export { Dismissable } from './internal/Dismissable'
+export { usePresence } from './internal/usePresence'
 export { BeeIllustration, EvaluationIllustration } from './components/Illustrations'
 export type { IllustrationProps } from './components/Illustrations'
 export { initials } from './initials'

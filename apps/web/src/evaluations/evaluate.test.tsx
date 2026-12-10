@@ -189,7 +189,10 @@ const REVIEW: ReviewOut = {
   history: [],
 }
 
-function render(overview: EvaluateOut, { roles = ['organiser'], rows = [ROW] } = {}) {
+function render(
+  overview: EvaluateOut,
+  { roles = ['organiser'], rows = [ROW], route = '/evaluations/e-1/evaluate' } = {},
+) {
   signedInAs(aUser({ roles: roles as never }))
   vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({ data: CONTEST, meta: META })
   vi.spyOn(api.evaluation, 'evaluateOverview').mockResolvedValue({ data: overview, meta: META })
@@ -211,7 +214,7 @@ function render(overview: EvaluateOut, { roles = ['organiser'], rows = [ROW] } =
         <Route path="/evaluations/:evaluationId/evaluate" element={<EvaluationEvaluate />} />
       </Route>
     </Routes>,
-    { route: '/evaluations/e-1/evaluate' },
+    { route },
   )
 }
 
@@ -442,6 +445,20 @@ describe('evaluate (PT-023)', () => {
     const colour = within(panel).getByText('Colouring without leaving gaps').closest('tr')!
     expect(colour).toHaveTextContent('Large gaps in the sky.')
     expect(colour).toHaveTextContent('1.5 / 5')
+  })
+
+  it('opens a student straight from global search', async () => {
+    vi.spyOn(api.evaluation, 'getReview').mockResolvedValue({ data: REVIEW, meta: META })
+    render(anOverview(), {
+      rows: [ROW, MARKED],
+      route: '/evaluations/e-1/evaluate?q=ADW1002&entry=en-2',
+    })
+    const panel = await screen.findByRole('dialog', { name: 'NILA S' })
+    expect(await within(panel).findByText('Neat tracing; gaps in the sky.')).toBeVisible()
+    expect(vi.spyOn(api.evaluation, 'listEntryScores')).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'ADW1002' }),
+    )
+    expect(screen.getByRole('searchbox')).toHaveValue('ADW1002')
   })
 
   it('is read-only for a viewer', async () => {

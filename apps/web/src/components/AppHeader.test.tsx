@@ -161,38 +161,37 @@ describe('the sidebar', () => {
   })
 })
 
-describe('the placeholder tools', () => {
+describe('the header tools', () => {
   /**
-   * Search and the bell have nothing behind them yet. They say so instead of
-   * swallowing the click — a control that does nothing reads as broken,
-   * which generates a bug report; one that explains itself does not.
+   * The bell has nothing behind it yet. It says so instead of swallowing the
+   * click -- a control that does nothing reads as broken.
    */
-  it('tells you search is not here yet rather than doing nothing', async () => {
+  it('tells you there are no notifications rather than doing nothing', async () => {
     renderHeader()
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: /search/i }))
-    expect(screen.getByRole('status')).toHaveTextContent(/evaluations module/i)
+    await user.click(await screen.findByRole('button', { name: 'Notifications' }))
+    expect(screen.getByRole('status')).toHaveTextContent(/nothing to report/i)
   })
 
-  it('answers ⌘K, so the shortcut is not silently dead', async () => {
+  it('opens search on ⌘K', async () => {
     renderHeader()
     const user = userEvent.setup()
 
     await screen.findByRole('button', { name: /search/i })
     await user.keyboard('{Meta>}k{/Meta}')
 
-    expect(screen.getByRole('status')).toHaveTextContent(/evaluations module/i)
+    expect(await screen.findByRole('dialog', { name: 'Search' })).toBeVisible()
   })
 
-  it('answers Ctrl+K too, for the people not on a Mac', async () => {
+  it('opens search on Ctrl+K too, for the people not on a Mac', async () => {
     renderHeader()
     const user = userEvent.setup()
 
     await screen.findByRole('button', { name: /search/i })
     await user.keyboard('{Control>}k{/Control}')
 
-    expect(screen.getByRole('status')).toHaveTextContent(/evaluations module/i)
+    expect(await screen.findByRole('dialog', { name: 'Search' })).toBeVisible()
   })
 })
 

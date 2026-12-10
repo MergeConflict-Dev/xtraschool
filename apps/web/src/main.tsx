@@ -10,6 +10,7 @@ import './styles/students.css'
 import './styles/entries.css'
 import './styles/evaluate.css'
 import './styles/humancheck.css'
+import './styles/search.css'
 
 import { App } from './App'
 import { startErrorReporting } from './errorReporting'

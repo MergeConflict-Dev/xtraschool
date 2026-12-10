@@ -40,6 +40,7 @@ from extraschool_api.routers import (
     report,
     results,
     rubrics,
+    search,
     students,
     tasks,
     users,
@@ -74,6 +75,7 @@ OPENAPI_TAGS = [
     {"name": "settings", "description": "Decisions made in the portal for everybody."},
     {"name": "spellbee", "description": "Words, audio, examiner devices, sessions."},
     {"name": "evaluation", "description": "Evaluations, entries, scoring, results."},
+    {"name": "search", "description": "One box across contests, students and words."},
 ]
 
 
@@ -207,6 +209,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(results.router, prefix=settings.api_prefix)
     app.include_router(report.router, prefix=settings.api_prefix)
     app.include_router(audit.router, prefix=settings.api_prefix)
+    app.include_router(search.router, prefix=settings.api_prefix)
     app.include_router(audit.platform_router, prefix=settings.api_prefix)
     app.include_router(dashboard.router, prefix=settings.api_prefix)
     app.include_router(users.router, prefix=settings.api_prefix)

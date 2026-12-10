@@ -8,6 +8,7 @@ import { FetchHttpRequest } from './core/FetchHttpRequest';
 import { AuthService } from './services/AuthService';
 import { EvaluationService } from './services/EvaluationService';
 import { HealthService } from './services/HealthService';
+import { SearchService } from './services/SearchService';
 import { SettingsService } from './services/SettingsService';
 import { SpellbeeService } from './services/SpellbeeService';
 import { UsersService } from './services/UsersService';
@@ -16,6 +17,7 @@ export class ApiClient {
   public readonly auth: AuthService;
   public readonly evaluation: EvaluationService;
   public readonly health: HealthService;
+  public readonly search: SearchService;
   public readonly settings: SettingsService;
   public readonly spellbee: SpellbeeService;
   public readonly users: UsersService;
@@ -35,6 +37,7 @@ export class ApiClient {
     this.auth = new AuthService(this.request);
     this.evaluation = new EvaluationService(this.request);
     this.health = new HealthService(this.request);
+    this.search = new SearchService(this.request);
     this.settings = new SettingsService(this.request);
     this.spellbee = new SpellbeeService(this.request);
     this.users = new UsersService(this.request);

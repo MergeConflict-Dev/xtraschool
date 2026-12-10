@@ -65,6 +65,18 @@ async def visible_to(session: AsyncSession, user_id: uuid.UUID) -> set[uuid.UUID
 
     One query. It runs on every page of the list.
     """
+    return await where_allowed(session, user_id, Permission.EVALUATIONS_READ)
+
+
+async def where_allowed(
+    session: AsyncSession, user_id: uuid.UUID, permission: Permission
+) -> set[uuid.UUID] | None:
+    """The evaluations in which this person holds `permission`. `None` is all.
+
+    `visible_to` for any permission: global search (PT-034) asks it for
+    entries:read, because seeing a contest's name is not the same as being
+    allowed to see the children in it.
+    """
     rows = (
         await session.execute(
             select(RoleGrant.role, RoleGrant.evaluation_id).where(RoleGrant.user_id == user_id)
@@ -74,11 +86,11 @@ async def visible_to(session: AsyncSession, user_id: uuid.UUID) -> set[uuid.UUID
     scoped: set[uuid.UUID] = set()
     for raw_role, evaluation_id in rows:
         role = Role(raw_role)
-        if not allows(frozenset({role}), Permission.EVALUATIONS_READ):
+        if not allows(frozenset({role}), permission):
             continue
         if evaluation_id is None:
-            # A global grant that can read evaluations reads all of them,
-            # including ones created after the grant was made.
+            # A global grant reads all of them, including ones created after
+            # the grant was made.
             return None
         scoped.add(evaluation_id)
     return scoped

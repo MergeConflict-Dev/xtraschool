@@ -707,6 +707,73 @@
         "title": "ClassProgressOut",
         "type": "object"
       },
+      "ContestGroupOut": {
+        "properties": {
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ContestHitOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "more"
+        ],
+        "title": "ContestGroupOut",
+        "type": "object"
+      },
+      "ContestHitOut": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "module": {
+            "title": "Module",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "theme": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "year",
+          "module",
+          "status",
+          "theme"
+        ],
+        "title": "ContestHitOut",
+        "type": "object"
+      },
       "CoordinatorTallyOut": {
         "properties": {
           "coordinator": {
@@ -1806,6 +1873,21 @@
           "data"
         ],
         "title": "Envelope[ScoredOut]",
+        "type": "object"
+      },
+      "Envelope_SearchOut_": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/SearchOut"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/Meta"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "Envelope[SearchOut]",
         "type": "object"
       },
       "Envelope_SessionOut_": {
@@ -5265,6 +5347,66 @@
         "title": "RunOut",
         "type": "object"
       },
+      "SchoolGroupOut": {
+        "properties": {
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SchoolHitOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "more"
+        ],
+        "title": "SchoolGroupOut",
+        "type": "object"
+      },
+      "SchoolHitOut": {
+        "properties": {
+          "contest": {
+            "title": "Contest",
+            "type": "string"
+          },
+          "evaluation_id": {
+            "format": "uuid",
+            "title": "Evaluation Id",
+            "type": "string"
+          },
+          "school": {
+            "title": "School",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "school",
+          "state",
+          "students",
+          "evaluation_id",
+          "contest",
+          "year"
+        ],
+        "title": "SchoolHitOut",
+        "type": "object"
+      },
       "SchoolTallyOut": {
         "properties": {
           "missing": {
@@ -5337,6 +5479,30 @@
           "new"
         ],
         "title": "ScoredOut",
+        "type": "object"
+      },
+      "SearchOut": {
+        "properties": {
+          "contests": {
+            "$ref": "#/components/schemas/ContestGroupOut"
+          },
+          "schools": {
+            "$ref": "#/components/schemas/SchoolGroupOut"
+          },
+          "students": {
+            "$ref": "#/components/schemas/StudentGroupOut"
+          },
+          "words": {
+            "$ref": "#/components/schemas/WordGroupOut"
+          }
+        },
+        "required": [
+          "contests",
+          "students",
+          "schools",
+          "words"
+        ],
+        "title": "SearchOut",
         "type": "object"
       },
       "SectionOut": {
@@ -5780,6 +5946,106 @@
           }
         },
         "title": "StartRunIn",
+        "type": "object"
+      },
+      "StudentGroupOut": {
+        "properties": {
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StudentHitOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "more"
+        ],
+        "title": "StudentGroupOut",
+        "type": "object"
+      },
+      "StudentHitOut": {
+        "properties": {
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "contest": {
+            "title": "Contest",
+            "type": "string"
+          },
+          "entry_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Id"
+          },
+          "evaluation_id": {
+            "format": "uuid",
+            "title": "Evaluation Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "module": {
+            "title": "Module",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "progress": {
+            "enum": [
+              "no_sheets",
+              "sheets_in",
+              "marked",
+              "checked"
+            ],
+            "title": "Progress",
+            "type": "string"
+          },
+          "reg_no": {
+            "title": "Reg No",
+            "type": "string"
+          },
+          "school": {
+            "title": "School",
+            "type": "string"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "reg_no",
+          "name",
+          "class_label",
+          "school",
+          "evaluation_id",
+          "contest",
+          "module",
+          "year",
+          "entry_id",
+          "progress"
+        ],
+        "title": "StudentHitOut",
         "type": "object"
       },
       "StudentRef": {
@@ -6654,6 +6920,68 @@
           "classes"
         ],
         "title": "WordCountsOut",
+        "type": "object"
+      },
+      "WordGroupOut": {
+        "properties": {
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/WordHitOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rows",
+          "more"
+        ],
+        "title": "WordGroupOut",
+        "type": "object"
+      },
+      "WordHitOut": {
+        "properties": {
+          "class_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Number"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "word": {
+            "title": "Word",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "word",
+          "level",
+          "class_number",
+          "scope"
+        ],
+        "title": "WordHitOut",
         "type": "object"
       },
       "WordIn": {
@@ -13552,6 +13880,51 @@
         ]
       }
     },
+    "/api/search": {
+      "get": {
+        "description": "Contests, students, schools and words matching `q`, a few of each.\n\nAnyone signed in may ask; what comes back is scoped to their grants.\nFewer than two characters is an empty answer rather than an error, so\nthe box can call this as somebody types.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_SearchOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search everything you may see",
+        "tags": [
+          "search"
+        ]
+      }
+    },
     "/api/settings/spellbee": {
       "get": {
         "operationId": "get_spellbee_settings",
@@ -15048,6 +15421,10 @@
     {
       "description": "Evaluations, entries, scoring, results.",
       "name": "evaluation"
+    },
+    {
+      "description": "One box across contests, students and words.",
+      "name": "search"
     }
   ]
 }
