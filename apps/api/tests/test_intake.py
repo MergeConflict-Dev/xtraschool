@@ -513,3 +513,75 @@ class TestWhatCanGoWrong:
             f"/api/evaluations/{contest.id}/batches", json={"filename": "a.pdf", "size_bytes": 10}
         )
         assert response.status_code == 403
+
+
+class TestSendingAgain:
+    """Sending the same folder twice sends only what is missing."""
+
+    async def test_a_file_that_arrived_is_known_by_its_name_and_size(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        store: MemoryStore,
+    ) -> None:
+        contest = await _contest(client, signed_in_as, make_evaluation)
+        arrived = _scan(["ADW1001"])
+        await _upload(client, store, contest.id, arrived, filename="ADW1001.pdf")
+        await _upload(client, store, contest.id, b"not a pdf", filename="broken.pdf")
+        await client.post(
+            f"/api/evaluations/{contest.id}/batches",
+            json={"filename": "never-sent.pdf", "size_bytes": 10},
+        )
+        other = make_evaluation("Drawing 2026", module=Module.DRAWING)
+        elsewhere = _scan([None])
+        await _upload(client, store, other.id, elsewhere, filename="elsewhere.pdf")
+
+        response = await client.post(
+            f"/api/evaluations/{contest.id}/batches/already",
+            json={
+                "files": [
+                    {"filename": "ADW1001.pdf", "size_bytes": len(arrived)},
+                    # A re-scan under the same name is a different file.
+                    {"filename": "ADW1001.pdf", "size_bytes": len(arrived) + 1},
+                    # Failed, so it may be sent again.
+                    {"filename": "broken.pdf", "size_bytes": 9},
+                    # Created, but the file never arrived.
+                    {"filename": "never-sent.pdf", "size_bytes": 10},
+                    # Another contest's.
+                    {"filename": "elsewhere.pdf", "size_bytes": len(elsewhere)},
+                    {"filename": "new.pdf", "size_bytes": 99},
+                ]
+            },
+        )
+
+        assert response.status_code == 200, response.text
+        found = response.json()["data"]
+        assert [(f["filename"], f["size_bytes"]) for f in found] == [("ADW1001.pdf", len(arrived))]
+        assert found[0]["uploaded_at"]
+        # The same file is found in the contest it was sent to.
+        there = await client.post(
+            f"/api/evaluations/{other.id}/batches/already",
+            json={"files": [{"filename": "elsewhere.pdf", "size_bytes": len(elsewhere)}]},
+        )
+        assert len(there.json()["data"]) == 1
+
+    async def test_a_hundred_files_at_most_and_only_for_an_uploader(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        store: MemoryStore,
+    ) -> None:
+        contest = await _contest(client, signed_in_as, make_evaluation)
+        url = f"/api/evaluations/{contest.id}/batches/already"
+
+        def files(count: int) -> dict[str, Any]:
+            return {"files": [{"filename": f"{i}.pdf", "size_bytes": 1} for i in range(count)]}
+
+        assert (await client.post(url, json=files(intake.MAX_FILES_AT_ONCE))).status_code == 200
+        too_many = await client.post(url, json=files(intake.MAX_FILES_AT_ONCE + 1))
+        assert too_many.status_code == 422
+
+        await signed_in_as(Role.VIEWER)
+        assert (await client.post(url, json=files(1))).status_code == 403

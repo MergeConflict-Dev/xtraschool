@@ -9,12 +9,12 @@ import type {
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
 import { EvaluationEntries } from '../screens/EvaluationEntries'
-import { aUser, renderApp, signedInAs } from '../test-utils'
+import { anApiError, aUser, renderApp, signedInAs } from '../test-utils'
 
 function aContest(overrides: Partial<EvaluationOut> = {}): EvaluationOut {
   return {
@@ -257,6 +257,7 @@ describe('scanned sheets', () => {
   })
 
   it('sends the file in three steps and says what went wrong', async () => {
+    vi.spyOn(api.evaluation, 'alreadyUploaded').mockResolvedValue({ data: [], meta: META })
     const create = vi.spyOn(api.evaluation, 'createBatch').mockResolvedValue({
       data: {
         batch: aBatch({ status: 'awaiting_upload' }),
@@ -463,5 +464,171 @@ describe('entries (PT-014)', () => {
   it('says what to do when nothing has been uploaded', async () => {
     render({ tiles: [] })
     expect(await screen.findByText(/Upload a scanned bundle above/)).toBeInTheDocument()
+  })
+})
+
+/**
+ * Storage as the browser meets it, for a run of files: each PUT succeeds
+ * unless its URL is in `refuse`, and with `hold` set it waits to be let go.
+ */
+function fakeStorage({ refuse = [] as string[], hold = false } = {}) {
+  const sent: string[] = []
+  const waiting: (() => void)[] = []
+  class Storage {
+    upload = { onprogress: null }
+    status = 200
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    private url = ''
+    open(_method: string, url: string) {
+      this.url = url
+    }
+    setRequestHeader() {}
+    send() {
+      sent.push(this.url)
+      this.status = refuse.includes(this.url) ? 403 : 200
+      const finish = () => this.onload?.()
+      if (hold) waiting.push(finish)
+      else queueMicrotask(finish)
+    }
+  }
+  vi.stubGlobal('XMLHttpRequest', Storage)
+  return { sent, release: () => waiting.splice(0).forEach((finish) => finish()) }
+}
+
+function stubBatchApi() {
+  const create = vi.spyOn(api.evaluation, 'createBatch').mockImplementation(
+    ({ requestBody }) =>
+      Promise.resolve({
+        data: {
+          batch: aBatch({ status: 'awaiting_upload', filename: requestBody.filename }),
+          upload: {
+            url: `https://storage.test/${requestBody.filename}`,
+            headers: {},
+            expires_at: '',
+          },
+        },
+        meta: META,
+      }) as never,
+  )
+  vi.spyOn(api.evaluation, 'markUploaded').mockResolvedValue({
+    data: aBatch({ status: 'queued' }),
+    meta: META,
+  })
+  return { create }
+}
+
+const pdf = (name: string, size = 4) =>
+  new File(['%'.repeat(size)], name, { type: 'application/pdf' })
+
+describe('sending many bundles at once', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('refuses more than 100 PDFs before sending any', async () => {
+    const { create } = stubBatchApi()
+    const already = vi.spyOn(api.evaluation, 'alreadyUploaded')
+    render()
+    const files = Array.from({ length: 101 }, (_, i) => pdf(`ADW${1000 + i}.pdf`))
+    await userEvent.setup().upload(await screen.findByLabelText('Scanned PDF'), files)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'You chose 101 PDFs. Choose up to 100 at a time',
+    )
+    expect(already).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('skips what the contest already has and keeps going past a failure', async () => {
+    const { create } = stubBatchApi()
+    const already = vi.spyOn(api.evaluation, 'alreadyUploaded').mockResolvedValue({
+      data: [{ filename: 'a.pdf', size_bytes: 4, uploaded_at: '2026-12-01T10:00:00Z' }],
+      meta: META,
+    })
+    const storage = fakeStorage({ refuse: ['https://storage.test/bad.pdf'] })
+    render()
+
+    await userEvent.setup().upload(await screen.findByLabelText('Scanned PDF'), [
+      pdf('a.pdf'),
+      pdf('b.pdf'),
+      pdf('bad.pdf'),
+      pdf('c.pdf'),
+      // A re-scan under a sent file's name is a different size: it goes.
+      pdf('a.pdf', 9),
+    ])
+
+    const outcome = await screen.findByRole('alert')
+    expect(outcome).toHaveTextContent('3 files sent · 1 already uploaded, skipped · 1 failed.')
+    expect(outcome).toHaveTextContent('bad.pdf: Storage refused the upload (403).')
+    expect(already).toHaveBeenCalledWith({
+      evaluationId: 'e-1',
+      requestBody: {
+        files: [
+          { filename: 'a.pdf', size_bytes: 4 },
+          { filename: 'b.pdf', size_bytes: 4 },
+          { filename: 'bad.pdf', size_bytes: 4 },
+          { filename: 'c.pdf', size_bytes: 4 },
+          { filename: 'a.pdf', size_bytes: 9 },
+        ],
+      },
+    })
+    expect(create.mock.calls.map(([call]) => call.requestBody.filename)).toEqual([
+      'b.pdf',
+      'bad.pdf',
+      'c.pdf',
+      'a.pdf',
+    ])
+    expect(storage.sent).toHaveLength(4)
+  })
+
+  it('stops at the first file when the contest refuses them all', async () => {
+    const create = vi
+      .spyOn(api.evaluation, 'createBatch')
+      .mockRejectedValue(anApiError('conflict', 409))
+    vi.spyOn(api.evaluation, 'alreadyUploaded').mockResolvedValue({ data: [], meta: META })
+    render()
+
+    await userEvent
+      .setup()
+      .upload(await screen.findByLabelText('Scanned PDF'), [
+        pdf('a.pdf'),
+        pdf('b.pdf'),
+        pdf('c.pdf'),
+      ])
+
+    const outcome = await screen.findByRole('alert')
+    expect(outcome).toHaveTextContent('0 files sent · 3 not sent.')
+    expect(outcome).toHaveTextContent('stub: conflict')
+    expect(create).toHaveBeenCalledTimes(1)
+  })
+
+  it('counts the files as it goes, can be stopped, and holds the tab open meanwhile', async () => {
+    const { create } = stubBatchApi()
+    vi.spyOn(api.evaluation, 'alreadyUploaded').mockResolvedValue({ data: [], meta: META })
+    const storage = fakeStorage({ hold: true })
+    render()
+    const user = userEvent.setup()
+
+    await user.upload(await screen.findByLabelText('Scanned PDF'), [
+      pdf('a.pdf'),
+      pdf('b.pdf'),
+      pdf('c.pdf'),
+    ])
+    expect(await screen.findByText(/Sending 1 of 3 · a\.pdf/)).toBeInTheDocument()
+
+    const leaving = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(leaving)
+    expect(leaving.defaultPrevented).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(screen.getByRole('button', { name: /stopping after this file/i })).toBeDisabled()
+    storage.release()
+
+    expect(await screen.findByText(/1 file sent · 2 not sent\./)).toBeInTheDocument()
+    expect(screen.getByText(/Stopped\. Choose the same files again/)).toBeInTheDocument()
+    expect(create).toHaveBeenCalledTimes(1)
+
+    const after = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(after)
+    expect(after.defaultPrevented).toBe(false)
   })
 })

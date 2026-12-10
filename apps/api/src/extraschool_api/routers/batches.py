@@ -3,6 +3,7 @@
 POST /evaluations/{id}/batches                 -> a batch and a signed PUT
 (browser PUTs the PDF to storage)
 POST /evaluations/{id}/batches/{batch}/uploaded -> queue the reader
+POST /evaluations/{id}/batches/already         -> which of these files are in
 GET  /evaluations/{id}/batches                 -> progress, for polling
 GET  /evaluations/{id}/batches/{batch}         -> every page and its fate
 """
@@ -75,6 +76,27 @@ class NewBatchOut(BaseModel):
     upload: UploadOut
 
 
+class FileIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(min_length=1, max_length=200)
+    size_bytes: int = Field(gt=0)
+
+
+class FilesIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    files: list[FileIn] = Field(min_length=1, max_length=service.MAX_FILES_AT_ONCE)
+
+
+class AlreadyOut(BaseModel):
+    """A file the contest already has, and when it was sent."""
+
+    filename: str
+    size_bytes: int
+    uploaded_at: datetime
+
+
 class SheetOut(BaseModel):
     page_number: int
     reading: str
@@ -140,6 +162,37 @@ async def mark_uploaded(
 ) -> Envelope[BatchOut]:
     batch = await service.mark_uploaded(session, store, queue, evaluation_id, batch_id)
     return envelope(BatchOut.of(batch), _rid(request))
+
+
+@router.post(
+    "/already",
+    summary="Which of these PDFs this contest already has",
+    response_model=Envelope[list[AlreadyOut]],
+)
+async def already_uploaded(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    body: FilesIn,
+    session: SessionDep,
+    _principal: WriteDep,
+) -> Envelope[list[AlreadyOut]]:
+    """Asked before a choice of files is sent; a match is skipped, not sent twice.
+
+    A file matches one that arrived before with the same name and size. A
+    failed upload does not count, so it can be sent again.
+    """
+    batches = await service.already_uploaded(
+        session, evaluation_id, [(file.filename, file.size_bytes) for file in body.files]
+    )
+    return envelope(
+        [
+            AlreadyOut(
+                filename=batch.filename, size_bytes=batch.size_bytes, uploaded_at=batch.created_at
+            )
+            for batch in batches
+        ],
+        _rid(request),
+    )
 
 
 @router.get("", summary="Uploaded batches", response_model=Envelope[list[BatchOut]])
