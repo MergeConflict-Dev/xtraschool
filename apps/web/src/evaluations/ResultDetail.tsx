@@ -124,7 +124,7 @@ export function ResultDetail({
                       {found.confidence !== null && (
                         <>Confidence {Math.round(found.confidence * 100)}% · </>
                       )}
-                      {found.model} · {found.paper}, version {found.version}
+                      {found.paper}, version {found.version}
                     </p>
                   </div>
                 )}

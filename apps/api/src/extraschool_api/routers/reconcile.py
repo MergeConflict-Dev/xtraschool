@@ -54,6 +54,14 @@ class CoordinatorTallyOut(BaseModel):
     missing: int
 
 
+class ClassTallyOut(BaseModel):
+    #: The class number: 10 is Class X, -2 is LKG. What `?class=` takes.
+    key: int
+    name: str
+    students: int
+    received: int
+
+
 class ReconcileOut(BaseModel):
     students: int
     received: int
@@ -65,6 +73,8 @@ class ReconcileOut(BaseModel):
     no_code: int
     by_school: list[SchoolTallyOut]
     by_coordinator: list[CoordinatorTallyOut]
+    #: In school order, LKG to Class XII.
+    by_class: list[ClassTallyOut]
 
 
 class StudentRowOut(BaseModel):
@@ -103,9 +113,12 @@ def _filters(
         Query(max_length=200, description="Empty for students with no coordinator."),
     ] = None,
     status: service.Status | None = None,
+    klass: Annotated[
+        int | None, Query(alias="class", ge=-3, le=12, description="10 is Class X, -2 is LKG.")
+    ] = None,
 ) -> service.StudentFilters:
     return service.StudentFilters(
-        q=q, state=state, school=school, coordinator=coordinator, status=status
+        q=q, state=state, school=school, coordinator=coordinator, status=status, klass=klass
     )
 
 
@@ -147,6 +160,10 @@ async def reconcile_summary(
                 )
                 for r in found.by_coordinator
             ],
+            by_class=[
+                ClassTallyOut(key=c.key, name=c.name, students=c.students, received=c.received)
+                for c in found.by_class
+            ],
         ),
         _rid(request),
     )
@@ -160,11 +177,18 @@ async def list_students(
     principal: ReadDep,
     filters: FiltersDep,
     sort: service.StudentSort = "name",
+    direction: Annotated[service.Direction, Query(alias="dir")] = "asc",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=service.MAX_PAGE_SIZE)] = service.DEFAULT_PAGE_SIZE,
 ) -> Page[StudentRowOut]:
     rows, total = await service.list_students(
-        session, evaluation_id, filters, sort=sort, page=page, page_size=page_size
+        session,
+        evaluation_id,
+        filters,
+        sort=sort,
+        direction=direction,
+        page=page,
+        page_size=page_size,
     )
     with_mobile = principal.can(Permission.STUDENTS_WRITE)
     return Page[StudentRowOut](

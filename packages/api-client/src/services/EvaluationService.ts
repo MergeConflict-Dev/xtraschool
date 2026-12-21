@@ -883,7 +883,7 @@ export class EvaluationService {
     section?: (string | null),
     region?: (string | null),
     school?: (string | null),
-    sort?: 'name' | 'name_desc' | 'marks_desc' | 'marks_asc',
+    sort?: 'name' | 'name_desc' | 'marks_desc' | 'marks_asc' | 'section' | 'section_desc' | 'state' | 'state_desc',
     page?: number,
     pageSize?: number,
   }): CancelablePromise<Page_EntryScoreOut_> {
@@ -1264,6 +1264,7 @@ export class EvaluationService {
     state,
     school,
     coordinator,
+    _class,
     copies = 1,
     regNo,
     guides = false,
@@ -1272,6 +1273,10 @@ export class EvaluationService {
     state?: (string | null),
     school?: (string | null),
     coordinator?: (string | null),
+    /**
+     * 10 is Class X, -2 is LKG.
+     */
+    _class?: (number | null),
     copies?: number,
     /**
      * One student's label, to reprint it.
@@ -1292,6 +1297,7 @@ export class EvaluationService {
         'state': state,
         'school': school,
         'coordinator': coordinator,
+        'class': _class,
         'copies': copies,
         'reg_no': regNo,
         'guides': guides,
@@ -1333,6 +1339,7 @@ export class EvaluationService {
     state,
     school,
     coordinator,
+    _class,
     q = '',
     page = 1,
     pageSize = 24,
@@ -1341,6 +1348,10 @@ export class EvaluationService {
     state?: (string | null),
     school?: (string | null),
     coordinator?: (string | null),
+    /**
+     * 10 is Class X, -2 is LKG.
+     */
+    _class?: (number | null),
     /**
      * Name, REG NO or school.
      */
@@ -1358,6 +1369,7 @@ export class EvaluationService {
         'state': state,
         'school': school,
         'coordinator': coordinator,
+        'class': _class,
         'q': q,
         'page': page,
         'page_size': pageSize,
@@ -1377,12 +1389,17 @@ export class EvaluationService {
     state,
     school,
     coordinator,
+    _class,
     copies = 1,
   }: {
     evaluationId: string,
     state?: (string | null),
     school?: (string | null),
     coordinator?: (string | null),
+    /**
+     * 10 is Class X, -2 is LKG.
+     */
+    _class?: (number | null),
     copies?: number,
   }): CancelablePromise<Envelope_LabelSummaryOut_> {
     return this.httpRequest.request({
@@ -1395,6 +1412,7 @@ export class EvaluationService {
         'state': state,
         'school': school,
         'coordinator': coordinator,
+        'class': _class,
         'copies': copies,
       },
       errors: {
@@ -1562,6 +1580,7 @@ export class EvaluationService {
   public getReport({
     evaluationId,
     sort = 'rank',
+    dir = 'asc',
     page = 1,
     state,
     _class,
@@ -1574,7 +1593,8 @@ export class EvaluationService {
     folder,
   }: {
     evaluationId: string,
-    sort?: 'rank' | 'name' | 'school',
+    sort?: 'rank' | 'name' | 'school' | 'class' | 'paper' | 'final' | 'ai' | 'change' | 'flags' | 'checked_by' | 'status',
+    dir?: 'asc' | 'desc',
     page?: number,
     state?: (string | null),
     _class?: (number | null),
@@ -1594,6 +1614,7 @@ export class EvaluationService {
       },
       query: {
         'sort': sort,
+        'dir': dir,
         'page': page,
         'state': state,
         'class': _class,
@@ -1721,6 +1742,9 @@ export class EvaluationService {
     rankBy = 'class',
     folder,
     q,
+    _class,
+    sort = 'rank',
+    dir = 'asc',
     page = 1,
   }: {
     evaluationId: string,
@@ -1728,6 +1752,15 @@ export class EvaluationService {
     rankBy?: 'class' | 'state' | 'overall',
     folder?: (string | null),
     q?: (string | null),
+    /**
+     * 10 is Class X, -2 is LKG.
+     */
+    _class?: (number | null),
+    /**
+     * rank, student, class, total, ai, status, or mark:<criterion key>.
+     */
+    sort?: string,
+    dir?: 'asc' | 'desc',
     page?: number,
   }): CancelablePromise<Envelope_ResultsOut_> {
     return this.httpRequest.request({
@@ -1741,6 +1774,9 @@ export class EvaluationService {
         'rank_by': rankBy,
         'folder': folder,
         'q': q,
+        'class': _class,
+        'sort': sort,
+        'dir': dir,
         'page': page,
       },
       errors: {
@@ -2052,6 +2088,7 @@ export class EvaluationService {
   public listStudents({
     evaluationId,
     sort = 'name',
+    dir = 'asc',
     page = 1,
     pageSize = 50,
     q,
@@ -2059,9 +2096,11 @@ export class EvaluationService {
     school,
     coordinator,
     status,
+    _class,
   }: {
     evaluationId: string,
-    sort?: 'name' | 'reg_no' | 'school',
+    sort?: 'name' | 'reg_no' | 'school' | 'class' | 'coordinator' | 'sheet',
+    dir?: 'asc' | 'desc',
     page?: number,
     pageSize?: number,
     q?: (string | null),
@@ -2072,6 +2111,10 @@ export class EvaluationService {
      */
     coordinator?: (string | null),
     status?: ('received' | 'missing' | 'duplicate' | null),
+    /**
+     * 10 is Class X, -2 is LKG.
+     */
+    _class?: (number | null),
   }): CancelablePromise<Page_StudentRowOut_> {
     return this.httpRequest.request({
       method: 'GET',
@@ -2081,6 +2124,7 @@ export class EvaluationService {
       },
       query: {
         'sort': sort,
+        'dir': dir,
         'page': page,
         'page_size': pageSize,
         'q': q,
@@ -2088,6 +2132,7 @@ export class EvaluationService {
         'school': school,
         'coordinator': coordinator,
         'status': status,
+        'class': _class,
       },
       errors: {
         422: `Validation Error`,
@@ -2106,6 +2151,7 @@ export class EvaluationService {
     school,
     coordinator,
     status,
+    _class,
   }: {
     evaluationId: string,
     q?: (string | null),
@@ -2116,6 +2162,10 @@ export class EvaluationService {
      */
     coordinator?: (string | null),
     status?: ('received' | 'missing' | 'duplicate' | null),
+    /**
+     * 10 is Class X, -2 is LKG.
+     */
+    _class?: (number | null),
   }): CancelablePromise<any> {
     return this.httpRequest.request({
       method: 'GET',
@@ -2129,6 +2179,7 @@ export class EvaluationService {
         'school': school,
         'coordinator': coordinator,
         'status': status,
+        'class': _class,
       },
       errors: {
         422: `Validation Error`,

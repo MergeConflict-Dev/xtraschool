@@ -31,6 +31,7 @@ export { NumericInput, type NumericInputProps } from './components/NumericInput'
 export { Pill, type PillProps, type PillTone } from './components/Pill'
 export { Card, type CardProps } from './components/Card'
 export { Table, type Column, type SortDirection, type TableProps } from './components/Table'
+export { nextSort, SortHeader, type SortHeaderProps, type SortState } from './components/SortHeader'
 export { Pager, pageSlots, type PagerProps } from './components/Pager'
 export {
   EVALUATION_PHASES,

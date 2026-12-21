@@ -26,15 +26,15 @@ from __future__ import annotations
 import io
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
 
 from openpyxl import Workbook
-from sqlalchemy import and_, case, func, literal, or_, select
+from sqlalchemy import Numeric, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from extraschool_api.api.errors import not_found
+from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.review import ReviewAction
 from extraschool_api.models.rubric import AiResult, Rubric, RubricVersion
 from extraschool_api.models.student import Student
@@ -42,6 +42,9 @@ from extraschool_api.services import human_check, runs
 from extraschool_api.services.rubrics import class_key, class_label
 
 RankBy = Literal["class", "state", "overall"]
+Direction = Literal["asc", "desc"]
+#: The columns a results table sorts by. A criterion is `mark:<its key>`.
+SORTS = ("rank", "student", "class", "total", "ai", "status")
 Status = Literal["changed", "accepted", "confirmed", "flagged", "ai_only"]
 
 PAGE_SIZE = 50
@@ -80,6 +83,13 @@ class Row:
     status: Status
 
 
+@dataclass(frozen=True)
+class ClassOption:
+    #: The class number `class_key` gives: 10 is Class X.
+    key: int
+    name: str
+
+
 @dataclass
 class Results:
     papers: list[PaperTab]
@@ -96,6 +106,8 @@ class Results:
     flagged: int
     #: Changed by a person in the human check.
     changed: int = 0
+    #: The classes this paper is set for, to filter by.
+    classes: list[ClassOption] = field(default_factory=list)
 
 
 async def _tabs(db: AsyncSession, evaluation_id: uuid.UUID) -> list[PaperTab]:
@@ -213,13 +225,56 @@ def _row(row: Any, columns: list[Column], rank_by: RankBy) -> Row:
     )
 
 
-def _order(ranked: Any, rank_by: RankBy) -> list[Any]:
-    group: list[Any] = {
-        "class": [ranked.c.class_key],
-        "state": [ranked.c.region],
-        "overall": [],
-    }[rank_by]
-    return [*group, ranked.c.rank, ranked.c.name, ranked.c.reg_no, ranked.c.entry_id]
+def _keys(grades: list[str]) -> list[int]:
+    """The class numbers these grades read as, in school order."""
+    return sorted({k for k in map(class_key, grades) if k is not None})
+
+
+def _order(
+    ranked: Any,
+    rank_by: RankBy,
+    columns: list[Column],
+    sort: str = "rank",
+    direction: Direction = "asc",
+) -> list[Any]:
+    """Rank order by default; any column, either way, when a header is clicked.
+
+    Rank order keeps the rank groups together (Class I's ranks, then Class
+    II's) because a rank only means something inside its group. Any other
+    column sorts the whole paper by it, with rank and name to break ties.
+    """
+    tail = [ranked.c.name, ranked.c.reg_no, ranked.c.entry_id]
+    if sort == "rank":
+        group: list[Any] = {
+            "class": [ranked.c.class_key],
+            "state": [ranked.c.region],
+            "overall": [],
+        }[rank_by]
+        rank = ranked.c.rank.desc() if direction == "desc" else ranked.c.rank.asc()
+        return [*group, rank, *tail]
+
+    changed = ranked.c.action == ReviewAction.CHANGED.value
+    keys = {c.key for c in columns}
+    if sort.startswith("mark:") and sort[5:] in keys:
+        key = sort[5:]
+        column: Any = case(
+            (changed, ranked.c.human_marks[key].astext.cast(Numeric)),
+            else_=ranked.c.ai_marks[(key, "mark")].astext.cast(Numeric),
+        )
+    elif sort in SORTS:
+        column = {
+            "student": ranked.c.name,
+            "class": ranked.c.class_key,
+            "total": ranked.c.final,
+            "ai": ranked.c.ai_total,
+            "status": func.coalesce(ranked.c.action, "ai_only"),
+        }[sort]
+    else:
+        raise ProblemError(
+            422, ErrorCode.UNPROCESSABLE, f"Results cannot be sorted by {sort[:40]!r}."
+        )
+    lead = (column.desc() if direction == "desc" else column.asc()).nulls_last()
+    return [lead, ranked.c.rank, *tail]
 
 
 async def results(
@@ -230,6 +285,9 @@ async def results(
     rank_by: RankBy = "class",
     folder_id: uuid.UUID | None = None,
     q: str | None = None,
+    klass: int | None = None,
+    sort: str = "rank",
+    direction: Direction = "asc",
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> Results:
@@ -278,10 +336,14 @@ async def results(
                 ranked.c.school.ilike(needle),
             )
         )
+    if klass is not None:
+        # A view of the ranked rows, not a re-rank: ranking within each state
+        # and showing Class X still shows each child's rank in their state.
+        statement = statement.where(ranked.c.class_key == klass)
     count = int(await db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
     rows = (
         await db.execute(
-            statement.order_by(*_order(ranked, rank_by))
+            statement.order_by(*_order(ranked, rank_by, columns, sort, direction))
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -317,6 +379,7 @@ async def results(
         not_marked=not_marked,
         flagged=int(flagged),
         changed=int(changed),
+        classes=[ClassOption(key=k, name=class_label(k)) for k in _keys(grades)],
     )
 
 

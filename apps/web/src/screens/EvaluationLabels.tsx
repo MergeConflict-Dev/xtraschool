@@ -36,10 +36,10 @@ const WHEN = new Intl.DateTimeFormat('en-IN', {
  * PT-010. QR labels for the students of one contest.
  *
  * Labels go out with a bundle -- a state's, a school's, one coordinator's
- * -- so the page is a selection and a download, not a print of everything.
- * The three choices narrow each other downwards (a state offers its
- * schools) and never upwards, so changing one's mind does not mean
- * clearing everything first.
+ * -- or one class's, so the page is a selection and a download, not a print
+ * of everything. The choices narrow each other downwards (a state offers its
+ * schools, and the class list counts only what is chosen above it) and never
+ * upwards, so changing one's mind does not mean clearing everything first.
  *
  * The choice lives in the URL, so the link to "Ravi's labels" can be sent
  * to whoever is at the printer.
@@ -56,6 +56,7 @@ export function EvaluationLabels() {
     state: params.get('state') ?? '',
     school: params.get('school') ?? '',
     coordinator: params.get('coordinator') ?? '',
+    klass: params.get('class') ?? '',
     copies: Math.min(4, Math.max(1, Number(params.get('copies') ?? 1) || 1)),
   }
 
@@ -65,7 +66,7 @@ export function EvaluationLabels() {
   const mayPrint = role === 'admin' || role === 'organiser' || role === 'evaluator'
 
   /** A choice, and every choice below it cleared: a school belongs to a state. */
-  function choose(key: 'state' | 'school' | 'coordinator' | 'copies', value: string) {
+  function choose(key: 'state' | 'school' | 'coordinator' | 'class' | 'copies', value: string) {
     const next = new URLSearchParams(params)
     const below = { state: ['school', 'coordinator'], school: ['coordinator'] } as const
     if (value) next.set(key, value)
@@ -183,7 +184,8 @@ export function EvaluationLabels() {
                     <p className="es-print__detail">
                       {N.format(data.labels)} {data.labels === 1 ? 'label' : 'labels'} for{' '}
                       {N.format(data.students)} {data.students === 1 ? 'student' : 'students'}, 24
-                      labels a sheet. Narrow the list below to print a state, school or coordinator.
+                      labels a sheet. Narrow the list below to print a state, school, coordinator or
+                      class.
                     </p>
                   </>
                 )}
@@ -275,6 +277,21 @@ export function EvaluationLabels() {
                 options={[
                   { value: '', label: 'All coordinators' },
                   ...options(data?.coordinators, choice.coordinator),
+                ]}
+              />
+              <SearchSelect
+                labelHidden
+                fieldClassName="es-choose"
+                label="Class"
+                value={choice.klass}
+                onChange={(value) => choose('class', value)}
+                searchPlaceholder="Search classes"
+                options={[
+                  { value: '', label: 'All classes' },
+                  ...(data?.classes ?? []).map((c) => ({
+                    value: String(c.key),
+                    label: `${c.name} — ${N.format(c.students)}`,
+                  })),
                 ]}
               />
             </>

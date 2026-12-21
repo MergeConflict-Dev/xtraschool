@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import { RequireAuth } from '../auth/guards'
 import { EvaluationReport } from '../screens/EvaluationReport'
-import { aUser, choose, renderApp, signedInAs } from '../test-utils'
+import { aUser, renderApp, signedInAs } from '../test-utils'
 
 const META = { request_id: null }
 
@@ -134,10 +134,36 @@ describe('merged report (PT-032)', () => {
     expect(screen.getByText(/2 not marked yet/)).toBeVisible()
   })
 
+  it('sorts by a column header, marks highest first, and turns round', async () => {
+    const get = render()
+    const user = userEvent.setup()
+    const table = await screen.findByRole('table')
+    await user.click(within(table).getByRole('button', { name: 'Final' }))
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'final', dir: 'desc', page: 1 }),
+      ),
+    )
+    expect(within(table).getByRole('columnheader', { name: 'Final' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    )
+    await user.click(within(table).getByRole('button', { name: 'Final' }))
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'final', dir: 'asc' })),
+    )
+    await user.click(within(table).getByRole('button', { name: 'Student' }))
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name', dir: 'asc' })),
+    )
+  })
+
   it('filters through the URL, and the export carries the filters', async () => {
     const get = render()
     const user = userEvent.setup()
-    await choose(user, 'Class', 'Class VII')
+    // The filter, which comes before the column header of the same name.
+    await user.click((await screen.findAllByRole('button', { name: 'Class' }))[0]!)
+    await user.click(await screen.findByRole('option', { name: 'Class VII' }))
     await waitFor(() =>
       expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ _class: 7 })),
     )

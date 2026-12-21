@@ -5,7 +5,18 @@ import type {
   RunKind,
   RunOut,
 } from '@extraschool/api-client'
-import { Button, Card, ConfirmModal, Pager, SearchSelect, Select, toast } from '@extraschool/ui'
+import {
+  Button,
+  Card,
+  ConfirmModal,
+  nextSort,
+  Pager,
+  SearchSelect,
+  Select,
+  SortHeader,
+  type SortState,
+  toast,
+} from '@extraschool/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 
@@ -58,12 +69,22 @@ const FLAGS: Record<string, string> = {
   not_original: 'Not original',
 }
 
-const SORTS: { value: EntrySort; label: string }[] = [
-  { value: 'name', label: 'Name A to Z' },
-  { value: 'name_desc', label: 'Name Z to A' },
-  { value: 'marks_desc', label: 'Highest marks' },
-  { value: 'marks_asc', label: 'Lowest marks' },
-]
+/**
+ * The list's sort as a column and a way, for the headers, and back. The
+ * API spells each one as a word: name, name_desc; marks are highest first
+ * unless turned round.
+ */
+function sortState(sort: EntrySort): SortState {
+  if (sort === 'marks_desc') return { key: 'marks', direction: 'desc' }
+  if (sort === 'marks_asc') return { key: 'marks', direction: 'asc' }
+  const [key = 'name', way] = sort.split('_')
+  return { key, direction: way === 'desc' ? 'desc' : 'asc' }
+}
+
+function entrySort({ key, direction }: SortState): EntrySort {
+  if (key === 'marks') return direction === 'desc' ? 'marks_desc' : 'marks_asc'
+  return (direction === 'desc' ? `${key}_desc` : key) as EntrySort
+}
 
 /**
  * PT-023. Send the sheets to the scorer in batches, and check any student.
@@ -292,7 +313,7 @@ function Body({
         message={
           <div className="es-evalQuote">
             <p>
-              {plural(batch.sheets, 'sheet goes', 'sheets go')} to {data.model}, for about{' '}
+              {plural(batch.sheets, 'sheet goes', 'sheets go')} to the AI, for about{' '}
               <strong>{money(batch.cost_usd)}</strong>
               {data.stand_in ? ' — the stand-in costs nothing' : ''}.
             </p>
@@ -319,8 +340,8 @@ function Body({
             )}
             {!data.stand_in && Number(batch.cost_usd) === 0 && (
               <p className="es-notice" role="status">
-                The prices for {data.model} are not set, so this quote shows nothing to pay. Ask an
-                admin to set them before marking a large batch.
+                The AI's prices are not set, so this quote shows nothing to pay. Ask an admin to set
+                them before marking a large batch.
               </p>
             )}
             <p className="es-hint">{stopNote(batchSize, contest.module)}</p>
@@ -737,6 +758,9 @@ function CheckAStudent({
 
   const set = (change: Partial<EntryQuery>) =>
     setQuery((before) => ({ ...before, page: 1, ...change }))
+  const sort = sortState(query.sort)
+  const onSort = (key: string) =>
+    set({ sort: entrySort(nextSort(sort, key, key === 'marks' ? 'desc' : 'asc')) })
   const filtered =
     query.q !== '' || query.section !== null || query.region !== null || query.school !== null
 
@@ -867,12 +891,6 @@ function CheckAStudent({
           onChange={(value) => set({ school: value || null })}
           options={[['', 'All schools'], ...schoolOptions]}
         />
-        <Choose
-          label="Sort"
-          value={query.sort}
-          onChange={(value) => set({ sort: value as EntrySort })}
-          options={SORTS.map((s): [string, string] => [s.value, s.label])}
-        />
       </div>
 
       {mayRun && selected.size > 0 && (
@@ -940,12 +958,18 @@ function CheckAStudent({
                     />
                   </th>
                 )}
-                <th scope="col">Student</th>
-                <th scope="col">Section</th>
-                <th scope="col">State</th>
-                <th scope="col" className="es-evalTable__n">
+                <SortHeader sortKey="name" sort={sort} onSort={onSort}>
+                  Student
+                </SortHeader>
+                <SortHeader sortKey="section" sort={sort} onSort={onSort}>
+                  Section
+                </SortHeader>
+                <SortHeader sortKey="state" sort={sort} onSort={onSort}>
+                  State
+                </SortHeader>
+                <SortHeader sortKey="marks" sort={sort} onSort={onSort} className="es-evalTable__n">
                   Marks
-                </th>
+                </SortHeader>
                 <th scope="col">
                   <span className="es-sr-only">Actions</span>
                 </th>

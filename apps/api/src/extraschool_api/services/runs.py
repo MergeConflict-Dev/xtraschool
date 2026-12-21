@@ -76,7 +76,7 @@ from extraschool_api.models.scoring_run import (
 )
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
-from extraschool_api.services import audit, intake, scoring
+from extraschool_api.services import audit, classes, intake, scoring
 from extraschool_api.services.rubrics import class_key, class_label
 from extraschool_api.services.scorer import ScorerProvider, ScorerReplyInvalid, build_scorer
 from extraschool_api.services.storage import ObjectStore
@@ -92,7 +92,16 @@ STATES: tuple[State, ...] = ("pending", "scored", "stale", "no_paper", "duplicat
 #: marked. Not a state of its own: the run fixes its list when it starts.
 Shown = Literal["pending", "waiting", "scored", "stale", "no_paper", "duplicate"]
 #: How "Check a student" is ordered.
-Sort = Literal["name", "name_desc", "marks_desc", "marks_asc"]
+Sort = Literal[
+    "name",
+    "name_desc",
+    "marks_desc",
+    "marks_asc",
+    "section",
+    "section_desc",
+    "state",
+    "state_desc",
+]
 
 #: Failures shown with a run. The rest are still counted.
 FAILURES_SHOWN = 20
@@ -851,11 +860,25 @@ async def entry_options(db: AsyncSession, evaluation_id: uuid.UUID) -> EntryOpti
     )
 
 
+#: The states in the order a sheet goes through them, then the two that
+#: need a person first: what sorting by "State" means on the page.
+_STATE_ORDER: tuple[Shown, ...] = ("pending", "waiting", "stale", "scored", "no_paper", "duplicate")
+
+
+def _state_rank(shown: Any) -> Any:
+    return case(*[(shown == s, i) for i, s in enumerate(_STATE_ORDER)], else_=len(_STATE_ORDER))
+
+
 _ORDER: dict[str, Any] = {
     "name": lambda inner: [Student.name, Student.reg_no],
     "name_desc": lambda inner: [Student.name.desc(), Student.reg_no.desc()],
     "marks_desc": lambda inner: [inner.c.marks.desc().nulls_last(), Student.name],
     "marks_asc": lambda inner: [inner.c.marks.asc().nulls_last(), Student.name],
+    # A section is a set of classes, so class order is section order.
+    "section": lambda inner: [classes.order(Student.grade), Student.name],
+    "section_desc": lambda inner: [classes.order(Student.grade).desc(), Student.name],
+    "state": lambda inner: [_state_rank(inner.c.shown), Student.name],
+    "state_desc": lambda inner: [_state_rank(inner.c.shown).desc(), Student.name],
 }
 
 

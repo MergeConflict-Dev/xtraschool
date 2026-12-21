@@ -29,11 +29,14 @@ from extraschool_api.api.errors import not_found
 from extraschool_api.models.evaluation import Evaluation, Module
 from extraschool_api.models.intake import Entry, Reading, Sheet
 from extraschool_api.models.student import Student
+from extraschool_api.services import classes
+from extraschool_api.services.rubrics import class_label
 
 log = structlog.get_logger()
 
 Status = Literal["received", "missing", "duplicate"]
-StudentSort = Literal["name", "reg_no", "school"]
+StudentSort = Literal["name", "reg_no", "school", "class", "coordinator", "sheet"]
+Direction = Literal["asc", "desc"]
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
@@ -78,6 +81,7 @@ class Summary:
     no_code: int
     by_school: list[SchoolRow]
     by_coordinator: list[CoordinatorRow]
+    by_class: list[classes.ClassCount]
 
     @property
     def missing(self) -> int:
@@ -132,6 +136,8 @@ async def summary(db: AsyncSession, evaluation_id: uuid.UUID) -> Summary:
         .order_by(Student.coordinator.asc().nulls_last(), Student.coordinator_mobile)
     )
 
+    grades = await db.execute(tallied(Student.grade).group_by(Student.grade))
+
     loose = dict(
         (
             await db.execute(
@@ -162,6 +168,7 @@ async def summary(db: AsyncSession, evaluation_id: uuid.UUID) -> Summary:
             )
             for r in coordinators.all()
         ],
+        by_class=classes.counted((r.grade, r.students, r.received) for r in grades.all()),
     )
 
 
@@ -176,6 +183,8 @@ class StudentFilters:
     #: An empty string means "students with no coordinator".
     coordinator: str | None = None
     status: Status | None = None
+    #: A class number: 10 is Class X, -2 is LKG.
+    klass: int | None = None
 
 
 def _students(evaluation_id: uuid.UUID, filters: StudentFilters) -> Any:
@@ -205,6 +214,8 @@ def _students(evaluation_id: uuid.UUID, filters: StudentFilters) -> Any:
             if filters.coordinator == ""
             else Student.coordinator == filters.coordinator
         )
+    if filters.klass is not None:
+        stmt = stmt.where(Student.grade.in_(classes.spellings(filters.klass)))
     if filters.status == "missing":
         stmt = stmt.where(counts.c.student_id.is_(None))
     elif filters.status == "received":
@@ -214,11 +225,37 @@ def _students(evaluation_id: uuid.UUID, filters: StudentFilters) -> Any:
     return stmt
 
 
-_ORDER = {
-    "name": (Student.name, Student.reg_no),
-    "reg_no": (Student.reg_no,),
-    "school": (Student.state, Student.school, Student.grade, Student.section, Student.name),
-}
+def _order(sort: StudentSort, direction: Direction, entries: Any) -> list[Any]:
+    """The sort column first, in the asked direction; the rest keep it stable.
+
+    Only the first column turns round on "desc": a list sorted by school,
+    newest first, still reads class by class, name by name inside a school.
+    """
+    first: dict[StudentSort, Any] = {
+        "name": Student.name,
+        "reg_no": Student.reg_no,
+        "school": Student.school,
+        "class": classes.order(Student.grade),
+        "coordinator": Student.coordinator,
+        "sheet": entries,
+    }
+    then: dict[StudentSort, list[Any]] = {
+        "name": [Student.reg_no],
+        "reg_no": [],
+        "school": [Student.state, classes.order(Student.grade), Student.section, Student.name],
+        "class": [Student.section, Student.name],
+        "coordinator": [Student.school, Student.name],
+        "sheet": [Student.name],
+    }
+    column = first[sort]
+    lead = column.desc() if direction == "desc" else column.asc()
+    # Blanks (no coordinator) go last either way: they are the odd ones out.
+    lead = lead.nulls_last()
+    return [lead, *then[sort], Student.id]
+
+
+#: The CSV's fixed order: the way the sheets will be handled.
+_CSV_ORDER = (Student.state, Student.school, Student.grade, Student.section, Student.name)
 
 
 async def list_students(
@@ -227,6 +264,7 @@ async def list_students(
     filters: StudentFilters,
     *,
     sort: StudentSort = "name",
+    direction: Direction = "asc",
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
 ) -> tuple[list[tuple[Student, int]], int]:
@@ -234,8 +272,11 @@ async def list_students(
     await _contest(db, evaluation_id)
     stmt = _students(evaluation_id, filters)
     total = int((await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one())
+    entries = stmt.selected_columns.entries
     rows = await db.execute(
-        stmt.order_by(*_ORDER[sort], Student.id).offset((page - 1) * page_size).limit(page_size)
+        stmt.order_by(*_order(sort, direction, entries))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
     return [(student, int(entries)) for student, entries in rows.all()], total
 
@@ -256,7 +297,7 @@ async def students_csv(
     """The filtered list as a CSV a coordinator can be sent, and its name."""
     evaluation = await _contest(db, evaluation_id)
     rows = await db.execute(
-        _students(evaluation_id, filters).order_by(*_ORDER["school"]).limit(MAX_CSV_ROWS)
+        _students(evaluation_id, filters).order_by(*_CSV_ORDER).limit(MAX_CSV_ROWS)
     )
     buffer = io.StringIO()
     out = csv.writer(buffer)
@@ -279,6 +320,8 @@ async def students_csv(
 
     parts = [evaluation.name, filters.status or "students"]
     parts += [p for p in (filters.school or filters.state, filters.coordinator) if p]
+    if filters.klass is not None:
+        parts.append(class_label(filters.klass))
     name = " - ".join(parts)
     # A BOM, so Excel opens it as UTF-8 and Tamil or Hindi names survive.
     return f"{name}.csv", ("﻿" + buffer.getvalue()).encode("utf-8")

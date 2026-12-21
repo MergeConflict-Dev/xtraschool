@@ -165,6 +165,8 @@ export interface LabelChoice {
   state: string
   school: string
   coordinator: string
+  /** A class number as text ("10" is Class X); '' is every class. */
+  klass: string
   copies: number
 }
 
@@ -176,6 +178,7 @@ function choiceParams(choice: LabelChoice) {
     ...(choice.state ? { state: choice.state } : {}),
     ...(choice.school ? { school: choice.school } : {}),
     ...(choice.coordinator ? { coordinator: choice.coordinator } : {}),
+    ...(choice.klass ? { _class: Number(choice.klass) } : {}),
   }
 }
 
@@ -202,7 +205,10 @@ export function useLabelRuns(evaluationId: string) {
  */
 export function labelPdfUrl(evaluationId: string, choice: LabelChoice, guides: boolean): string {
   const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(choiceParams(choice))) params.set(key, String(value))
+  // `_class` is the generated client's name for the `class` parameter.
+  for (const [key, value] of Object.entries(choiceParams(choice))) {
+    params.set(key === '_class' ? 'class' : key, String(value))
+  }
   if (guides) params.set('guides', 'true')
   return `/api/evaluations/${encodeURIComponent(evaluationId)}/labels.pdf?${params.toString()}`
 }

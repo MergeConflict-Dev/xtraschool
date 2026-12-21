@@ -3,12 +3,14 @@ import {
   Button,
   Card,
   initials,
+  nextSort,
   NumericInput,
   Pager,
   Pill,
   type PillTone,
   SearchSelect,
   Select,
+  SortHeader,
   toast,
 } from '@extraschool/ui'
 import { useState } from 'react'
@@ -22,8 +24,11 @@ import {
   downloadReportPdf,
   filterQuery,
   NO_FILTERS,
+  RANK_ORDER,
   readFilters,
   type ReportFilters,
+  type ReportOrder,
+  type ReportSort,
   type ReportStatus,
   reportXlsxUrl,
   type Scope,
@@ -32,6 +37,9 @@ import {
 import { SearchBox } from '../filters/SearchBox'
 
 const N = new Intl.NumberFormat('en-IN')
+
+/** Marks read best highest first; names and ranks from the top. */
+const FIRST_DESC = new Set<ReportSort>(['final', 'ai', 'change', 'flags'])
 const mark = (value: string | number) => String(Number(value))
 const pct = (value: string | null | undefined) =>
   value === null || value === undefined ? '—' : `${Number(value).toFixed(1)}%`
@@ -120,8 +128,15 @@ function Body({ contest }: { contest: EvaluationOut }) {
   const filters = readFilters(params)
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<ReportRowOut | null>(null)
-  const found = useReport(contest.id, filters, page)
+  const [order, setOrder] = useState<ReportOrder>(RANK_ORDER)
+  const found = useReport(contest.id, filters, page, order)
   const data = found.data?.data
+  const sort = { key: order.sort, direction: order.dir }
+  const onSort = (key: string) => {
+    const next = nextSort(sort, key, FIRST_DESC.has(key as ReportSort) ? 'desc' : 'asc')
+    setOrder({ sort: next.key as ReportSort, dir: next.direction })
+    setPage(1)
+  }
 
   const set = (patch: Partial<ReportFilters>) => {
     setParams(filterQuery({ ...filters, ...patch }), { replace: true })
@@ -167,27 +182,54 @@ function Body({ contest }: { contest: EvaluationOut }) {
             <table className="es-runs es-report__table">
               <thead>
                 <tr>
-                  <th scope="col">Rank</th>
-                  <th scope="col">Student</th>
-                  <th scope="col">Class</th>
-                  <th scope="col" className="es-report__wide">
+                  <SortHeader sortKey="rank" sort={sort} onSort={onSort}>
+                    Rank
+                  </SortHeader>
+                  <SortHeader sortKey="name" sort={sort} onSort={onSort}>
+                    Student
+                  </SortHeader>
+                  <SortHeader sortKey="class" sort={sort} onSort={onSort}>
+                    Class
+                  </SortHeader>
+                  <SortHeader
+                    sortKey="school"
+                    sort={sort}
+                    onSort={onSort}
+                    className="es-report__wide"
+                  >
                     School
-                  </th>
-                  <th scope="col">Paper</th>
-                  <th scope="col" className="es-runs__n es-report__final">
+                  </SortHeader>
+                  <SortHeader sortKey="paper" sort={sort} onSort={onSort}>
+                    Paper
+                  </SortHeader>
+                  <SortHeader
+                    sortKey="final"
+                    sort={sort}
+                    onSort={onSort}
+                    className="es-runs__n es-report__final"
+                  >
                     Final
-                  </th>
-                  <th scope="col" className="es-runs__n">
+                  </SortHeader>
+                  <SortHeader sortKey="ai" sort={sort} onSort={onSort} className="es-runs__n">
                     AI
-                  </th>
-                  <th scope="col" className="es-runs__n">
+                  </SortHeader>
+                  <SortHeader sortKey="change" sort={sort} onSort={onSort} className="es-runs__n">
                     Change
-                  </th>
-                  <th scope="col">Flags</th>
-                  <th scope="col" className="es-report__wide">
+                  </SortHeader>
+                  <SortHeader sortKey="flags" sort={sort} onSort={onSort}>
+                    Flags
+                  </SortHeader>
+                  <SortHeader
+                    sortKey="checked_by"
+                    sort={sort}
+                    onSort={onSort}
+                    className="es-report__wide"
+                  >
                     Checked by
-                  </th>
-                  <th scope="col">Status</th>
+                  </SortHeader>
+                  <SortHeader sortKey="status" sort={sort} onSort={onSort}>
+                    Status
+                  </SortHeader>
                 </tr>
               </thead>
               <tbody>

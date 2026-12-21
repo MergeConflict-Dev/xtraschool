@@ -645,6 +645,29 @@
         "title": "CardOut",
         "type": "object"
       },
+      "ClassFacetOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "students"
+        ],
+        "title": "ClassFacetOut",
+        "type": "object"
+      },
       "ClassOptionOut": {
         "properties": {
           "key": {
@@ -730,6 +753,34 @@
           "checked"
         ],
         "title": "ClassProgressOut",
+        "type": "object"
+      },
+      "ClassTallyOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "received": {
+            "title": "Received",
+            "type": "integer"
+          },
+          "students": {
+            "title": "Students",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "students",
+          "received"
+        ],
+        "title": "ClassTallyOut",
         "type": "object"
       },
       "ContestGroupOut": {
@@ -3432,6 +3483,13 @@
       },
       "LabelSummaryOut": {
         "properties": {
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassFacetOut"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
           "coordinators": {
             "items": {
               "$ref": "#/components/schemas/FacetOut"
@@ -3477,7 +3535,8 @@
           "max_labels",
           "states",
           "schools",
-          "coordinators"
+          "coordinators",
+          "classes"
         ],
         "title": "LabelSummaryOut",
         "type": "object"
@@ -4436,6 +4495,13 @@
       },
       "ReconcileOut": {
         "properties": {
+          "by_class": {
+            "items": {
+              "$ref": "#/components/schemas/ClassTallyOut"
+            },
+            "title": "By Class",
+            "type": "array"
+          },
           "by_coordinator": {
             "items": {
               "$ref": "#/components/schemas/CoordinatorTallyOut"
@@ -4483,7 +4549,8 @@
           "unknown",
           "no_code",
           "by_school",
-          "by_coordinator"
+          "by_coordinator",
+          "by_class"
         ],
         "title": "ReconcileOut",
         "type": "object"
@@ -4922,6 +4989,13 @@
             "title": "Changed",
             "type": "integer"
           },
+          "classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassOptionOut"
+            },
+            "title": "Classes",
+            "type": "array"
+          },
           "columns": {
             "items": {
               "$ref": "#/components/schemas/ResultColumnOut"
@@ -5006,7 +5080,8 @@
           "page_size",
           "not_marked",
           "flagged",
-          "changed"
+          "changed",
+          "classes"
         ],
         "title": "ResultsOut",
         "type": "object"
@@ -9956,7 +10031,11 @@
                 "name",
                 "name_desc",
                 "marks_desc",
-                "marks_asc"
+                "marks_asc",
+                "section",
+                "section_desc",
+                "state",
+                "state_desc"
               ],
               "title": "Sort",
               "type": "string"
@@ -10860,6 +10939,26 @@
             }
           },
           {
+            "description": "10 is Class X, -2 is LKG.",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": -3,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "10 is Class X, -2 is LKG.",
+              "title": "Class"
+            }
+          },
+          {
             "in": "query",
             "name": "copies",
             "required": false,
@@ -11037,6 +11136,26 @@
             }
           },
           {
+            "description": "10 is Class X, -2 is LKG.",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": -3,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "10 is Class X, -2 is LKG.",
+              "title": "Class"
+            }
+          },
+          {
             "description": "Name, REG NO or school.",
             "in": "query",
             "name": "q",
@@ -11164,6 +11283,26 @@
                 }
               ],
               "title": "Coordinator"
+            }
+          },
+          {
+            "description": "10 is Class X, -2 is LKG.",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": -3,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "10 is Class X, -2 is LKG.",
+              "title": "Class"
             }
           },
           {
@@ -11530,9 +11669,31 @@
               "enum": [
                 "rank",
                 "name",
-                "school"
+                "school",
+                "class",
+                "paper",
+                "final",
+                "ai",
+                "change",
+                "flags",
+                "checked_by",
+                "status"
               ],
               "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
               "type": "string"
             }
           },
@@ -12212,6 +12373,53 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "description": "10 is Class X, -2 is LKG.",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": -3,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "10 is Class X, -2 is LKG.",
+              "title": "Class"
+            }
+          },
+          {
+            "description": "rank, student, class, total, ai, status, or mark:<criterion key>.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "rank",
+              "description": "rank, student, class, total, ai, status, or mark:<criterion key>.",
+              "maxLength": 80,
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
+              "type": "string"
             }
           },
           {
@@ -12925,9 +13133,26 @@
               "enum": [
                 "name",
                 "reg_no",
-                "school"
+                "school",
+                "class",
+                "coordinator",
+                "sheet"
               ],
               "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "asc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Dir",
               "type": "string"
             }
           },
@@ -13043,6 +13268,26 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "description": "10 is Class X, -2 is LKG.",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": -3,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "10 is Class X, -2 is LKG.",
+              "title": "Class"
             }
           }
         ],
@@ -13177,6 +13422,26 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "description": "10 is Class X, -2 is LKG.",
+            "in": "query",
+            "name": "class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 12,
+                  "minimum": -3,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "10 is Class X, -2 is LKG.",
+              "title": "Class"
             }
           }
         ],

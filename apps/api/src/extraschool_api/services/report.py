@@ -40,7 +40,20 @@ from extraschool_api.services.rubrics import class_key, class_label
 
 Scope = Literal["class", "state", "school", "overall"]
 Status = Literal["changed", "accepted", "confirmed", "flagged", "ai_only"]
-Sort = Literal["rank", "name", "school"]
+Sort = Literal[
+    "rank",
+    "name",
+    "school",
+    "class",
+    "paper",
+    "final",
+    "ai",
+    "change",
+    "flags",
+    "checked_by",
+    "status",
+]
+Direction = Literal["asc", "desc"]
 
 PAGE_SIZE = 50
 _PERSON = (ReviewAction.ACCEPTED.value, ReviewAction.CHANGED.value)
@@ -237,12 +250,38 @@ def _row(row: Any) -> Row:
     )
 
 
+def _order(shown: Any, sort: Sort, direction: Direction, *, grouped: bool) -> list[Any]:
+    """The clicked column first, either way; rank and name break ties.
+
+    With a top-N cut the rank order keeps each group's top N together, which
+    is the point of asking for them.
+    """
+    if sort == "rank":
+        rank = shown.c.rank.desc() if direction == "desc" else shown.c.rank.asc()
+        return [shown.c.scope_key if grouped else literal(1), rank, shown.c.name]
+    column: Any = {
+        "name": shown.c.name,
+        "school": shown.c.school,
+        "class": shown.c.class_key,
+        "paper": shown.c.paper,
+        "final": shown.c.pct,
+        "ai": shown.c.ai_total,
+        "change": shown.c.final - shown.c.ai_total,
+        "flags": func.coalesce(func.jsonb_array_length(shown.c.ai_flags), 0),
+        "checked_by": shown.c.checked_by,
+        "status": shown.c.status,
+    }[sort]
+    lead = (column.desc() if direction == "desc" else column.asc()).nulls_last()
+    return [lead, shown.c.rank, shown.c.name]
+
+
 async def report(
     db: AsyncSession,
     evaluation_id: uuid.UUID,
     filters: Filters,
     *,
     sort: Sort = "rank",
+    direction: Direction = "asc",
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> Report:
@@ -287,15 +326,7 @@ async def report(
         )
         tied = int(await db.scalar(select(func.count()).select_from(over)) or 0)
 
-    order: list[Any] = {
-        "rank": [
-            shown_q.c.scope_key if filters.top_n else literal(1),
-            shown_q.c.rank,
-            shown_q.c.name,
-        ],
-        "name": [shown_q.c.name, shown_q.c.reg_no],
-        "school": [shown_q.c.school, shown_q.c.rank],
-    }[sort]
+    order = _order(shown_q, sort, direction, grouped=bool(filters.top_n))
     count = int(await db.scalar(select(func.count()).select_from(shown_q)) or 0)
     rows = (
         await db.execute(

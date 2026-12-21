@@ -24,12 +24,10 @@ export const STATUS_LABEL: Record<StudentStatus, string> = {
   duplicate: 'Duplicates',
 }
 
-export const STUDENT_SORTS = [
-  { value: 'name', label: 'Name A–Z' },
-  { value: 'reg_no', label: 'REG NO' },
-  { value: 'school', label: 'School and class' },
-] as const
-export type StudentSort = (typeof STUDENT_SORTS)[number]['value']
+/** What the column headers sort by. */
+export const STUDENT_SORTS = ['name', 'reg_no', 'class', 'school', 'coordinator', 'sheet'] as const
+export type StudentSort = (typeof STUDENT_SORTS)[number]
+export type SortDir = 'asc' | 'desc'
 
 export interface StudentFilters {
   q: string
@@ -38,8 +36,20 @@ export interface StudentFilters {
   /** '' is "no coordinator"; null is "any". */
   coordinator: string | null
   status: StudentStatus | null
+  /** A class number: 10 is Class X, -2 is LKG. In the URL as `class`. */
+  klass: number | null
   sort: StudentSort
+  dir: SortDir
   page: number
+}
+
+/** Filter names that are not their URL parameter's name. */
+const PARAM: Partial<Record<keyof StudentFilters, string>> = { klass: 'class' }
+
+function readClass(raw: string | null): number | null {
+  if (raw === null || raw.trim() === '') return null
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= -3 && n <= 12 ? n : null
 }
 
 /** In the URL, so "Aruna's missing students" is a link that can be sent. */
@@ -55,7 +65,11 @@ export function useStudentFilters() {
     status: (STATUSES as readonly string[]).includes(status ?? '')
       ? (status as StudentStatus)
       : null,
-    sort: STUDENT_SORTS.some((s) => s.value === sort) ? (sort as StudentSort) : 'name',
+    klass: readClass(params.get('class')),
+    sort: (STUDENT_SORTS as readonly string[]).includes(sort ?? '')
+      ? (sort as StudentSort)
+      : 'name',
+    dir: params.get('dir') === 'desc' ? 'desc' : 'asc',
     page: Math.max(1, Number(params.get('page') ?? '1') || 1),
   }
 
@@ -73,9 +87,11 @@ export function useStudentFilters() {
               value === null ||
               (value === '' && key !== 'coordinator') ||
               (key === 'page' && value === 1) ||
-              (key === 'sort' && value === 'name')
-            if (empty) next.delete(key)
-            else next.set(key, String(value))
+              (key === 'sort' && value === 'name') ||
+              (key === 'dir' && value === 'asc')
+            const name = PARAM[key as keyof StudentFilters] ?? key
+            if (empty) next.delete(name)
+            else next.set(name, String(value))
           }
           return next
         },
@@ -97,6 +113,7 @@ function filterParams(filters: StudentFilters) {
     ...(filters.school ? { school: filters.school } : {}),
     ...(filters.coordinator !== null ? { coordinator: filters.coordinator } : {}),
     ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.klass !== null ? { _class: filters.klass } : {}),
   }
 }
 
@@ -116,6 +133,7 @@ export function useStudents(evaluationId: string, filters: StudentFilters) {
         page: filters.page,
         pageSize: STUDENT_PAGE_SIZE,
         sort: filters.sort,
+        dir: filters.dir,
         ...filterParams(filters),
       }),
     placeholderData: (previous) => previous,
@@ -147,18 +165,20 @@ export function useRemoveStudents(evaluationId: string) {
 
 /** Same-origin, so the download carries the session cookie. */
 export function studentsCsvUrl(evaluationId: string, filters: Partial<StudentFilters>): string {
-  const params = new URLSearchParams(
-    filterParams({
-      q: '',
-      state: null,
-      school: null,
-      coordinator: null,
-      status: null,
-      sort: 'name',
-      page: 1,
-      ...filters,
-    }),
-  )
+  const { _class, ...rest } = filterParams({
+    q: '',
+    state: null,
+    school: null,
+    coordinator: null,
+    status: null,
+    klass: null,
+    sort: 'name',
+    dir: 'asc',
+    page: 1,
+    ...filters,
+  })
+  const params = new URLSearchParams(rest)
+  if (_class !== undefined) params.set('class', String(_class))
   const query = params.toString()
   return `/api/evaluations/${encodeURIComponent(evaluationId)}/students.csv${query ? `?${query}` : ''}`
 }

@@ -1,5 +1,13 @@
 import type { StudentRowOut } from '@extraschool/api-client'
-import { Button, Card, ConfirmModal, SearchSelect, toast } from '@extraschool/ui'
+import {
+  Button,
+  Card,
+  ConfirmModal,
+  nextSort,
+  SearchSelect,
+  SortHeader,
+  toast,
+} from '@extraschool/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -13,7 +21,6 @@ import {
   STATUS_LABEL,
   STATUSES,
   STUDENT_PAGE_SIZE,
-  STUDENT_SORTS,
   studentsCsvUrl,
   type StudentSort,
   useReconcile,
@@ -118,6 +125,7 @@ function Body({
     filters.state !== null ||
     filters.school !== null ||
     filters.coordinator !== null ||
+    filters.klass !== null ||
     filters.status !== null
 
   const states = [...new Set((summary?.by_school ?? []).map((r) => r.state))]
@@ -125,6 +133,12 @@ function Body({
     (r) => filters.state === null || r.state === filters.state,
   )
   const coordinators = summary?.by_coordinator ?? []
+  const classes = summary?.by_class ?? []
+  const sort = { key: filters.sort, direction: filters.dir }
+  const onSort = (key: string) => {
+    const next = nextSort(sort, key)
+    setFilter({ sort: next.key as StudentSort, dir: next.direction })
+  }
   const counts = summary && {
     received: summary.received,
     missing: summary.missing,
@@ -252,10 +266,14 @@ function Body({
             ]}
           />
           <Choose
-            label="Sort"
-            value={filters.sort}
-            onChange={(value) => setFilter({ sort: value as StudentSort })}
-            options={STUDENT_SORTS.map((s): [string, string] => [s.value, s.label])}
+            label="Class"
+            search="Search classes"
+            value={filters.klass === null ? '' : String(filters.klass)}
+            onChange={(value) => setFilter({ klass: value === '' ? null : Number(value) })}
+            options={[
+              ['', 'All classes'],
+              ...classes.map((c): [string, string] => [String(c.key), c.name]),
+            ]}
           />
         </div>
 
@@ -318,11 +336,21 @@ function Body({
                       />
                     </th>
                   )}
-                  <th scope="col">Student</th>
-                  <th scope="col">Class</th>
-                  <th scope="col">School</th>
-                  <th scope="col">Coordinator</th>
-                  <th scope="col">Sheet</th>
+                  <SortHeader sortKey="name" sort={sort} onSort={onSort}>
+                    Student
+                  </SortHeader>
+                  <SortHeader sortKey="class" sort={sort} onSort={onSort}>
+                    Class
+                  </SortHeader>
+                  <SortHeader sortKey="school" sort={sort} onSort={onSort}>
+                    School
+                  </SortHeader>
+                  <SortHeader sortKey="coordinator" sort={sort} onSort={onSort}>
+                    Coordinator
+                  </SortHeader>
+                  <SortHeader sortKey="sheet" sort={sort} onSort={onSort}>
+                    Sheet
+                  </SortHeader>
                   {(onUpload !== null || mayRemove) && (
                     <th scope="col">
                       <span className="es-sr-only">Actions</span>

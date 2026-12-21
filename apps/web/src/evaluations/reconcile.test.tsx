@@ -39,6 +39,7 @@ const SUMMARY: ReconcileOut = {
   duplicates: 1,
   unknown: 2,
   no_code: 0,
+  by_class: [],
   by_school: [
     { state: 'TAMIL NADU', school: 'ACHYUTA PUBLIC SCHOOL', students: 2, received: 2, missing: 0 },
     { state: 'TAMIL NADU', school: 'KENDRIYA VIDYALAYA', students: 1, received: 0, missing: 1 },
@@ -234,6 +235,51 @@ describe('students (PT-007)', () => {
     expect(screen.getByRole('link', { name: 'Download CSV' })).toHaveAttribute(
       'href',
       '/api/evaluations/e-1/students.csv?status=missing',
+    )
+  })
+
+  it('narrows to one class, and the CSV carries it', async () => {
+    const { listStudents } = render('/evaluations/e-1/students', {
+      summary: {
+        ...SUMMARY,
+        by_class: [
+          { key: 7, name: 'Class VII', students: 2, received: 2 },
+          { key: 10, name: 'Class X', students: 1, received: 0 },
+        ],
+      },
+    })
+    const user = userEvent.setup()
+    // The filter comes before the column header of the same name.
+    await user.click((await screen.findAllByRole('button', { name: 'Class' }))[0]!)
+    await user.click(await screen.findByRole('option', { name: 'Class X' }))
+    await waitFor(() =>
+      expect(listStudents).toHaveBeenLastCalledWith(expect.objectContaining({ _class: 10 })),
+    )
+    expect(screen.getByRole('link', { name: 'Download CSV' })).toHaveAttribute(
+      'href',
+      '/api/evaluations/e-1/students.csv?class=10',
+    )
+  })
+
+  it('sorts by a column header, and back the other way', async () => {
+    const { listStudents } = render('/evaluations/e-1/students')
+    const user = userEvent.setup()
+    const table = await screen.findByRole('table')
+    await user.click(within(table).getByRole('button', { name: 'School' }))
+    await waitFor(() =>
+      expect(listStudents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'school', dir: 'asc' }),
+      ),
+    )
+    await user.click(within(table).getByRole('button', { name: 'School' }))
+    await waitFor(() =>
+      expect(listStudents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'school', dir: 'desc' }),
+      ),
+    )
+    expect(within(table).getByRole('columnheader', { name: 'School' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
     )
   })
 

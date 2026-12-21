@@ -596,6 +596,14 @@ class TestCheckAStudent:
         ]
         # Marked first, highest first; the unmarked after, by name.
         assert _names(await _list(client, drawing, sort="marks_desc"))[0] == "NILA S"
+        # Class order is section order; the state goes the way a sheet does.
+        assert _names(await _list(client, drawing, sort="section_desc"))[0] == "RIYA K"
+        assert _names(await _list(client, drawing, sort="state")) == [
+            "DHANISH A",
+            "NILA S",
+            "RIYA K",
+        ]
+        assert _names(await _list(client, drawing, sort="state_desc"))[0] == "RIYA K"
         assert _names(await _list(client, drawing, region="KERALA")) == []
         assert _names(await _list(client, drawing, q="achyuta"))[:1] == ["DHANISH A"]
         paged = await _list(client, drawing, page_size=2, page=2)

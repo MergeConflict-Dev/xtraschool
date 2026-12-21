@@ -59,6 +59,7 @@ function someResults(overrides: Partial<ResultsOut> = {}): ResultsOut {
     ],
     out_of: 4,
     rank_by: 'class',
+    classes: [],
     rows: [
       aRow({}),
       aRow({
@@ -128,6 +129,46 @@ describe('results (PT-027)', () => {
     expect(screen.getByRole('link', { name: 'Export Excel' })).toHaveAttribute(
       'href',
       '/api/evaluations/e-1/results.xlsx?rank_by=state',
+    )
+  })
+
+  it('narrows to one class and sorts by any column header', async () => {
+    const get = render(
+      someResults({
+        classes: [
+          { key: 1, label: 'Class I' },
+          { key: 2, label: 'Class II' },
+        ],
+      }),
+    )
+    const user = userEvent.setup()
+    await user.selectOptions(await screen.findByLabelText('Class'), '2')
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ _class: 2, page: 1 })),
+    )
+    const table = screen.getByRole('table')
+    // A criterion's marks, highest first, then the other way.
+    await user.click(within(table).getByRole('button', { name: /Proper tracing/ }))
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        expect.objectContaining({ _class: 2, sort: 'mark:tracing', dir: 'desc' }),
+      ),
+    )
+    await user.click(within(table).getByRole('button', { name: /Proper tracing/ }))
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'mark:tracing', dir: 'asc' }),
+      ),
+    )
+    await user.click(within(table).getByRole('button', { name: 'Student' }))
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: 'student', dir: 'asc' }),
+      ),
+    )
+    expect(within(table).getByRole('columnheader', { name: 'Student' })).toHaveAttribute(
+      'aria-sort',
+      'ascending',
     )
   })
 

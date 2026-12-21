@@ -194,6 +194,29 @@ class TestChoosing:
         assert [s["name"] for s in data["schools"]] == [ACHYUTA]
         assert [c["name"] for c in data["coordinators"]] == ["ARUNA DEVI", "MEENA"]
 
+    async def test_a_class_narrows_the_labels_and_keeps_every_class_offered(
+        self, client: AsyncClient, signed_in_as: SignIn, make_evaluation: MakeEvaluation
+    ) -> None:
+        contest = await _contest_with_students(client, signed_in_as, make_evaluation)
+        base = f"/api/evaluations/{contest.id}/labels"
+        everyone = (await client.get(f"{base}/summary")).json()["data"]
+        assert [(c["key"], c["name"], c["students"]) for c in everyone["classes"]] == [
+            (-2, "LKG", 1),
+            (1, "Class I", 1),
+            (2, "Class II", 1),
+            (9, "Class IX", 1),
+            (10, "Class X", 1),
+        ]
+        tamil = (await client.get(f"{base}/summary", params={"state": TN})).json()["data"]
+        assert [c["key"] for c in tamil["classes"]] == [-2, 1, 2]
+
+        tenth = (await client.get(f"{base}/summary", params={"class": 10})).json()["data"]
+        assert tenth["students"] == 1
+        assert len(tenth["classes"]) == 5
+        listed = (await client.get(f"{base}/students", params={"class": 10})).json()
+        assert [row["name"] for row in listed["data"]] == ["AARAV P"]
+        assert (await client.get(f"{base}/summary", params={"class": 13})).status_code == 422
+
 
 class TestPrinting:
     async def test_every_label_scans_back_to_its_student_in_handling_order(

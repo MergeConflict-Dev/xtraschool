@@ -99,6 +99,29 @@ class TestTheReport:
             {"key": 7, "label": "Class VII"},
         ]
 
+    async def test_sorts_by_any_column_either_way(
+        self, client: AsyncClient, drawing: Evaluation, marked: Any
+    ) -> None:
+        # 100%, 75%, 60%, 50%.
+        assert _who(await _report(client, drawing, sort="final", dir="asc")) == [
+            "NILA S",
+            "RIYA K",
+            "DHANISH A",
+            "ARUN P",
+        ]
+        assert _who(await _report(client, drawing, sort="name", dir="desc")) == [
+            "RIYA K",
+            "NILA S",
+            "DHANISH A",
+            "ARUN P",
+        ]
+        assert _who(await _report(client, drawing, sort="class", dir="desc"))[0] == "RIYA K"
+        assert _who(await _report(client, drawing, sort="rank", dir="desc"))[0] == "NILA S"
+        response = await client.get(
+            f"/api/evaluations/{drawing.id}/report", params={"dir": "sideways"}
+        )
+        assert response.status_code == 422
+
     async def test_filters_narrow_the_figures_too(
         self, client: AsyncClient, drawing: Evaluation, marked: Any
     ) -> None:

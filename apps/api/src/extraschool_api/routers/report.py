@@ -152,9 +152,12 @@ async def get_report(
     _: ReadDep,
     the_filters: FiltersDep,
     sort: service.Sort = "rank",
+    direction: Annotated[service.Direction, Query(alias="dir")] = "asc",
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> Envelope[ReportOut]:
-    found = await service.report(session, evaluation_id, the_filters, sort=sort, page=page)
+    found = await service.report(
+        session, evaluation_id, the_filters, sort=sort, direction=direction, page=page
+    )
     return envelope(
         ReportOut(
             kpis=KpisOut(**found.kpis.__dict__),
