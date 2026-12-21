@@ -1,5 +1,14 @@
 import type { EvaluationOut, ResultRowOut, ResultsOut } from '@extraschool/api-client'
-import { Card, Pager, Pill, type PillTone, Select } from '@extraschool/ui'
+import {
+  Card,
+  nextSort,
+  Pager,
+  Pill,
+  type PillTone,
+  Select,
+  SortHeader,
+  type SortState,
+} from '@extraschool/ui'
 import { type ReactNode, useState } from 'react'
 import { Link, useParams } from 'react-router'
 
@@ -24,6 +33,11 @@ const STATUS: Record<ResultRowOut['status'], { label: string; tone: PillTone }> 
 }
 
 const MEDAL: Record<number, PillTone> = { 1: 'gold', 2: 'silver', 3: 'bronze' }
+
+/** Marks read best highest first; names, classes and ranks from the top. */
+const FIRST_DESC = (key: string) => key === 'total' || key === 'ai' || key.startsWith('mark:')
+
+const RANKED: SortState = { key: 'rank', direction: 'asc' }
 
 /**
  * PT-027. The ranked results, one paper at a time.
@@ -68,9 +82,19 @@ function Body({
 }) {
   const [paper, setPaper] = useState<string | null>(null)
   const [q, setQ] = useState('')
+  const [klass, setKlass] = useState<number | null>(null)
+  const [sort, setSort] = useState<SortState>(RANKED)
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<ResultRowOut | null>(null)
-  const found = useResults(contest.id, { paper, rankBy, q, page })
+  const found = useResults(contest.id, {
+    paper,
+    rankBy,
+    q,
+    klass,
+    sort: sort.key,
+    dir: sort.direction,
+    page,
+  })
   const data = found.data?.data
 
   if (found.isError) {
@@ -81,6 +105,11 @@ function Body({
     )
   }
   if (!data) return <p className="es-muted">Loading…</p>
+
+  const onSort = (key: string) => {
+    setSort(nextSort(sort, key, FIRST_DESC(key) ? 'desc' : 'asc'))
+    setPage(1)
+  }
 
   if (!data.paper) {
     return (
@@ -108,6 +137,8 @@ function Body({
               aria-selected={p.id === data.paper?.id}
               onClick={() => {
                 setPaper(p.id)
+                setKlass(null)
+                setSort(RANKED)
                 setPage(1)
               }}
             >
@@ -142,6 +173,25 @@ function Body({
               <option value="state">Rank within each state</option>
               <option value="overall">Rank across the paper</option>
             </Select>
+            {data.classes.length > 1 && (
+              <Select
+                label="Class"
+                labelHidden
+                value={klass === null ? '' : String(klass)}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setKlass(value === '' ? null : Number(value))
+                  setPage(1)
+                }}
+              >
+                <option value="">All classes</option>
+                {data.classes.map((c) => (
+                  <option key={c.key} value={String(c.key)}>
+                    {c.label}
+                  </option>
+                ))}
+              </Select>
+            )}
             <div className="es-people__search">
               <SearchBox
                 value={q}
@@ -157,34 +207,45 @@ function Body({
 
         {data.rows.length === 0 ? (
           <p className="es-tiles__empty es-muted">
-            {q ? 'No student matches.' : 'Nothing on this paper is marked yet.'}
+            {q || klass !== null ? 'No student matches.' : 'Nothing on this paper is marked yet.'}
           </p>
         ) : (
           <div className="es-results__scroll">
             <table className="es-runs es-results__table">
               <thead>
                 <tr>
-                  <th scope="col">Rank</th>
-                  <th scope="col">Student</th>
-                  <th scope="col">Class</th>
+                  <SortHeader sortKey="rank" sort={sort} onSort={onSort}>
+                    Rank
+                  </SortHeader>
+                  <SortHeader sortKey="student" sort={sort} onSort={onSort}>
+                    Student
+                  </SortHeader>
+                  <SortHeader sortKey="class" sort={sort} onSort={onSort}>
+                    Class
+                  </SortHeader>
                   {data.columns.map((c) => (
-                    <th
+                    <SortHeader
                       key={c.key}
-                      scope="col"
+                      sortKey={`mark:${c.key}`}
+                      sort={sort}
+                      onSort={onSort}
                       className="es-runs__n es-results__criterion"
                       title={c.name}
                     >
-                      <span>{c.name}</span>
-                      <span className="es-muted"> /{c.max}</span>
-                    </th>
+                      <span className="es-results__criterionName">
+                        {c.name} <span className="es-muted">/{c.max}</span>
+                      </span>
+                    </SortHeader>
                   ))}
-                  <th scope="col" className="es-runs__n">
+                  <SortHeader sortKey="total" sort={sort} onSort={onSort} className="es-runs__n">
                     Total
-                  </th>
-                  <th scope="col" className="es-runs__n">
+                  </SortHeader>
+                  <SortHeader sortKey="ai" sort={sort} onSort={onSort} className="es-runs__n">
                     AI
-                  </th>
-                  <th scope="col">Status</th>
+                  </SortHeader>
+                  <SortHeader sortKey="status" sort={sort} onSort={onSort}>
+                    Status
+                  </SortHeader>
                 </tr>
               </thead>
               <tbody>

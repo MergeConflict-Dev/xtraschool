@@ -252,7 +252,7 @@ describe('evaluate (PT-023)', () => {
       name: 'Mark the next 500 submissions?',
     })
     // $2.00 at 88 to the dollar; all of it, $80.00.
-    expect(dialog).toHaveTextContent('500 sheets go to fake-v1, for about ₹176')
+    expect(dialog).toHaveTextContent('500 sheets go to the AI, for about ₹176')
     expect(dialog).toHaveTextContent('40 batches of up to 500, about ₹7,040 in all')
     expect(dialog).toHaveTextContent(
       'You can stop the batch at any point; what is marked by then stays marked. A batch stops itself at 500 sheets.',
@@ -405,6 +405,50 @@ describe('evaluate (PT-023)', () => {
     )
   })
 
+  it('sorts by a column header: marks highest first, then turned round', async () => {
+    render(anOverview())
+    const user = userEvent.setup()
+    const table = await screen.findByRole('table')
+    const list = vi.spyOn(api.evaluation, 'listEntryScores')
+    expect(screen.queryByRole('button', { name: 'Sort' })).not.toBeInTheDocument()
+    await user.click(within(table).getByRole('button', { name: 'Marks' }))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'marks_desc' })),
+    )
+    await user.click(within(table).getByRole('button', { name: 'Marks' }))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'marks_asc' })),
+    )
+    await user.click(within(table).getByRole('button', { name: 'Section' }))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'section', page: 1 })),
+    )
+    await user.click(within(table).getByRole('button', { name: 'Section' }))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'section_desc' })),
+    )
+    expect(within(table).getByRole('columnheader', { name: 'Section' })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    )
+  })
+
+  it('refreshes the list when a batch ends, so no row is left "Waiting"', async () => {
+    const running = anOverview({ runs: [aRun({ status: 'running', scored: 0, failed: 0 })] })
+    render(running, { rows: [{ ...ROW, state: 'waiting' }] })
+    const overview = vi.spyOn(api.evaluation, 'evaluateOverview')
+    const list = vi.spyOn(api.evaluation, 'listEntryScores')
+    const row = () => screen.getByText('DHANISH A').closest('tr')!
+    await waitFor(() => expect(row()).toHaveTextContent('Waiting'))
+    // The batch ends between two looks at the list.
+    list.mockResolvedValue({
+      data: [{ ...ROW, state: 'scored', total: '6.000' }],
+      meta: { ...META, next_cursor: null, has_more: false, total: 1 },
+    })
+    overview.mockResolvedValue({ data: anOverview(), meta: META })
+    await waitFor(() => expect(row()).toHaveTextContent('Marked'), { timeout: 5000 })
+  })
+
   it('removes the evaluation of the ticked students', async () => {
     const remove = vi
       .spyOn(api.evaluation, 'removeMarks')
@@ -439,7 +483,7 @@ describe('evaluate (PT-023)', () => {
     const panel = await screen.findByRole('dialog', { name: 'NILA S' })
     expect(await within(panel).findByText('Neat tracing; gaps in the sky.')).toBeVisible()
     expect(within(panel).getByText(/Confidence 90%/)).toHaveTextContent(
-      'Confidence 90% · gemini-3.5-flash · Classes I-III, version 1',
+      'Confidence 90% · Classes I-III, version 1',
     )
     expect(within(panel).getByText('1st in Class I')).toBeVisible()
     const colour = within(panel).getByText('Colouring without leaving gaps').closest('tr')!

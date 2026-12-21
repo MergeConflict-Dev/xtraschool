@@ -1,5 +1,6 @@
 import type { EvaluateOut, RunKind } from '@extraschool/api-client'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 
 import { api } from '../api/client'
 
@@ -8,7 +9,15 @@ export const EVALUATE_KEY = ['evaluation-evaluate'] as const
 
 /** `waiting` is pending (or to re-mark) and in the list of the run going. */
 export type EntryState = 'pending' | 'waiting' | 'scored' | 'stale' | 'no_paper' | 'duplicate'
-export type EntrySort = 'name' | 'name_desc' | 'marks_desc' | 'marks_asc'
+export type EntrySort =
+  | 'name'
+  | 'name_desc'
+  | 'marks_desc'
+  | 'marks_asc'
+  | 'section'
+  | 'section_desc'
+  | 'state'
+  | 'state_desc'
 
 export interface EntryQuery {
   q: string
@@ -38,6 +47,17 @@ export function useEntryScores(
   query: EntryQuery,
   { live }: { live: boolean },
 ) {
+  const queryClient = useQueryClient()
+  // The list polls only while a run is going, so its last look can be up to
+  // a poll old when the run ends -- rows still "Waiting" that are marked.
+  // One more look the moment it ends puts them right without a reload.
+  const wasLive = useRef(live)
+  useEffect(() => {
+    if (wasLive.current && !live) {
+      void queryClient.invalidateQueries({ queryKey: [...EVALUATE_KEY, evaluationId, 'entries'] })
+    }
+    wasLive.current = live
+  }, [live, evaluationId, queryClient])
   return useQuery({
     queryKey: [...EVALUATE_KEY, evaluationId, 'entries', query],
     queryFn: () =>

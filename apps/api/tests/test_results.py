@@ -161,6 +161,59 @@ class TestResults:
         found = await _results(client, drawing)
         assert (found["total"], found["not_marked"], found["out_of"]) == (0, 3, 5)
 
+    async def test_narrows_to_a_class_without_ranking_again(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        marked: dict[str, uuid.UUID],
+        sync_engine: Engine,
+    ) -> None:
+        _set_totals(
+            sync_engine, {marked["dhanish"]: "3", marked["nila"]: "3.5", marked["arun"]: "1"}
+        )
+        found = await _results(client, drawing, rank_by="overall", **{"class": 2})
+        # Arun is third on the paper; the filter shows him, it does not re-rank.
+        assert _ranks(found) == {"ARUN P": 3}
+        assert found["total"] == 1
+        # The paper's classes that have students: nobody here is in Class III.
+        assert found["classes"] == [
+            {"key": 1, "label": "Class I"},
+            {"key": 2, "label": "Class II"},
+        ]
+        assert _ranks(await _results(client, drawing, **{"class": 3})) == {}
+
+    async def test_sorts_by_any_column_either_way(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        marked: dict[str, uuid.UUID],
+        sync_engine: Engine,
+    ) -> None:
+        _set_totals(
+            sync_engine, {marked["dhanish"]: "3", marked["nila"]: "3.5", marked["arun"]: "1"}
+        )
+
+        async def order(**params: Any) -> list[str]:
+            return [r["student"] for r in (await _results(client, drawing, **params))["rows"]]
+
+        assert await order(sort="total", dir="desc") == ["NILA S", "DHANISH A", "ARUN P"]
+        assert await order(sort="total", dir="asc") == ["ARUN P", "DHANISH A", "NILA S"]
+        assert await order(sort="student") == ["ARUN P", "DHANISH A", "NILA S"]
+        assert await order(sort="student", dir="desc") == ["NILA S", "DHANISH A", "ARUN P"]
+        assert (await order(sort="class", dir="desc"))[0] == "ARUN P"
+
+        found = await _results(client, drawing)
+        key = found["columns"][0]["key"]
+        rows = (await _results(client, drawing, sort=f"mark:{key}", dir="desc"))["rows"]
+        marks = [Decimal(r["marks"][key]) for r in rows]
+        assert marks == sorted(marks, reverse=True)
+
+        for bad in ("mark:nope", "colour"):
+            response = await client.get(
+                f"/api/evaluations/{drawing.id}/results", params={"sort": bad}
+            )
+            assert response.status_code == 422, bad
+
     async def test_search_and_an_unknown_paper(
         self, client: AsyncClient, drawing: Evaluation, marked: Any
     ) -> None:

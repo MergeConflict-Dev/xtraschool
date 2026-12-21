@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from extraschool_api.api.deps import Principal, require
 from extraschool_api.api.envelope import Envelope, envelope
 from extraschool_api.db import SessionDep
+from extraschool_api.routers.report import ClassOptionOut
 from extraschool_api.security.permissions import Permission
 from extraschool_api.services import audit
 from extraschool_api.services import results as service
@@ -80,6 +81,8 @@ class ResultsOut(BaseModel):
     not_marked: int
     flagged: int
     changed: int
+    #: The classes this paper is set for, to filter by.
+    classes: list[ClassOptionOut]
 
 
 @router.get("/results", summary="One paper's ranked results", response_model=Envelope[ResultsOut])
@@ -92,6 +95,17 @@ async def get_results(
     rank_by: service.RankBy = "class",
     folder: FolderQuery = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
+    klass: Annotated[
+        int | None, Query(alias="class", ge=-3, le=12, description="10 is Class X, -2 is LKG.")
+    ] = None,
+    sort: Annotated[
+        str,
+        Query(
+            max_length=80,
+            description="rank, student, class, total, ai, status, or mark:<criterion key>.",
+        ),
+    ] = "rank",
+    direction: Annotated[service.Direction, Query(alias="dir")] = "asc",
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> Envelope[ResultsOut]:
     found = await service.results(
@@ -101,6 +115,9 @@ async def get_results(
         rank_by=rank_by,
         folder_id=folder,
         q=q,
+        klass=klass,
+        sort=sort,
+        direction=direction,
         page=page,
     )
 
@@ -121,6 +138,7 @@ async def get_results(
             not_marked=found.not_marked,
             flagged=found.flagged,
             changed=found.changed,
+            classes=[ClassOptionOut(key=c.key, label=c.name) for c in found.classes],
         ),
         _rid(request),
     )

@@ -150,13 +150,68 @@
 
 /* --------------------------------------------------------------- queue */
 
+/* Two to a row when the queue is wide enough for "Highest marks" to be
+   read whole, one under the other when it is not. */
 .es-hc__selects {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
 }
 
 /* What to show, with its counts, is the long one: a row of its own. */
 .es-hc__selects > :first-child {
   grid-column: 1 / -1;
+}
+
+/* The queue is a narrow column (260-320px). Nothing in it may be wider
+ * than the card: every part can shrink, long names wrap, and a select
+ * cuts its words short rather than push the column wider. */
+.es-hc__queue,
+.es-hc__queueTools > *,
+.es-hc__cardTop,
+.es-hc__card > * {
+  min-width: 0;
+}
+
+.es-hc__selects .es-select {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-hc__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Its pager stacks: the count on one line, the page buttons centred under
+ * it, so "Showing 21-40 of 1,250 submissions" and seven buttons both fit. */
+.es-hc__pager {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.es-hc__pager .es-pager__summary {
+  margin: 0;
+  text-align: center;
+}
+
+.es-hc__pager .es-pager__pages {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+}
+
+/* Seven slots -- back, 1 2 3 ... 62 63, on -- fit the narrowest queue. */
+.es-hc__pager .es-pager__btn {
+  min-width: 26px;
+  height: 28px;
+  padding: 0 5px;
+}
+
+.es-hc__pager .es-pager__gap {
+  min-width: 14px;
 }
 
 .es-hc__line {

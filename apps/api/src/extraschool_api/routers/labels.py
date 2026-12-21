@@ -29,6 +29,9 @@ PrintDep = Annotated[Principal, Depends(require(Permission.STUDENTS_WRITE))]
 StateQ = Annotated[str | None, Query(max_length=80)]
 SchoolQ = Annotated[str | None, Query(max_length=200)]
 CoordinatorQ = Annotated[str | None, Query(max_length=120)]
+ClassQ = Annotated[
+    int | None, Query(alias="class", ge=-3, le=12, description="10 is Class X, -2 is LKG.")
+]
 CopiesQ = Annotated[int, Query(ge=1, le=service.MAX_COPIES)]
 RegNoQ = Annotated[
     str | None, Query(max_length=40, description="One student's label, to reprint it.")
@@ -49,6 +52,15 @@ class FacetOut(BaseModel):
     state: str | None = None
 
 
+class ClassFacetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    #: The class number `?class=` takes: 10 is Class X, -2 is LKG.
+    key: int
+    name: str
+    students: int
+
+
 class LabelSummaryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -60,6 +72,7 @@ class LabelSummaryOut(BaseModel):
     states: list[FacetOut]
     schools: list[FacetOut]
     coordinators: list[FacetOut]
+    classes: list[ClassFacetOut]
 
 
 class PrintRunOut(BaseModel):
@@ -99,6 +112,7 @@ async def label_students(
     state: StateQ = None,
     school: SchoolQ = None,
     coordinator: CoordinatorQ = None,
+    klass: ClassQ = None,
     q: Annotated[str, Query(max_length=100, description="Name, REG NO or school.")] = "",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=service.MAX_PAGE_SIZE)] = service.DEFAULT_PAGE_SIZE,
@@ -107,7 +121,7 @@ async def label_students(
     students, total = await service.list_students(
         session,
         evaluation_id,
-        service.LabelFilter(state=state, school=school, coordinator=coordinator),
+        service.LabelFilter(state=state, school=school, coordinator=coordinator, klass=klass),
         q=q,
         page=page,
         page_size=page_size,
@@ -144,12 +158,13 @@ async def label_summary(
     state: StateQ = None,
     school: SchoolQ = None,
     coordinator: CoordinatorQ = None,
+    klass: ClassQ = None,
     copies: CopiesQ = 1,
 ) -> Envelope[LabelSummaryOut]:
     result = await service.summary(
         session,
         evaluation_id,
-        service.LabelFilter(state=state, school=school, coordinator=coordinator),
+        service.LabelFilter(state=state, school=school, coordinator=coordinator, klass=klass),
         copies=copies,
     )
     return envelope(
@@ -161,6 +176,7 @@ async def label_summary(
             states=[FacetOut.model_validate(f) for f in result.states],
             schools=[FacetOut.model_validate(f) for f in result.schools],
             coordinators=[FacetOut.model_validate(f) for f in result.coordinators],
+            classes=[ClassFacetOut.model_validate(c) for c in result.classes],
         ),
         _rid(request),
     )
@@ -179,6 +195,7 @@ async def label_pdf(
     state: StateQ = None,
     school: SchoolQ = None,
     coordinator: CoordinatorQ = None,
+    klass: ClassQ = None,
     copies: CopiesQ = 1,
     reg_no: RegNoQ = None,
     guides: Annotated[
@@ -189,7 +206,9 @@ async def label_pdf(
     data, filename = await service.print_labels(
         session,
         evaluation_id,
-        service.LabelFilter(state=state, school=school, coordinator=coordinator, reg_no=reg_no),
+        service.LabelFilter(
+            state=state, school=school, coordinator=coordinator, reg_no=reg_no, klass=klass
+        ),
         printed_by=principal.user.id,
         copies=copies,
         guides=guides,

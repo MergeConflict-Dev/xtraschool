@@ -636,6 +636,7 @@ function Workspace({
           )}
           {total > 0 && (
             <Pager
+              className="es-hc__pager"
               page={query.page}
               pageSize={PAGE_SIZE}
               total={total}
@@ -1070,7 +1071,7 @@ function Marks({
         <p>{review.note || 'No note on the sheet as a whole.'}</p>
         <p className="es-muted">
           {review.confidence !== null && <>Confidence {Math.round(review.confidence * 100)}% · </>}
-          {review.model} · {review.paper}, version {review.version}
+          {review.paper}, version {review.version}
         </p>
       </div>
 

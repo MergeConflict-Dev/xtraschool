@@ -50,7 +50,8 @@ from extraschool_api.models.evaluation import Evaluation
 from extraschool_api.models.print_run import PrintRun
 from extraschool_api.models.student import Student
 from extraschool_api.models.user import User
-from extraschool_api.services import audit
+from extraschool_api.services import audit, classes
+from extraschool_api.services.rubrics import class_label
 from extraschool_api.services.student_sheets import read_class
 
 log = structlog.get_logger()
@@ -106,9 +107,19 @@ class LabelFilter:
     coordinator: str | None = None
     #: One student's label, reprinted: a lost or spoilt sticker.
     reg_no: str | None = None
+    #: A class number: 10 is Class X, -2 is LKG.
+    klass: int | None = None
 
     def as_dict(self) -> dict[str, str]:
-        return {key: value for key, value in vars(self).items() if value}
+        """What a print run records, and its file is named after, in words."""
+        chosen = {
+            key: value
+            for key, value in vars(self).items()
+            if value and key != "klass" and isinstance(value, str)
+        }
+        if self.klass is not None:
+            chosen["class"] = class_label(self.klass)
+        return chosen
 
 
 # ------------------------------------------------------------------ choosing
@@ -126,6 +137,8 @@ def _where(evaluation_id: uuid.UUID, chosen: LabelFilter) -> list[Any]:
         clauses.append(func.lower(Student.coordinator) == chosen.coordinator.lower())
     if chosen.reg_no:
         clauses.append(func.lower(Student.reg_no) == chosen.reg_no.lower())
+    if chosen.klass is not None:
+        clauses.append(Student.grade.in_(classes.spellings(chosen.klass)))
     return clauses
 
 
@@ -144,6 +157,7 @@ class LabelSummary:
     states: list[Facet]
     schools: list[Facet]
     coordinators: list[Facet]
+    classes: list[classes.ClassCount]
 
 
 async def _evaluation(db: AsyncSession, evaluation_id: uuid.UUID) -> Evaluation:
@@ -192,6 +206,26 @@ async def summary(
         schools=await facet(Student.school, LabelFilter(state=chosen.state), with_state=True),
         coordinators=await facet(
             Student.coordinator, LabelFilter(state=chosen.state, school=chosen.school)
+        ),
+        # Last in the row, so narrowed by everything before it.
+        classes=classes.counted(
+            (grade, n, 0)
+            for grade, n in (
+                await db.execute(
+                    select(Student.grade, func.count())
+                    .where(
+                        *_where(
+                            evaluation_id,
+                            LabelFilter(
+                                state=chosen.state,
+                                school=chosen.school,
+                                coordinator=chosen.coordinator,
+                            ),
+                        )
+                    )
+                    .group_by(Student.grade)
+                )
+            ).all()
         ),
     )
 

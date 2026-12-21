@@ -109,7 +109,7 @@ export function MarkBreakdown({
             <p>{data.note || 'No note on the sheet as a whole.'}</p>
             <p className="es-marks__meta">
               {data.confidence !== null && <>Confidence {Math.round(data.confidence * 100)}% · </>}
-              {data.model} · {data.paper}, version {data.version}
+              {data.paper}, version {data.version}
             </p>
           </section>
 

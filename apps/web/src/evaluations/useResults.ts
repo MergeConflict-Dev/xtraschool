@@ -11,13 +11,31 @@ export interface ResultsQuery {
   paper: string | null
   rankBy: RankBy
   q: string
+  /** A class number (10 is Class X, -2 is LKG); null is every class. */
+  klass: number | null
+  /** rank, student, class, total, ai, status, or mark:<criterion key>. */
+  sort: string
+  dir: 'asc' | 'desc'
   page: number
 }
 
-export function useResults(evaluationId: string, { paper, rankBy, q, page }: ResultsQuery) {
+export function useResults(
+  evaluationId: string,
+  { paper, rankBy, q, klass, sort, dir, page }: ResultsQuery,
+) {
   return useQuery({
-    queryKey: [...RESULTS_KEY, evaluationId, paper, rankBy, q, page],
-    queryFn: () => api.evaluation.getResults({ evaluationId, paper, rankBy, q: q || null, page }),
+    queryKey: [...RESULTS_KEY, evaluationId, paper, rankBy, q, klass, sort, dir, page],
+    queryFn: () =>
+      api.evaluation.getResults({
+        evaluationId,
+        paper,
+        rankBy,
+        q: q || null,
+        _class: klass,
+        sort,
+        dir,
+        page,
+      }),
     placeholderData: keepPreviousData,
   })
 }

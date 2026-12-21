@@ -246,6 +246,9 @@ class TestTheStudentsList:
             ({"coordinator": "ARUNA DEVI", "status": "missing"}, []),
             ({"q": "nila"}, ["ADW1002"]),
             ({"q": "adw100"}, ["ADW1001", "ADW1002", "ADW1003"]),
+            ({"class": "1"}, ["ADW1001", "ADW1002"]),
+            ({"class": "2", "status": "missing"}, ["ADW1003"]),
+            ({"class": "-2"}, []),
         ],
     )
     async def test_filters(
@@ -265,6 +268,45 @@ class TestTheStudentsList:
 
         rows = (await client.get(f"/api/evaluations/{c.id}/students", params=params)).json()
         assert sorted(r["reg_no"] for r in rows["data"]) == expected
+
+    async def test_sorts_by_any_column_either_way(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        contest: Callable[..., Evaluation],
+        sync_engine: Engine,
+    ) -> None:
+        c = contest()
+        scans = await _setup(client, signed_in_as, c, sync_engine)
+        scans.entry("ADW1002")
+
+        async def order(**params: str) -> list[str]:
+            response = await client.get(f"/api/evaluations/{c.id}/students", params=params)
+            assert response.status_code == 200, response.text
+            return [r["reg_no"] for r in response.json()["data"]]
+
+        assert await order(sort="name", dir="desc") == ["ADW1003", "ADW1002", "ADW1001"]
+        assert (await order(sort="school", dir="desc"))[0] == "ADW1003"
+        assert (await order(sort="class", dir="desc"))[0] == "ADW1003"
+        # The missing first -- the ones to chase -- then the other way round.
+        assert (await order(sort="sheet"))[-1] == "ADW1002"
+        assert (await order(sort="sheet", dir="desc"))[0] == "ADW1002"
+
+    async def test_counts_each_class(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        contest: Callable[..., Evaluation],
+        sync_engine: Engine,
+    ) -> None:
+        c = contest()
+        scans = await _setup(client, signed_in_as, c, sync_engine)
+        scans.entry("ADW1001")
+        body = (await client.get(f"/api/evaluations/{c.id}/reconcile")).json()["data"]
+        assert body["by_class"] == [
+            {"key": 1, "name": "Class I", "students": 2, "received": 1},
+            {"key": 2, "name": "Class II", "students": 1, "received": 0},
+        ]
 
     async def test_says_how_many_submissions_each_has(
         self,

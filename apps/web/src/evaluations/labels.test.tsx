@@ -24,6 +24,7 @@ function aSummary(overrides: Partial<LabelSummaryOut> = {}): LabelSummaryOut {
       { name: 'ACHYUTA PUBLIC SCHOOL, DINDIGUL', students: 61, state: 'TAMIL NADU' },
     ],
     coordinators: [{ name: 'ARUNA DEVI', students: 61, state: null }],
+    classes: [],
     ...overrides,
   }
 }
@@ -118,6 +119,24 @@ describe('QR labels', () => {
       ),
     )
     expect(download().getAttribute('href')).toContain('school=ACHYUTA+PUBLIC+SCHOOL%2C+DINDIGUL')
+  })
+
+  it('prints one class, and the link carries it', async () => {
+    const summary = render({
+      summary: aSummary({
+        classes: [
+          { key: -2, name: 'LKG', students: 40 },
+          { key: 10, name: 'Class X', students: 120 },
+        ],
+      }),
+    })
+    const user = userEvent.setup()
+    await screen.findByText(/1,295/)
+    await choose(user, 'Class', /^Class X/)
+    await waitFor(() =>
+      expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ _class: 10 })),
+    )
+    expect(download().getAttribute('href')).toContain('class=10')
   })
 
   it('clears the school when the state changes, since a school belongs to one', async () => {

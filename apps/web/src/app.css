@@ -4269,14 +4269,32 @@ a.es-reconcile__figure:hover {
   white-space: nowrap;
 }
 
+/* Every header sits on the bottom line, so a two-line criterion name and a
+   one-word "Total" end level with each other. */
+.es-results__table thead th {
+  vertical-align: bottom;
+}
+
 /* Criterion names are long ("Colouring and shading in the same direction"):
    they wrap in a narrow column rather than widen the table past the card. */
 .es-results__table th.es-results__criterion {
-  min-width: 64px;
-  max-width: 112px;
+  min-width: 72px;
+  max-width: 120px;
   white-space: normal;
   line-height: 1.25;
-  vertical-align: bottom;
+}
+
+.es-results__table th.es-runs__n .es-table__sort {
+  justify-content: flex-end;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.es-results__criterionName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 
 .es-results__table td.es-results__student {

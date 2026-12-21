@@ -5,6 +5,26 @@ import { RESULTS_KEY } from './useResults'
 
 export type Scope = 'class' | 'state' | 'school' | 'overall'
 export type ReportStatus = 'changed' | 'accepted' | 'confirmed' | 'flagged' | 'ai_only'
+export type ReportSort =
+  | 'rank'
+  | 'name'
+  | 'school'
+  | 'class'
+  | 'paper'
+  | 'final'
+  | 'ai'
+  | 'change'
+  | 'flags'
+  | 'checked_by'
+  | 'status'
+
+/** A clicked column header: which column, which way. */
+export interface ReportOrder {
+  sort: ReportSort
+  dir: 'asc' | 'desc'
+}
+
+export const RANK_ORDER: ReportOrder = { sort: 'rank', dir: 'asc' }
 
 /** The merged report's filters, kept in the URL so a view can be shared. */
 export interface ReportFilters {
@@ -70,9 +90,14 @@ export function filterQuery(f: ReportFilters): URLSearchParams {
   return params
 }
 
-export function useReport(evaluationId: string, f: ReportFilters, page: number) {
+export function useReport(
+  evaluationId: string,
+  f: ReportFilters,
+  page: number,
+  order: ReportOrder = RANK_ORDER,
+) {
   return useQuery({
-    queryKey: [...RESULTS_KEY, evaluationId, 'report', f, page],
+    queryKey: [...RESULTS_KEY, evaluationId, 'report', f, order, page],
     queryFn: () =>
       api.evaluation.getReport({
         evaluationId,
@@ -84,6 +109,8 @@ export function useReport(evaluationId: string, f: ReportFilters, page: number) 
         q: f.q || null,
         topN: f.topN,
         topScope: f.topScope,
+        sort: order.sort,
+        dir: order.dir,
         page,
       }),
     placeholderData: keepPreviousData,
