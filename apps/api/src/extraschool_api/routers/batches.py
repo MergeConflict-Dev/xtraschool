@@ -179,7 +179,8 @@ async def already_uploaded(
     """Asked before a choice of files is sent; a match is skipped, not sent twice.
 
     A file matches one that arrived before with the same name and size. A
-    failed upload does not count, so it can be sent again.
+    failed upload does not count, so it can be sent again; nor does one
+    whose submissions have all been removed.
     """
     batches = await service.already_uploaded(
         session, evaluation_id, [(file.filename, file.size_bytes) for file in body.files]

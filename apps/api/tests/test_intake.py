@@ -566,6 +566,62 @@ class TestSendingAgain:
         )
         assert len(there.json()["data"]) == 1
 
+    async def test_a_file_whose_submissions_were_all_removed_may_be_sent_again(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        store: MemoryStore,
+        sync_engine: Engine,
+    ) -> None:
+        contest = await _contest(client, signed_in_as, make_evaluation)
+        one, two = _scan(["ADW1001"]), _scan(["ADW1001", "ADW1002"])
+        await _upload(client, store, contest.id, one, filename="one.pdf")
+        await _upload(client, store, contest.id, two, filename="two.pdf")
+        url = f"/api/evaluations/{contest.id}/batches/already"
+        files = {
+            "files": [
+                {"filename": "one.pdf", "size_bytes": len(one)},
+                {"filename": "two.pdf", "size_bytes": len(two)},
+            ]
+        }
+
+        def known() -> list[str]:
+            return [f["filename"] for f in response.json()["data"]]
+
+        response = await client.post(url, json=files)
+        assert known() == ["one.pdf", "two.pdf"]
+
+        def entry(reg_no: str, filename: str) -> uuid.UUID:
+            with SyncSession(sync_engine) as db:
+                return db.execute(
+                    select(Entry.id)
+                    .join(Student, Student.id == Entry.student_id)
+                    .join(intake.UploadBatch, intake.UploadBatch.id == Entry.batch_id)
+                    .where(
+                        Entry.evaluation_id == contest.id,
+                        Student.reg_no == reg_no,
+                        intake.UploadBatch.filename == filename,
+                    )
+                ).scalar_one()
+
+        # Every submission from one.pdf removed: it may be sent again.
+        removed = await client.delete(
+            f"/api/evaluations/{contest.id}/entries/{entry('ADW1001', 'one.pdf')}"
+        )
+        assert removed.status_code == 200, removed.text
+        # One of two.pdf's removed: the other is still here, so it is not.
+        removed = await client.delete(
+            f"/api/evaluations/{contest.id}/entries/{entry('ADW1001', 'two.pdf')}"
+        )
+        assert removed.status_code == 200, removed.text
+
+        response = await client.post(url, json=files)
+        assert known() == ["two.pdf"]
+        again = await _upload(client, store, contest.id, one, filename="one.pdf")
+        assert again.status_code == 200, again.text
+        assert len(_entries(sync_engine, contest.id)["ADW1001"]) == 1
+
     async def test_a_hundred_files_at_most_and_only_for_an_uploader(
         self,
         client: AsyncClient,
