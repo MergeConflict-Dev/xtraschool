@@ -81,12 +81,48 @@ to judge), not_original (traced, printed or copied).
 
 Answer only with the JSON the schema asks for."""
 
+#: Added to the instructions for a re-evaluation a person asked for. The
+#: model is not shown the first marks: it marks the sheet afresh, to a
+#: stricter standard, so the second opinion is its own.
+STRICT = """\
+
+This is a re-evaluation. A person asked for this submission to be marked \
+again, so mark it afresh and more strictly than a first marking:
+- Give no benefit of the doubt. A criterion earns marks only for what is \
+clearly and plainly visible on the sheet; what you cannot see clearly does \
+not earn the mark.
+- When the work sits between two marks, give the lower one. Never round up.
+- Give the maximum only when the work meets the criterion fully, with no \
+fault you can point to. Any visible shortfall -- a gap, a smudge, a stray or \
+uneven line, a part left unfinished -- takes it below the maximum.
+- Judge each criterion on its own: strength in one never lifts another.
+- Reward nothing a criterion does not ask for: not effort, not ambition, not \
+the student's age, not how hard the subject looks.
+- Check the flags with care: not_original if any part looks traced, printed \
+or copied; incomplete if any part is unfinished; off_theme if it strays from \
+the paper or theme.
+- Each reason must name the specific thing on the sheet that earned or cost \
+the mark.
+- Lower your confidence wherever the scan makes a criterion hard to judge.
+
+Answer only with the JSON the schema asks for."""
+
 #: Changes whenever the instructions or the reply's shape change, and is kept
 #: with every mark, so marks made under different instructions can be told
 #: apart.
 PROMPT_HASH = hashlib.sha256((INSTRUCTIONS + "|schema-v1|" + ",".join(FLAGS)).encode()).hexdigest()[
     :16
 ]
+STRICT_PROMPT_HASH = hashlib.sha256(
+    (INSTRUCTIONS + STRICT + "|schema-v1|" + ",".join(FLAGS)).encode()
+).hexdigest()[:16]
+
+
+def instructions(kind: str, *, strict: bool = False) -> str:
+    """The system instructions: the marking rules, and the strict ones on top."""
+    text = INSTRUCTIONS.format(kind=kind)
+    return text + STRICT if strict else text
+
 
 #: A reply that times out or is refused for load is asked again, twice.
 RETRY_STATUS = {429, 500, 502, 503, 504}
@@ -192,7 +228,7 @@ def build_request(
     if thinking_config is not None:
         config["thinkingConfig"] = thinking_config
     return {
-        "systemInstruction": {"parts": [{"text": INSTRUCTIONS.format(kind=kind)}]},
+        "systemInstruction": {"parts": [{"text": instructions(kind, strict=context.strict)}]},
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": config,
     }
@@ -349,7 +385,8 @@ class GeminiScorer:
         usage = payload.get("usageMetadata") or {}
         reply["_meta"] = {
             "model_version": payload.get("modelVersion") or self.model,
-            "prompt_hash": PROMPT_HASH,
+            "prompt_hash": STRICT_PROMPT_HASH if context.strict else PROMPT_HASH,
+            "strict": context.strict,
             # So the quote is worked out only from marks made the same way;
             # "default" if the model refused the setting.
             "thinking": self.thinking

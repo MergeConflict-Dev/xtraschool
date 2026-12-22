@@ -291,6 +291,39 @@ class Overview:
     stand_in: bool
     cap_usd: Decimal
     runs: list[RunState]
+    #: What the AI has cost this contest so far, every run and every sheet
+    #: marked from its row.
+    spent_usd: Decimal
+    #: Everything not marked yet -- pending, to re-mark, or waiting in the run
+    #: going -- and what marking it is expected to cost.
+    to_mark: Estimate
+    #: What one page costs to mark now, for quoting a chosen few.
+    page_usd: Decimal
+
+
+async def spent(db: AsyncSession, evaluation_id: uuid.UUID) -> Decimal:
+    """What the AI has cost this contest so far, in US dollars."""
+    total = await db.scalar(
+        select(func.coalesce(func.sum(ScoringRun.cost_usd), 0)).where(
+            ScoringRun.evaluation_id == evaluation_id
+        )
+    )
+    return Decimal(total or 0)
+
+
+async def to_mark(db: AsyncSession, scorer: ScorerProvider, evaluation_id: uuid.UUID) -> Estimate:
+    """Everything not marked yet in the contest, and what it should cost."""
+    papers = await _papers_by_grade(db, evaluation_id)
+    states = _states(evaluation_id, papers, None).subquery()
+    n, pages = (
+        await db.execute(
+            select(func.count(), func.coalesce(func.sum(states.c.sheets), 0)).where(
+                states.c.state.in_(("pending", "stale"))
+            )
+        )
+    ).one()
+    rate = await page_rate(db, scorer)
+    return Estimate(entries=int(n), sheets=int(pages), cost_usd=rate * int(pages))
 
 
 async def overview(
@@ -367,6 +400,13 @@ async def overview(
         stand_in=scorer.name == "fake",
         cap_usd=settings.scoring_run_cap_usd,
         runs=await recent(db, evaluation_id),
+        spent_usd=await spent(db, evaluation_id),
+        to_mark=Estimate(
+            entries=counts["pending"] + counts["stale"],
+            sheets=sheets.get("pending", 0) + sheets.get("stale", 0),
+            cost_usd=rate * (sheets.get("pending", 0) + sheets.get("stale", 0)),
+        ),
+        page_usd=rate,
     )
 
 
@@ -439,7 +479,11 @@ async def recent(db: AsyncSession, evaluation_id: uuid.UUID) -> list[RunState]:
     runs = (
         await db.scalars(
             select(ScoringRun)
-            .where(ScoringRun.evaluation_id == evaluation_id)
+            .where(
+                ScoringRun.evaluation_id == evaluation_id,
+                # A sheet marked from its row is on the bill, not in the list.
+                ScoringRun.kind != RunKind.ONE.value,
+            )
             .order_by(ScoringRun.created_at.desc())
             .limit(RUNS_SHOWN)
         )
@@ -520,7 +564,32 @@ async def start(
     if not entry_ids:
         what = "waiting to be marked" if kind is RunKind.PENDING else "to re-mark"
         raise conflict(f"There is nothing {what} here.")
+    return await _begin(
+        db,
+        queue,
+        scorer,
+        evaluation_id,
+        kind=kind,
+        folder=folder,
+        entry_ids=entry_ids,
+        pages=pages,
+        started_by=started_by,
+    )
 
+
+async def _begin(
+    db: AsyncSession,
+    queue: TaskQueue,
+    scorer: ScorerProvider,
+    evaluation_id: uuid.UUID,
+    *,
+    kind: RunKind,
+    folder: Folder | None,
+    entry_ids: list[uuid.UUID],
+    pages: int,
+    started_by: uuid.UUID | None,
+) -> RunState:
+    """Records the run and its list, and sets it going."""
     run = ScoringRun(
         evaluation_id=evaluation_id,
         folder_id=folder.id if folder else None,
@@ -637,6 +706,9 @@ async def score_run(session: AsyncSession, payload: dict[str, Any], settings: Se
     if run.status != RunStatus.RUNNING.value:
         return
     rate = await page_rate(session, scorer)
+    # A re-evaluation asks about sheets that already have marks, under the
+    # strict instructions, and swaps the marks only when the new ones are in.
+    strict = run.kind == RunKind.REVALUATE.value
 
     # 1. Read each sheet and its paper. Database work, one at a time.
     work: list[tuple[ScoringRunItem, scoring.Prepared, Decimal]] = []
@@ -649,7 +721,7 @@ async def score_run(session: AsyncSession, payload: dict[str, Any], settings: Se
         price = rate * sheets
         try:
             async with session.begin_nested():
-                prepared = await scoring.prepare(session, store, item.entry_id)
+                prepared = await scoring.prepare(session, store, item.entry_id, strict=strict)
         except scoring.CannotScore as exc:
             _failed(run, item, str(exc))
             continue
@@ -696,10 +768,14 @@ async def score_run(session: AsyncSession, payload: dict[str, Any], settings: Se
                 _failed(
                     run, item, f"The scorer did not answer ({type(answer).__name__}). Try again."
                 )
+        elif strict and await _decided(session, item.entry_id):
+            # Checked on Human check while it waited: replacing the marks
+            # would take the person's decision with them.
+            _failed(run, item, "Checked on Human check meanwhile, so its marks were kept.")
         else:
             try:
                 async with session.begin_nested():
-                    scored = await scoring.record(session, scorer, prepared, answer)
+                    scored = await scoring.record(session, scorer, prepared, answer, replace=strict)
             except ScorerReplyInvalid as exc:
                 _failed(run, item, str(exc))
             else:
@@ -760,6 +836,11 @@ def _scored(run: ScoringRun, item: ScoringRunItem, scored: scoring.Scored, price
         run.cost_usd += scored.cost if scored.cost is not None else price
 
 
+async def _decided(db: AsyncSession, entry_id: uuid.UUID) -> bool:
+    found = await db.scalar(select(MarkReview.id).where(MarkReview.entry_id == entry_id).limit(1))
+    return found is not None
+
+
 def _failed(run: ScoringRun, item: ScoringRunItem, reason: str) -> None:
     item.status = ItemStatus.FAILED.value
     item.error = reason[:500]
@@ -775,6 +856,8 @@ async def evaluate_one(
     scorer: ScorerProvider,
     evaluation_id: uuid.UUID,
     entry_id: uuid.UUID,
+    *,
+    started_by: uuid.UUID | None = None,
 ) -> scoring.Scored:
     """Marks one submission now, from "Check a student"."""
     await _open_locked(db, evaluation_id)
@@ -796,6 +879,182 @@ async def evaluate_one(
         raise conflict(str(exc)) from exc
     except ScorerReplyInvalid as exc:
         raise conflict(f"The scorer's answer could not be used: {exc}") from exc
+    if scored.new:
+        await _one_off(db, scorer, evaluation_id, entry, scored, started_by)
+    await db.commit()
+    return scored
+
+
+async def _one_off(
+    db: AsyncSession,
+    scorer: ScorerProvider,
+    evaluation_id: uuid.UUID,
+    entry: Entry,
+    scored: scoring.Scored,
+    started_by: uuid.UUID | None,
+) -> None:
+    """A sheet marked from its row, kept as a finished run of one: the bill."""
+    price = await page_rate(db, scorer) * max(entry.sheet_count, 1)
+    now = datetime.now(UTC)
+    db.add(
+        ScoringRun(
+            evaluation_id=evaluation_id,
+            kind=RunKind.ONE.value,
+            status=RunStatus.DONE.value,
+            total=1,
+            scored=1,
+            failed=0,
+            sheets=max(entry.sheet_count, 1),
+            quoted_usd=price,
+            cost_usd=scored.cost if scored.cost is not None else price,
+            provider=scorer.name,
+            model=scorer.model,
+            started_by=started_by,
+            finished_at=now,
+        )
+    )
+
+
+# ---------------------------------------------------------- re-evaluation
+
+
+async def _open_to_change(
+    db: AsyncSession, evaluation_id: uuid.UUID, entry_ids: list[uuid.UUID], *, at_most: str
+) -> list[Any]:
+    """The submissions, by name, once it is safe to touch their marks.
+
+    Refused while a run is going (it may be marking them), and for any a
+    person has decided on in Human check: their marks are that decision's.
+    """
+    wanted = set(entry_ids)
+    if len(wanted) > MAX_REMOVE:
+        raise ProblemError(422, ErrorCode.VALIDATION_FAILED, at_most)
+    going = await db.scalar(
+        select(ScoringRun.id).where(
+            ScoringRun.evaluation_id == evaluation_id,
+            ScoringRun.status == RunStatus.RUNNING.value,
+        )
+    )
+    if going is not None:
+        raise conflict("A run is marking this contest. Wait for it, or stop it, first.")
+
+    found = (
+        await db.execute(
+            select(Entry.id, Entry.sheet_count, Student.name, Student.reg_no)
+            .join(Student, Student.id == Entry.student_id)
+            .where(Entry.evaluation_id == evaluation_id, Entry.id.in_(wanted))
+            .order_by(Student.name, Student.reg_no)
+        )
+    ).all()
+    if len(found) != len(wanted):
+        raise not_found("One of those submissions")
+
+    reviewed = set(
+        await db.scalars(select(MarkReview.entry_id).where(MarkReview.entry_id.in_(wanted)))
+    )
+    decided = [row.name for row in found if row.id in reviewed]
+    if decided:
+        raise conflict(
+            f"{_names(decided)} {'was' if len(decided) == 1 else 'were'} checked on Human check, "
+            "so the marks stay. Change them there instead."
+        )
+    return list(found)
+
+
+def _names(names: list[str]) -> str:
+    shown = ", ".join(names[:3])
+    return f"{shown} and {len(names) - 3} more" if len(names) > 3 else shown
+
+
+async def _all_marked(db: AsyncSession, found: list[Any]) -> None:
+    marked = set(
+        await db.scalars(
+            select(AiResult.entry_id).where(AiResult.entry_id.in_([row.id for row in found]))
+        )
+    )
+    unmarked = [row.name for row in found if row.id not in marked]
+    if unmarked:
+        raise conflict(
+            f"{_names(unmarked)} {'is' if len(unmarked) == 1 else 'are'} not marked yet. "
+            "Evaluate marks them the first time; re-evaluate is for marks already given."
+        )
+
+
+async def revaluate(
+    db: AsyncSession,
+    queue: TaskQueue,
+    scorer: ScorerProvider,
+    evaluation_id: uuid.UUID,
+    entry_ids: list[uuid.UUID],
+    *,
+    started_by: uuid.UUID | None,
+) -> RunState:
+    """Marks these again, strictly, as a run.
+
+    Each keeps its marks until its new ones arrive: a sheet the AI cannot
+    answer for, or a run stopped half way, leaves the old marks standing.
+    """
+    await _open_locked(db, evaluation_id)
+    found = await _open_to_change(
+        db,
+        evaluation_id,
+        entry_ids,
+        at_most=f"Re-evaluate at most {MAX_REMOVE} submissions at a time.",
+    )
+    await _all_marked(db, found)
+    audit.note(
+        db,
+        "marks.revaluated",
+        evaluation_id=evaluation_id,
+        target=f"{found[0].name} ({found[0].reg_no})" if len(found) == 1 else None,
+        submissions=len(found),
+        students=[f"{row.name} ({row.reg_no})" for row in found[:50]],
+    )
+    return await _begin(
+        db,
+        queue,
+        scorer,
+        evaluation_id,
+        kind=RunKind.REVALUATE,
+        folder=None,
+        entry_ids=[row.id for row in found],
+        pages=sum(max(int(row.sheet_count), 1) for row in found),
+        started_by=started_by,
+    )
+
+
+async def revaluate_one(
+    db: AsyncSession,
+    store: ObjectStore,
+    scorer: ScorerProvider,
+    evaluation_id: uuid.UUID,
+    entry_id: uuid.UUID,
+    *,
+    started_by: uuid.UUID | None,
+) -> scoring.Scored:
+    """Marks one submission again now, strictly, from its row."""
+    await _open_locked(db, evaluation_id)
+    found = await _open_to_change(
+        db, evaluation_id, [entry_id], at_most="Re-evaluate one submission at a time."
+    )
+    await _all_marked(db, found)
+    entry = await db.get(Entry, entry_id)
+    assert entry is not None
+    try:
+        scored = await scoring.score_entry(db, store, scorer, entry_id, strict=True)
+    except scoring.CannotScore as exc:
+        raise conflict(str(exc)) from exc
+    except ScorerReplyInvalid as exc:
+        raise conflict(f"The scorer's answer could not be used: {exc}") from exc
+    await _one_off(db, scorer, evaluation_id, entry, scored, started_by)
+    audit.note(
+        db,
+        "marks.revaluated",
+        evaluation_id=evaluation_id,
+        target=f"{found[0].name} ({found[0].reg_no})",
+        submissions=1,
+        total=str(scored.result.total),
+    )
     await db.commit()
     return scored
 
@@ -1006,45 +1265,12 @@ async def remove_marks(
     wanted = set(entry_ids)
     if not wanted:
         return 0
-    if len(wanted) > MAX_REMOVE:
-        raise ProblemError(
-            ErrorCode.VALIDATION_FAILED,
-            f"Remove the marks of at most {MAX_REMOVE} submissions at a time.",
-        )
-    going = await db.scalar(
-        select(ScoringRun.id).where(
-            ScoringRun.evaluation_id == evaluation_id,
-            ScoringRun.status == RunStatus.RUNNING.value,
-        )
+    found = await _open_to_change(
+        db,
+        evaluation_id,
+        entry_ids,
+        at_most=f"Remove the marks of at most {MAX_REMOVE} submissions at a time.",
     )
-    if going is not None:
-        raise conflict("A run is marking this contest. Wait for it, or stop it, first.")
-
-    found = (
-        await db.execute(
-            select(Entry.id, Student.name, Student.reg_no)
-            .join(Student, Student.id == Entry.student_id)
-            .where(Entry.evaluation_id == evaluation_id, Entry.id.in_(wanted))
-            .order_by(Student.name, Student.reg_no)
-        )
-    ).all()
-    if len(found) != len(wanted):
-        raise not_found("One of those submissions")
-
-    decided = [
-        row.name
-        for row in found
-        if row.id
-        in set(await db.scalars(select(MarkReview.entry_id).where(MarkReview.entry_id.in_(wanted))))
-    ]
-    if decided:
-        names = ", ".join(decided[:3])
-        if len(decided) > 3:
-            names += f" and {len(decided) - 3} more"
-        raise conflict(
-            f"{names} {'was' if len(decided) == 1 else 'were'} checked on Human check, "
-            "so the marks stay. Change them there instead."
-        )
 
     has_marks = set(
         await db.scalars(select(AiResult.entry_id).where(AiResult.entry_id.in_(wanted)))

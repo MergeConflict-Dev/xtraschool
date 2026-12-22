@@ -33,7 +33,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -80,8 +80,15 @@ class Prepared:
     context: ScoreContext
 
 
-async def prepare(db: AsyncSession, store: ObjectStore, entry_id: uuid.UUID) -> Prepared | Scored:
-    """What the scorer needs, or the marks already there on this version."""
+async def prepare(
+    db: AsyncSession, store: ObjectStore, entry_id: uuid.UUID, *, strict: bool = False
+) -> Prepared | Scored:
+    """What the scorer needs, or the marks already there on this version.
+
+    `strict` is a re-evaluation: the sheet is asked about again even though
+    it has marks, under the strict instructions. The old marks stay until
+    `record(..., replace=True)` puts the new ones in their place.
+    """
     entry = await db.get(Entry, entry_id)
     if entry is None:
         raise CannotScore("That submission no longer exists.")
@@ -94,9 +101,10 @@ async def prepare(db: AsyncSession, store: ObjectStore, entry_id: uuid.UUID) -> 
         raise CannotScore(f"No paper is set for {student.class_label}. Add it to a paper in Setup.")
     rubric, version = found
 
-    existing = await _existing(db, entry.id, version.id)
-    if existing is not None:
-        return Scored(existing, new=False)
+    if not strict:
+        existing = await _existing(db, entry.id, version.id)
+        if existing is not None:
+            return Scored(existing, new=False)
 
     sheets = (
         await db.scalars(
@@ -120,6 +128,7 @@ async def prepare(db: AsyncSession, store: ObjectStore, entry_id: uuid.UUID) -> 
             paper=rubric.name,
             class_label=student.class_label,
             theme=evaluation.theme,
+            strict=strict,
         ),
     )
 
@@ -132,12 +141,24 @@ async def ask(scorer: ScorerProvider, prepared: Prepared) -> dict[str, Any]:
 
 
 async def record(
-    db: AsyncSession, scorer: ScorerProvider, prepared: Prepared, raw: dict[str, Any]
+    db: AsyncSession,
+    scorer: ScorerProvider,
+    prepared: Prepared,
+    raw: dict[str, Any],
+    *,
+    replace: bool = False,
 ) -> Scored:
-    """Checks the reply and keeps the marks. Raises ScorerReplyInvalid."""
+    """Checks the reply and keeps the marks. Raises ScorerReplyInvalid.
+
+    `replace` is a re-evaluation: the submission's earlier marks, on any
+    version, go in the same transaction the new ones arrive in -- so a reply
+    that cannot be used leaves the old marks as they were.
+    """
     reply_only = {k: v for k, v in raw.items() if k != "_meta"}
     meta = raw.get("_meta") if isinstance(raw.get("_meta"), dict) else {}
     reply = check_reply(reply_only, prepared.criteria)
+    if replace:
+        await db.execute(delete(AiResult).where(AiResult.entry_id == prepared.entry_id))
 
     marks = {
         m.key: {"mark": str(round3(Decimal(str(m.mark)))), "reason": m.reason} for m in reply.marks
@@ -187,12 +208,14 @@ async def score_entry(
     store: ObjectStore,
     scorer: ScorerProvider,
     entry_id: uuid.UUID,
+    *,
+    strict: bool = False,
 ) -> Scored:
-    prepared = await prepare(db, store, entry_id)
+    prepared = await prepare(db, store, entry_id, strict=strict)
     if isinstance(prepared, Scored):
         return prepared
     raw = await ask(scorer, prepared)
-    return await record(db, scorer, prepared, raw)
+    return await record(db, scorer, prepared, raw, replace=strict)
 
 
 async def _existing(

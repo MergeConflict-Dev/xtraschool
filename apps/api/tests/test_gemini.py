@@ -121,6 +121,26 @@ class TestTheRequest:
             assert max(sent.size) == 1024
         assert "drawing competition" in body["systemInstruction"]["parts"][0]["text"]
 
+    def test_a_re_evaluation_adds_the_strict_instructions(self) -> None:
+        strict = ScoreContext(
+            module="drawing",
+            paper="Classes I-III",
+            class_label="I - A1",
+            theme="My Village",
+            strict=True,
+        )
+        plain = gemini.build_request(
+            [PageImage(_jpeg(), "image/jpeg")], CRITERIA, CONTEXT, image_px=1024
+        )["systemInstruction"]["parts"][0]["text"]
+        harder = gemini.build_request(
+            [PageImage(_jpeg(), "image/jpeg")], CRITERIA, strict, image_px=1024
+        )["systemInstruction"]["parts"][0]["text"]
+        assert "This is a re-evaluation" not in plain
+        assert harder.startswith(plain)
+        assert "give the lower one" in harder
+        assert "no benefit of the doubt" in harder.lower()
+        assert gemini.STRICT_PROMPT_HASH != gemini.PROMPT_HASH
+
     @pytest.mark.parametrize(
         ("model", "thinking", "expected"),
         [
@@ -197,6 +217,7 @@ class TestTheReply:
         assert Decimal(meta["cost_usd"]) == Decimal("0.004")
         assert meta["model_version"] == "gemini-test-001"
         assert meta["prompt_hash"] == gemini.PROMPT_HASH
+        assert meta["strict"] is False
 
     def test_a_refusal_is_said_plainly(self) -> None:
         with pytest.raises(ScorerReplyInvalid, match="SAFETY"):
