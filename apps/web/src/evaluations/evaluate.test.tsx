@@ -110,6 +110,9 @@ function anOverview(overrides: Partial<EvaluateOut> = {}): EvaluateOut {
     cap_usd: '50',
     inr_per_usd: '88',
     runs: [],
+    spent_usd: '0',
+    to_mark: { entries: 0, sheets: 0, cost_usd: '0' },
+    page_usd: '0.005',
     ...overrides,
   }
 }
@@ -363,9 +366,9 @@ describe('evaluate (PT-023)', () => {
     expect(
       await screen.findByText('12 sheets were marked on an earlier version of the section'),
     ).toBeVisible()
-    await user.click(screen.getByRole('button', { name: 'Re-evaluate 12' }))
+    await user.click(screen.getByRole('button', { name: 'Re-mark 12' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Re-mark 12 submissions?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Re-evaluate' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Re-mark' }))
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith({
         evaluationId: 'e-1',
@@ -471,6 +474,71 @@ describe('evaluate (PT-023)', () => {
         requestBody: { entry_ids: ['en-2'] },
       }),
     )
+  })
+
+  it('re-evaluates the ticked students strictly, after quoting it', async () => {
+    const revaluate = vi
+      .spyOn(api.evaluation, 'revaluate')
+      .mockResolvedValue({ data: aRun({ kind: 'revaluate', status: 'running' }), meta: META })
+    render(anOverview(), { rows: [ROW, MARKED] })
+    const user = userEvent.setup()
+    const row = (await screen.findByText('NILA S')).closest('tr')!
+    await user.click(within(row).getByRole('checkbox', { name: 'Select NILA S' }))
+
+    await user.click(screen.getByRole('button', { name: 'Re-evaluate 1' }))
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Re-evaluate NILA S strictly?',
+    })
+    // One page at $0.005, at 88 to the dollar.
+    expect(dialog).toHaveTextContent('About ₹0.44.')
+    expect(dialog).toHaveTextContent('keeps its current marks until the new ones arrive')
+    await user.click(within(dialog).getByRole('button', { name: 'Re-evaluate' }))
+    await waitFor(() =>
+      expect(revaluate).toHaveBeenCalledWith({
+        evaluationId: 'e-1',
+        requestBody: { entry_ids: ['en-2'] },
+      }),
+    )
+  })
+
+  it('re-evaluates one student from their row and says what changed', async () => {
+    const success = vi.spyOn(toast, 'success')
+    const one = vi.spyOn(api.evaluation, 'revaluateEntry').mockResolvedValue({
+      data: { entry_id: 'en-2', total: '3.000', flags: [], new: true },
+      meta: META,
+    })
+    render(anOverview(), { rows: [ROW, MARKED] })
+    const user = userEvent.setup()
+    const row = (await screen.findByText('NILA S')).closest('tr')!
+    // Only a marked row offers it.
+    const pending = screen.getByText('DHANISH A').closest('tr')!
+    expect(within(pending).queryByRole('button', { name: 'Re-evaluate' })).toBeNull()
+
+    await user.click(within(row).getByRole('button', { name: 'Re-evaluate' }))
+    await waitFor(() => expect(one).toHaveBeenCalledWith({ evaluationId: 'e-1', entryId: 'en-2' }))
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith('NILA S re-evaluated strictly: 4.5 → 3 / 10.'),
+    )
+  })
+
+  it('shows what has been spent and what the rest should cost', async () => {
+    render(
+      anOverview({
+        stand_in: false,
+        spent_usd: '2',
+        to_mark: { entries: 80, sheets: 94, cost_usd: '0.5' },
+      }),
+    )
+    const spend = await screen.findByRole('group', { name: 'What the AI costs' })
+    expect(spend).toHaveTextContent('Spent so far₹176')
+    expect(spend).toHaveTextContent('Estimated to finish₹44.00')
+    expect(spend).toHaveTextContent('80 submissions · 94 pages left to mark')
+  })
+
+  it('shows no estimate once nothing is left to mark', async () => {
+    render(anOverview({ spent_usd: '2', to_mark: { entries: 0, sheets: 0, cost_usd: '0' } }))
+    const spend = await screen.findByRole('group', { name: 'What the AI costs' })
+    expect(spend).not.toHaveTextContent('Estimated to finish')
   })
 
   it('shows the mark for each criterion of a marked student', async () => {

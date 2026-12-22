@@ -65,6 +65,7 @@ CONTEST_ACTIONS: dict[str, str] = {
     "run.started": "Marking started",
     "run.stopped": "Marking stopped",
     "marks.removed": "Marks removed",
+    "marks.revaluated": "Marks re-evaluated strictly",
     "check_rule.changed": "Human check rule changed",
     "mark.accepted": "Mark accepted",
     "mark.changed": "Mark changed",

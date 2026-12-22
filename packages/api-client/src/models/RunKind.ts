@@ -2,4 +2,4 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
-export type RunKind = 'pending' | 'stale';
+export type RunKind = 'pending' | 'stale' | 'revaluate' | 'one';

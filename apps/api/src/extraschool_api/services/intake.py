@@ -40,7 +40,7 @@ import pypdfium2 as pdfium
 import structlog
 import zxingcpp
 from PIL import Image
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
@@ -235,6 +235,10 @@ async def already_uploaded(
     missing, instead of giving every child already sent a second entry.
     Name and size together: a re-scan under the same name is a different
     size, and is sent.
+
+    A bundle still being read counts. A finished one counts only while some
+    of its pages are still in the contest: once every submission from it is
+    removed -- a wrong scan, a test run -- the same file may be sent again.
     """
     wanted = {(filename.strip()[:200], size) for filename, size in files}
     if not wanted:
@@ -245,6 +249,10 @@ async def already_uploaded(
             UploadBatch.evaluation_id == evaluation_id,
             UploadBatch.status.in_(_ARRIVED),
             UploadBatch.filename.in_({name for name, _size in wanted}),
+            or_(
+                UploadBatch.status != BatchStatus.DONE.value,
+                exists().where(Sheet.batch_id == UploadBatch.id),
+            ),
         )
         .order_by(UploadBatch.created_at)
     )

@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useEffect, useRef } from 'react'
 
 import { api } from '../api/client'
+import { RESULTS_KEY } from './useResults'
 
 /** Every Evaluate query starts here, so a run or a mark refreshes them all. */
 export const EVALUATE_KEY = ['evaluation-evaluate'] as const
@@ -106,6 +107,20 @@ export function useEvaluateActions(evaluationId: string) {
       mutationFn: (entryIds: string[]) =>
         api.evaluation.removeMarks({ evaluationId, requestBody: { entry_ids: entryIds } }),
       onSettled: refresh,
+    }),
+    /** Chosen students marked again, strictly, as a run. */
+    revaluate: useMutation({
+      mutationFn: (entryIds: string[]) =>
+        api.evaluation.revaluate({ evaluationId, requestBody: { entry_ids: entryIds } }),
+      onSettled: refresh,
+    }),
+    /** One student marked again now, strictly. */
+    revaluateOne: useMutation({
+      mutationFn: (entryId: string) => api.evaluation.revaluateEntry({ evaluationId, entryId }),
+      onSettled: () => {
+        void refresh()
+        void queryClient.invalidateQueries({ queryKey: RESULTS_KEY })
+      },
     }),
   }
 }

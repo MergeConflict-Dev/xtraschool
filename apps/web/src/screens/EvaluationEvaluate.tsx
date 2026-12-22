@@ -26,6 +26,8 @@ import { ContestPage } from '../evaluations/ContestPage'
 import { EntryDetail } from '../evaluations/EntryDetail'
 import type { Opened } from '../evaluations/EntryGrid'
 import { MarkBreakdown } from '../evaluations/MarkBreakdown'
+import { rupees } from '../evaluations/money'
+import { SpendCards } from '../evaluations/SpendCards'
 import {
   type EntryQuery,
   type EntrySort,
@@ -45,12 +47,7 @@ const PAGE_SIZES = [10, 25, 50, 100] as const
 const mark = (value: string) => String(Number(value))
 const plural = (n: number, one: string, many: string) => `${N.format(n)} ${n === 1 ? one : many}`
 
-/** The model is priced in dollars; the screen shows rupees at the API's rate. */
-export function rupees(usd: string, perUsd: string) {
-  const amount = Number(usd) * Number(perUsd)
-  const digits = amount !== 0 && amount < 100 ? 2 : 0
-  return `₹${amount.toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
-}
+export { rupees }
 
 const STATE: Record<EntryState, { label: string; tone: string }> = {
   pending: { label: 'Pending', tone: 'pending' },
@@ -272,6 +269,12 @@ function Body({
       )}
 
       <Figures data={data} />
+      <SpendCards
+        spentUsd={data.spent_usd}
+        toMark={data.to_mark}
+        inrPerUsd={data.inr_per_usd}
+        standIn={data.stand_in}
+      />
 
       {finished && !askNext && run && <LastRun run={run} money={money} />}
 
@@ -283,12 +286,12 @@ function Body({
               of the section
             </h2>
             <p className="es-muted">
-              Re-evaluate marks them on the current version. The earlier marks are kept.
+              Re-mark marks them on the current version. The earlier marks are kept.
             </p>
           </div>
           {mayRun && (
             <Button variant="soft" disabled={running} onClick={() => onAsk('stale')}>
-              Re-evaluate {N.format(data.stale.next_batch.entries)}
+              Re-mark {N.format(data.stale.next_batch.entries)}
               {data.stale.batches > 1 ? ` of ${N.format(data.counts.stale)}` : ''}
             </Button>
           )}
@@ -347,7 +350,7 @@ function Body({
             <p className="es-hint">{stopNote(batchSize, contest.module)}</p>
           </div>
         }
-        confirmLabel={asking === 'stale' ? 'Re-evaluate' : 'Start marking'}
+        confirmLabel={asking === 'stale' ? 'Re-mark' : 'Start marking'}
         loading={actions.start.isPending}
         onCancel={() => onAsk(null)}
         onConfirm={start}
@@ -413,7 +416,9 @@ function BatchProgress({
               ? 'Marking has stopped moving'
               : run.kind === 'stale'
                 ? 'Re-marking a batch'
-                : 'Marking a batch'}
+                : run.kind === 'revaluate'
+                  ? 'Re-evaluating strictly'
+                  : 'Marking a batch'}
           </p>
           <p className="es-batch__count" aria-live="polite">
             <strong>{N.format(run.scored)}</strong> of {N.format(run.total)} marked
@@ -740,9 +745,13 @@ function CheckAStudent({
   const [wanted, setWanted] = useState(params.get('entry'))
   const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map())
   const [confirming, setConfirming] = useState<ReadonlyMap<string, string> | null>(null)
+  const [revaluing, setRevaluing] = useState<ReadonlyMap<string, string> | null>(null)
+  // Pages of each ticked submission, for the quote: a handwriting booklet
+  // costs more than a drawing.
+  const [sheetsOf, setSheetsOf] = useState<ReadonlyMap<string, number>>(new Map())
   const found = useEntryScores(evaluationId, query, { live })
   const options = useEntryOptions(evaluationId).data?.data
-  const { one, remove } = useEvaluateActions(evaluationId)
+  const { one, remove, revaluate, revaluateOne } = useEvaluateActions(evaluationId)
   const rows = found.data?.data ?? []
   const total = found.data?.meta?.total ?? 0
   const counts = data.counts
@@ -772,6 +781,7 @@ function CheckAStudent({
     if (next.has(row.entry_id)) next.delete(row.entry_id)
     else next.set(row.entry_id, row.student)
     setSelected(next)
+    setSheetsOf((before) => new Map(before).set(row.entry_id, row.sheets))
   }
   const tickPage = () => {
     const next = new Map(selected)
@@ -780,6 +790,49 @@ function CheckAStudent({
       else next.set(row.entry_id, row.student)
     }
     setSelected(next)
+    setSheetsOf((before) => {
+      const sheets = new Map(before)
+      for (const row of tickable) sheets.set(row.entry_id, row.sheets)
+      return sheets
+    })
+  }
+  const quote = (ids: Iterable<string>) => {
+    let pages = 0
+    for (const id of ids) pages += sheetsOf.get(id) ?? 1
+    return rupees(String(Number(data.page_usd) * pages), data.inr_per_usd)
+  }
+
+  const revaluateNow = (row: EntryScoreOut) =>
+    revaluateOne.mutate(row.entry_id, {
+      onSuccess: (response) => {
+        const before = row.total === null ? null : mark(row.total)
+        const after = mark(response.data.total)
+        const of = row.out_of ? ` / ${row.out_of}` : ''
+        toast.success(
+          before === null || before === after
+            ? `${row.student} re-evaluated strictly: ${after}${of}.`
+            : `${row.student} re-evaluated strictly: ${before} → ${after}${of}.`,
+        )
+      },
+      onError: (error) => toast.error(errorMessage(error, 'That sheet could not be re-evaluated.')),
+    })
+
+  const revaluateChosen = () => {
+    if (!revaluing) return
+    const ids = [...revaluing.keys()]
+    revaluate.mutate(ids, {
+      onSuccess: () => {
+        toast.success(
+          `Re-evaluating ${plural(ids.length, 'submission', 'submissions')} strictly. Each keeps its marks until the new ones arrive.`,
+        )
+        setSelected(new Map())
+        setRevaluing(null)
+      },
+      onError: (error) => {
+        toast.error(errorMessage(error, 'The re-evaluation could not be started.'))
+        setRevaluing(null)
+      },
+    })
   }
 
   const markNow = (row: EntryScoreOut) =>
@@ -907,16 +960,28 @@ function CheckAStudent({
               Clear
             </button>
             <span className="es-evalCheck__why">
-              Their marks are deleted and they go back to Pending, ready to be marked again.
+              Re-evaluate marks them again, strictly. Remove deletes their marks and sends them back
+              to Pending.
             </span>
           </p>
-          <button
-            type="button"
-            className="es-stuSelection__remove"
-            onClick={() => setConfirming(new Map(selected))}
-          >
-            Remove evaluation for {N.format(selected.size)}
-          </button>
+          <div className="es-stuSelection__actions">
+            <button
+              type="button"
+              className="es-stuSelection__revaluate"
+              disabled={live}
+              title={live ? 'Wait for the batch that is marking to finish.' : undefined}
+              onClick={() => setRevaluing(new Map(selected))}
+            >
+              Re-evaluate {N.format(selected.size)}
+            </button>
+            <button
+              type="button"
+              className="es-stuSelection__remove"
+              onClick={() => setConfirming(new Map(selected))}
+            >
+              Remove evaluation for {N.format(selected.size)}
+            </button>
+          </div>
         </div>
       )}
 
@@ -1039,6 +1104,22 @@ function CheckAStudent({
                       {mayRun && removable(row) && (
                         <button
                           type="button"
+                          className="es-stuAction"
+                          disabled={
+                            live ||
+                            (revaluateOne.isPending && revaluateOne.variables === row.entry_id)
+                          }
+                          title="Mark this sheet again now, strictly"
+                          onClick={() => revaluateNow(row)}
+                        >
+                          {revaluateOne.isPending && revaluateOne.variables === row.entry_id
+                            ? 'Re-evaluating…'
+                            : 'Re-evaluate'}
+                        </button>
+                      )}
+                      {mayRun && removable(row) && (
+                        <button
+                          type="button"
                           className="es-stuAction es-stuAction--danger"
                           onClick={() => setConfirming(new Map([[row.entry_id, row.student]]))}
                         >
@@ -1104,6 +1185,29 @@ function CheckAStudent({
         loading={remove.isPending}
         onCancel={() => setConfirming(null)}
         onConfirm={removeNow}
+      />
+
+      <ConfirmModal
+        open={revaluing !== null}
+        title={
+          revaluing?.size === 1
+            ? `Re-evaluate ${[...revaluing.values()][0]} strictly?`
+            : `Re-evaluate ${N.format(revaluing?.size ?? 0)} students strictly?`
+        }
+        message={
+          <>
+            The AI marks {revaluing?.size === 1 ? 'the sheet' : 'each sheet'} again under stricter
+            rules: no benefit of the doubt, the lower mark when the work sits between two, and full
+            marks only when nothing falls short. Each keeps its current marks until the new ones
+            arrive. About {quote(revaluing?.keys() ?? [])}.
+          </>
+        }
+        confirmLabel={
+          revaluing?.size === 1 ? 'Re-evaluate' : `Re-evaluate ${N.format(revaluing?.size ?? 0)}`
+        }
+        loading={revaluate.isPending}
+        onCancel={() => setRevaluing(null)}
+        onConfirm={revaluateChosen}
       />
 
       <MarkBreakdown
@@ -1222,7 +1326,11 @@ function EarlierRuns({ runs, money }: { runs: readonly RunOut[]; money: (usd: st
                   title={run.stop_reason ?? undefined}
                 >
                   {RUN_STATUS[run.status]?.label ?? run.status}
-                  {run.kind === 'stale' ? ' · re-mark' : ''}
+                  {run.kind === 'stale'
+                    ? ' · re-mark'
+                    : run.kind === 'revaluate'
+                      ? ' · re-evaluated'
+                      : ''}
                 </span>
               </td>
               <td className="es-runs__n">

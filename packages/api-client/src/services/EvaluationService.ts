@@ -64,6 +64,7 @@ import type { Page_TileOut_ } from '../models/Page_TileOut_';
 import type { PaperIn } from '../models/PaperIn';
 import type { RemoveMarksIn } from '../models/RemoveMarksIn';
 import type { RemoveStudentsIn } from '../models/RemoveStudentsIn';
+import type { RevaluateIn } from '../models/RevaluateIn';
 import type { RuleIn } from '../models/RuleIn';
 import type { StartRunIn } from '../models/StartRunIn';
 import type { CancelablePromise } from '../core/CancelablePromise';
@@ -465,7 +466,8 @@ export class EvaluationService {
    * Asked before a choice of files is sent; a match is skipped, not sent twice.
    *
    * A file matches one that arrived before with the same name and size. A
-   * failed upload does not count, so it can be sent again.
+   * failed upload does not count, so it can be sent again; nor does one
+   * whose submissions have all been removed.
    * @returns Envelope_list_AlreadyOut__ Successful Response
    * @throws ApiError
    */
@@ -806,6 +808,30 @@ export class EvaluationService {
     });
   }
   /**
+   * Mark one submission again now, strictly
+   * @returns Envelope_ScoredOut_ Successful Response
+   * @throws ApiError
+   */
+  public revaluateEntry({
+    evaluationId,
+    entryId,
+  }: {
+    evaluationId: string,
+    entryId: string,
+  }): CancelablePromise<Envelope_ScoredOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/entries/{entry_id}/revaluate',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
    * What is marked, what is not, and the quote
    * @returns Envelope_EvaluateOut_ Successful Response
    * @throws ApiError
@@ -945,6 +971,32 @@ export class EvaluationService {
     return this.httpRequest.request({
       method: 'POST',
       url: '/api/evaluations/{evaluation_id}/evaluate/remove',
+      path: {
+        'evaluation_id': evaluationId,
+      },
+      body: requestBody,
+      mediaType: 'application/json',
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * Mark these again, strictly, as a run
+   * Each keeps its marks until the new ones arrive; checked ones are refused.
+   * @returns Envelope_RunOut_ Successful Response
+   * @throws ApiError
+   */
+  public revaluate({
+    evaluationId,
+    requestBody,
+  }: {
+    evaluationId: string,
+    requestBody: RevaluateIn,
+  }): CancelablePromise<Envelope_RunOut_> {
+    return this.httpRequest.request({
+      method: 'POST',
+      url: '/api/evaluations/{evaluation_id}/evaluate/revaluate',
       path: {
         'evaluation_id': evaluationId,
       },

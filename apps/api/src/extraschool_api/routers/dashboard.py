@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
@@ -16,10 +17,11 @@ from pydantic import BaseModel
 
 from extraschool_api.api.deps import Principal, require
 from extraschool_api.api.envelope import Envelope, envelope
-from extraschool_api.db import SessionDep
+from extraschool_api.db import SessionDep, SettingsDep
+from extraschool_api.routers.evaluate import EstimateOut, ScorerDep
 from extraschool_api.routers.human_check import RuleOut
 from extraschool_api.security.permissions import Permission
-from extraschool_api.services import audit
+from extraschool_api.services import audit, runs
 from extraschool_api.services import dashboard as service
 
 router = APIRouter(prefix="/evaluations/{evaluation_id}", tags=["evaluation"])
@@ -56,6 +58,17 @@ class ActivityOut(BaseModel):
     detail: dict[str, Any]
 
 
+class SpendOut(BaseModel):
+    """What the AI has cost so far, and what the rest should cost."""
+
+    spent_usd: Decimal
+    to_mark: EstimateOut
+    #: Rupees to the dollar, for showing both in rupees.
+    inr_per_usd: Decimal
+    #: True while the stand-in scorer marks: nothing is spent.
+    stand_in: bool
+
+
 class DashboardOut(BaseModel):
     students: int
     received: int
@@ -68,14 +81,27 @@ class DashboardOut(BaseModel):
     in_check: int
     #: Null when this person may not read the audit log.
     recent: list[ActivityOut] | None
+    spend: SpendOut
 
 
 @router.get("/overview", summary="The contest's Overview", response_model=Envelope[DashboardOut])
 async def contest_overview(
-    request: Request, evaluation_id: uuid.UUID, session: SessionDep, principal: ReadDep
+    request: Request,
+    evaluation_id: uuid.UUID,
+    session: SessionDep,
+    settings: SettingsDep,
+    principal: ReadDep,
+    the_scorer: ScorerDep,
 ) -> Envelope[DashboardOut]:
     may_audit = principal.can(Permission.AUDIT_READ)
     found = await service.dashboard(session, evaluation_id, with_recent=may_audit)
+    left = await runs.to_mark(session, the_scorer, evaluation_id)
+    spend = SpendOut(
+        spent_usd=await runs.spent(session, evaluation_id),
+        to_mark=EstimateOut(entries=left.entries, sheets=left.sheets, cost_usd=left.cost_usd),
+        inr_per_usd=settings.inr_per_usd,
+        stand_in=the_scorer.name == "fake",
+    )
     return envelope(
         DashboardOut(
             students=found.students,
@@ -109,6 +135,7 @@ async def contest_overview(
             ]
             if may_audit
             else None,
+            spend=spend,
         ),
         getattr(request.state, "request_id", None),
     )

@@ -683,3 +683,173 @@ class TestRemovingMarks:
     ) -> None:
         response = await self._remove(client, drawing, [uuid.uuid4()])
         assert response.status_code == 404
+
+
+# ------------------------------------------------------------ re-evaluating
+
+
+async def _accept(client: AsyncClient, contest: Evaluation, entry_id: uuid.UUID) -> None:
+    review = await client.get(f"/api/evaluations/{contest.id}/human-check/entries/{entry_id}")
+    accepted = await client.post(
+        f"/api/evaluations/{contest.id}/entries/{entry_id}/accept",
+        json={"ai_result_id": review.json()["data"]["ai_result_id"]},
+    )
+    assert accepted.status_code == 200, accepted.text
+
+
+async def _marks(db: AsyncSession, entry_id: uuid.UUID) -> list[tuple[uuid.UUID, str | None]]:
+    rows = await db.execute(select(AiResult.id, AiResult.note).where(AiResult.entry_id == entry_id))
+    return [(row.id, row.note) for row in rows]
+
+
+class TestReEvaluating:
+    """Marked sheets sent to the AI again, under the strict instructions."""
+
+    @pytest.fixture(autouse=True)
+    def priced(self, app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> Any:
+        from extraschool_api.routers import evaluate as evaluate_router
+
+        monkeypatch.setattr(runs, "build_scorer", lambda _settings: PricedScorer())
+        app.dependency_overrides[evaluate_router.scorer] = PricedScorer
+        yield
+        app.dependency_overrides.pop(evaluate_router.scorer, None)
+
+    async def test_marks_one_again_strictly_and_puts_it_on_the_bill(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+        db_session: AsyncSession,
+    ) -> None:
+        await _run(client, drawing)
+        [(before, _note)] = await _marks(db_session, three["nila"])
+
+        response = await client.post(
+            f"/api/evaluations/{drawing.id}/entries/{three['nila']}/revaluate"
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["new"] is True
+        [(after, note)] = await _marks(db_session, three["nila"])
+        assert after != before
+        assert note is not None and note.endswith("Re-evaluated strictly.")
+
+        found = await _overview(client, drawing)
+        # Two sheets in the run, one from the row, at $1 a page.
+        assert Decimal(found["spent_usd"]) == Decimal("3")
+        # The one from its row is on the bill, not in the list of runs.
+        assert [run["kind"] for run in found["runs"]] == ["pending"]
+        line = await db_session.scalar(
+            select(AuditLine).where(AuditLine.action == "marks.revaluated")
+        )
+        assert line is not None and line.target == "NILA S (ADW1002)"
+
+    async def test_refuses_a_sheet_not_marked_or_already_checked(
+        self, client: AsyncClient, drawing: Evaluation, three: dict[str, uuid.UUID]
+    ) -> None:
+        url = f"/api/evaluations/{drawing.id}/entries/{{}}/revaluate"
+        response = await client.post(url.format(three["dhanish"]))
+        assert response.status_code == 409
+        assert "not marked yet" in response.json()["detail"]
+
+        await _run(client, drawing)
+        await _accept(client, drawing, three["nila"])
+        response = await client.post(url.format(three["nila"]))
+        assert response.status_code == 409
+        assert "NILA S was checked" in response.json()["detail"]
+        bulk = await client.post(
+            f"/api/evaluations/{drawing.id}/evaluate/revaluate",
+            json={"entry_ids": [str(three["dhanish"]), str(three["nila"])]},
+        )
+        assert bulk.status_code == 409
+
+    async def test_re_evaluates_the_chosen_as_a_run(
+        self,
+        client: AsyncClient,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+        db_session: AsyncSession,
+    ) -> None:
+        await _run(client, drawing)
+        response = await client.post(
+            f"/api/evaluations/{drawing.id}/evaluate/revaluate",
+            json={"entry_ids": [str(three["dhanish"]), str(three["nila"])]},
+        )
+        assert response.status_code == 201, response.text
+        run = response.json()["data"]
+        assert (run["kind"], run["total"], run["scored"]) == ("revaluate", 2, 2)
+        for who in ("dhanish", "nila"):
+            [(_id, note)] = await _marks(db_session, three[who])
+            assert note is not None and note.endswith("Re-evaluated strictly.")
+        found = await _overview(client, drawing)
+        assert [r["kind"] for r in found["runs"]] == ["revaluate", "pending"]
+        assert Decimal(found["spent_usd"]) == Decimal("4")
+
+    async def test_a_sheet_checked_while_it_waits_keeps_its_marks(
+        self,
+        client: AsyncClient,
+        app: FastAPI,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+        db_session: AsyncSession,
+        settings: Settings,
+    ) -> None:
+        await _run(client, drawing)
+        [(before, _note)] = await _marks(db_session, three["nila"])
+        app.dependency_overrides[task_queue] = HeldQueue
+        response = await client.post(
+            f"/api/evaluations/{drawing.id}/evaluate/revaluate",
+            json={"entry_ids": [str(three["nila"])]},
+        )
+        assert response.status_code == 201, response.text
+        # A person decides on it before the run gets to it.
+        await _accept(client, drawing, three["nila"])
+
+        await runs.score_run(db_session, {"run_id": response.json()["data"]["id"]}, settings)
+        assert await _marks(db_session, three["nila"]) == [(before, _note)]
+        run = await db_session.get(ScoringRun, uuid.UUID(response.json()["data"]["id"]))
+        assert run is not None
+        await db_session.refresh(run)
+        assert (run.scored, run.failed, run.status) == (0, 1, "done")
+
+    async def test_a_run_is_not_started_as_a_re_evaluation(
+        self, client: AsyncClient, drawing: Evaluation, three: Any
+    ) -> None:
+        for kind in ("revaluate", "one"):
+            response = await client.post(
+                f"/api/evaluations/{drawing.id}/evaluate", json={"kind": kind}
+            )
+            assert response.status_code == 422, kind
+
+
+class TestSpend:
+    async def test_the_overview_and_evaluate_say_what_was_spent_and_what_is_left(
+        self,
+        client: AsyncClient,
+        app: FastAPI,
+        drawing: Evaluation,
+        three: dict[str, uuid.UUID],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        from extraschool_api.routers import evaluate as evaluate_router
+
+        monkeypatch.setattr(runs, "build_scorer", lambda _settings: PricedScorer())
+        app.dependency_overrides[evaluate_router.scorer] = PricedScorer
+        try:
+            dashboard = f"/api/evaluations/{drawing.id}/overview"
+            spend = (await client.get(dashboard)).json()["data"]["spend"]
+            assert Decimal(spend["spent_usd"]) == 0
+            # Riya's class sits no paper, so only two are left to mark.
+            assert (spend["to_mark"]["entries"], Decimal(spend["to_mark"]["cost_usd"])) == (
+                2,
+                Decimal("2"),
+            )
+            await _run(client, drawing)
+            spend = (await client.get(dashboard)).json()["data"]["spend"]
+            assert Decimal(spend["spent_usd"]) == Decimal("2")
+            assert spend["to_mark"]["entries"] == 0
+            found = await _overview(client, drawing)
+            assert Decimal(found["spent_usd"]) == Decimal("2")
+            assert found["to_mark"]["entries"] == 0
+            assert Decimal(found["page_usd"]) == Decimal("1")
+        finally:
+            app.dependency_overrides.pop(evaluate_router.scorer, None)

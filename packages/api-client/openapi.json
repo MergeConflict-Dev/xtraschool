@@ -1046,6 +1046,9 @@
           "rule": {
             "$ref": "#/components/schemas/RuleOut"
           },
+          "spend": {
+            "$ref": "#/components/schemas/SpendOut"
+          },
           "students": {
             "title": "Students",
             "type": "integer"
@@ -1060,7 +1063,8 @@
           "attention",
           "rule",
           "in_check",
-          "recent"
+          "recent",
+          "spend"
         ],
         "title": "DashboardOut",
         "type": "object"
@@ -2364,6 +2368,10 @@
             "title": "Model",
             "type": "string"
           },
+          "page_usd": {
+            "title": "Page Usd",
+            "type": "string"
+          },
           "pending": {
             "$ref": "#/components/schemas/QuoteOut"
           },
@@ -2378,12 +2386,19 @@
             "title": "Runs",
             "type": "array"
           },
+          "spent_usd": {
+            "title": "Spent Usd",
+            "type": "string"
+          },
           "stale": {
             "$ref": "#/components/schemas/QuoteOut"
           },
           "stand_in": {
             "title": "Stand In",
             "type": "boolean"
+          },
+          "to_mark": {
+            "$ref": "#/components/schemas/EstimateOut"
           },
           "unmarked_classes": {
             "items": {
@@ -2405,7 +2420,10 @@
           "stand_in",
           "cap_usd",
           "inr_per_usd",
-          "runs"
+          "runs",
+          "spent_usd",
+          "to_mark",
+          "page_usd"
         ],
         "title": "EvaluateOut",
         "type": "object"
@@ -5086,6 +5104,25 @@
         "title": "ResultsOut",
         "type": "object"
       },
+      "RevaluateIn": {
+        "properties": {
+          "entry_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Entry Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "entry_ids"
+        ],
+        "title": "RevaluateIn",
+        "type": "object"
+      },
       "ReviewCriterionOut": {
         "properties": {
           "ai_mark": {
@@ -5365,7 +5402,9 @@
       "RunKind": {
         "enum": [
           "pending",
-          "stale"
+          "stale",
+          "revaluate",
+          "one"
         ],
         "title": "RunKind",
         "type": "string"
@@ -6079,6 +6118,34 @@
           "scopes"
         ],
         "title": "SpellBeeSettingsOut",
+        "type": "object"
+      },
+      "SpendOut": {
+        "description": "What the AI has cost so far, and what the rest should cost.",
+        "properties": {
+          "inr_per_usd": {
+            "title": "Inr Per Usd",
+            "type": "string"
+          },
+          "spent_usd": {
+            "title": "Spent Usd",
+            "type": "string"
+          },
+          "stand_in": {
+            "title": "Stand In",
+            "type": "boolean"
+          },
+          "to_mark": {
+            "$ref": "#/components/schemas/EstimateOut"
+          }
+        },
+        "required": [
+          "spent_usd",
+          "to_mark",
+          "inr_per_usd",
+          "stand_in"
+        ],
+        "title": "SpendOut",
         "type": "object"
       },
       "StartRunIn": {
@@ -8994,7 +9061,7 @@
     },
     "/api/evaluations/{evaluation_id}/batches/already": {
       "post": {
-        "description": "Asked before a choice of files is sent; a match is skipped, not sent twice.\n\nA file matches one that arrived before with the same name and size. A\nfailed upload does not count, so it can be sent again.",
+        "description": "Asked before a choice of files is sent; a match is skipped, not sent twice.\n\nA file matches one that arrived before with the same name and size. A\nfailed upload does not count, so it can be sent again; nor does one\nwhose submissions have all been removed.",
         "operationId": "already_uploaded",
         "parameters": [
           {
@@ -9777,6 +9844,59 @@
         ]
       }
     },
+    "/api/evaluations/{evaluation_id}/entries/{entry_id}/revaluate": {
+      "post": {
+        "operationId": "revaluate_entry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_ScoredOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark one submission again now, strictly",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
     "/api/evaluations/{evaluation_id}/evaluate": {
       "get": {
         "operationId": "evaluate_overview",
@@ -10184,6 +10304,60 @@
           }
         },
         "summary": "Remove the marks, so the submissions are pending again",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/evaluate/revaluate": {
+      "post": {
+        "description": "Each keeps its marks until the new ones arrive; checked ones are refused.",
+        "operationId": "revaluate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevaluateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope_RunOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark these again, strictly, as a run",
         "tags": [
           "evaluation"
         ]

@@ -74,6 +74,12 @@ function aDashboard(overrides: Partial<DashboardOut> = {}): DashboardOut {
     rule: { top_n: 10, top_scope: 'class', include_flagged: true, sample_pct: 5 },
     in_check: 0,
     recent: null,
+    spend: {
+      spent_usd: '0',
+      to_mark: { entries: 0, sheets: 0, cost_usd: '0' },
+      inr_per_usd: '88',
+      stand_in: false,
+    },
     ...overrides,
   }
 }
@@ -168,6 +174,23 @@ describe('one contest', () => {
   })
 
   /** An empty card would read as a fault. This says where students come from. */
+  it('shows what the AI has cost and what the rest should', async () => {
+    renderOverview({
+      dashboard: aDashboard({
+        students: 120,
+        spend: {
+          spent_usd: '1.5',
+          to_mark: { entries: 40, sheets: 40, cost_usd: '0.25' },
+          inr_per_usd: '88',
+          stand_in: false,
+        },
+      }),
+    })
+    const spend = await screen.findByRole('group', { name: 'What the AI costs' })
+    expect(spend).toHaveTextContent('Spent so far₹132')
+    expect(spend).toHaveTextContent('Estimated to finish₹22.00')
+  })
+
   it('explains an empty contest and offers the upload', async () => {
     renderOverview()
     expect(await screen.findByText(/No students yet/)).toBeInTheDocument()

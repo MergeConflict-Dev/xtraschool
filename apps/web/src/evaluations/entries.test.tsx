@@ -222,32 +222,36 @@ function render({
   return { listEntries }
 }
 
-const BUNDLES = '/evaluations/e-1/entries?view=bundles'
-
 describe('scanned sheets', () => {
-  it('lists bundles with what was read and what needs a person', async () => {
-    render({ route: BUNDLES })
-    const row = (await screen.findByText('achyuta.pdf')).closest('tr') as HTMLElement
-    expect(within(row).getByText('Read')).toBeInTheDocument()
-    // 4 uncoded - 3 that followed a label + 1 unknown REG NO
-    expect(within(row).getByText('2')).toBeInTheDocument()
+  it('lists no bundles, but says while one is being read', async () => {
+    render({ list: [aBatch({ status: 'reading', pages: 180, pages_read: 50 })] })
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Reading 1 bundle · 50 of 180 pages read',
+    )
+    expect(screen.queryByRole('tab', { name: /Uploaded bundles/ })).not.toBeInTheDocument()
   })
 
-  it('shows reading progress while a bundle is being read', async () => {
-    render({ list: [aBatch({ status: 'reading', pages: 180, pages_read: 50 })], route: BUNDLES })
-    expect(await screen.findByText('Reading 50 of 180')).toBeInTheDocument()
+  it('names a file that could not be read until it is sent again', async () => {
+    const broken = aBatch({
+      id: 'b-9',
+      filename: 'broken.pdf',
+      status: 'failed',
+      error: 'Not a PDF.',
+    })
+    render({ list: [broken] })
+    expect(await screen.findByRole('alert')).toHaveTextContent('broken.pdf — Not a PDF.')
   })
 
-  it('opens a bundle onto its submissions and its loose pages', async () => {
-    render({ route: BUNDLES })
-    await userEvent.setup().click(await screen.findByText('achyuta.pdf'))
-
-    const dialog = await screen.findByRole('dialog')
-    expect(await within(dialog).findByText('Pages 1–3')).toBeInTheDocument()
-    expect(within(dialog).getByText('ADW1001 · 3 sheets')).toBeInTheDocument()
-    expect(
-      within(dialog).getByText(/ADW9999, which is not in this contest's master/),
-    ).toBeInTheDocument()
+  it('drops a failed file once the same name has been read', async () => {
+    const broken = aBatch({
+      id: 'b-9',
+      filename: 'broken.pdf',
+      status: 'failed',
+      error: 'Not a PDF.',
+    })
+    render({ list: [aBatch({ filename: 'broken.pdf' }), broken] })
+    await screen.findByText('Upload bundles')
+    expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument()
   })
 
   /** The rule depends on the operator, so the page tells them the rule. */
@@ -314,8 +318,8 @@ describe('scanned sheets', () => {
   })
 
   it('offers no upload on a closed contest or to a viewer', async () => {
-    render({ contest: aContest({ status: 'finalised' }), route: BUNDLES })
-    await screen.findByText('achyuta.pdf')
+    render({ contest: aContest({ status: 'finalised' }) })
+    await screen.findByRole('tab', { name: /All/ })
     expect(screen.queryByLabelText('Scanned PDF')).toBeNull()
   })
 })

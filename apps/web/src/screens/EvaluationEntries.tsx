@@ -5,16 +5,14 @@ import { Link, useNavigate, useParams } from 'react-router'
 
 import { errorCode, errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
-import { Bundles } from '../evaluations/Bundles'
+import { BundleNotice } from '../evaluations/BundleNotice'
 import { contestStepPath, contestSteps } from '../evaluations/contestSteps'
 import { EntryDetail } from '../evaluations/EntryDetail'
 import { EntryGrid, type Opened } from '../evaluations/EntryGrid'
 import { ENTRIES_KEY, isActive, useBatches } from '../evaluations/useBatches'
-import { KINDS, useEntries, useEntryCounts, useEntryFilters } from '../evaluations/useEntries'
+import { useEntries, useEntryCounts, useEntryFilters } from '../evaluations/useEntries'
 import { useEvaluation } from '../evaluations/useEvaluations'
 import { MAX_FILES, summary, useSendBundles } from '../evaluations/useSendBundles'
-
-const N = new Intl.NumberFormat('en-IN')
 
 /**
  * PT-012 and PT-014. Scanned bundles in; the entries they made out.
@@ -26,9 +24,9 @@ const N = new Intl.NumberFormat('en-IN')
  * the file is chosen, because the rule depends on the operator keeping each
  * child's sheets together with the labelled one on top.
  *
- * Below the upload, two views: the entries as tiles (the default, and what
- * a person works through) and the bundles as uploaded (what was read off
- * each file, for checking an upload went through).
+ * Below the upload, the entries as tiles: what a person works through. The
+ * bundles themselves are not listed; a line above the tiles says while one
+ * is being read, and names one that could not be read.
  */
 export function EvaluationEntries() {
   const { evaluationId = '' } = useParams()
@@ -81,8 +79,6 @@ export function EvaluationEntries() {
   const pagesOf = new Map<string, number>(
     rows.flatMap((batch): [string, number][] => (batch.pages ? [[batch.id, batch.pages]] : [])),
   )
-  const kindCounts = counts.data?.data
-  const allEntries = kindCounts ? KINDS.reduce((sum, kind) => sum + kindCounts[kind], 0) : undefined
 
   return (
     <div className="es-page es-contest" data-module={contest?.module}>
@@ -265,53 +261,20 @@ export function EvaluationEntries() {
       )}
 
       <Card flush className="es-entriesCard">
-        <div className="es-entTabs" role="tablist" aria-label="View">
-          <button
-            type="button"
-            role="tab"
-            className="es-entTabs__tab"
-            aria-selected={filters.view === 'entries'}
-            onClick={() => setFilter({ view: 'entries' })}
-          >
-            Entries
-            {allEntries !== undefined && (
-              <span className="es-entTabs__count">{N.format(allEntries)}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="es-entTabs__tab"
-            aria-selected={filters.view === 'bundles'}
-            onClick={() => setFilter({ view: 'bundles' })}
-          >
-            Uploaded bundles
-            {batches.data && <span className="es-entTabs__count">{N.format(rows.length)}</span>}
-          </button>
-        </div>
-
-        {filters.view === 'bundles' ? (
-          <Bundles
-            evaluationId={evaluationId}
-            rows={rows}
-            pending={batches.isPending}
-            handwriting={handwriting}
-          />
-        ) : (
-          <EntryGrid
-            evaluationId={evaluationId}
-            filters={filters}
-            setFilter={setFilter}
-            counts={counts.data?.data}
-            rows={tiles.data?.data ?? []}
-            total={tiles.data?.meta?.total ?? 0}
-            pending={tiles.isPending}
-            error={tiles.error}
-            onOpen={setOpened}
-            mayChange={mayUpload}
-            pagesOf={pagesOf}
-          />
-        )}
+        <BundleNotice batches={rows} />
+        <EntryGrid
+          evaluationId={evaluationId}
+          filters={filters}
+          setFilter={setFilter}
+          counts={counts.data?.data}
+          rows={tiles.data?.data ?? []}
+          total={tiles.data?.meta?.total ?? 0}
+          pending={tiles.isPending}
+          error={tiles.error}
+          onOpen={setOpened}
+          mayChange={mayUpload}
+          pagesOf={pagesOf}
+        />
       </Card>
 
       <EntryDetail

@@ -45,6 +45,11 @@ class RunKind(StrEnum):
     PENDING = "pending"
     #: Submissions marked on an earlier version of their paper.
     STALE = "stale"
+    #: Marked submissions a person chose to have marked again, strictly.
+    REVALUATE = "revaluate"
+    #: One submission marked from its row ("Mark now", "Re-evaluate"). Kept
+    #: as a run so every sheet sent to the AI is on the bill; not listed.
+    ONE = "one"
 
 
 class RunStatus(StrEnum):
@@ -63,7 +68,7 @@ class ItemStatus(StrEnum):
 class ScoringRun(Base, UUIDPrimaryKey, Timestamped):
     __tablename__ = "scoring_runs"
     __table_args__ = (
-        CheckConstraint("kind IN ('pending', 'stale')", name="kind_is_known"),
+        CheckConstraint("kind IN ('pending', 'stale', 'revaluate', 'one')", name="kind_is_known"),
         CheckConstraint("status IN ('running', 'done', 'stopped')", name="status_is_known"),
         Index(
             "uq_scoring_runs_one_running",

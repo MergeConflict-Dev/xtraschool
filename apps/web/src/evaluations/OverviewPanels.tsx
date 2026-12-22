@@ -5,6 +5,7 @@ import { Fragment, type ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { api, errorMessage } from '../api/client'
+import { SpendCards } from './SpendCards'
 
 const N = new Intl.NumberFormat('en-IN')
 const WHEN = new Intl.DateTimeFormat('en-IN', {
@@ -47,6 +48,12 @@ export function OverviewPanels({ evaluationId }: { evaluationId: string }) {
   return (
     <>
       <Attention evaluationId={evaluationId} data={data} />
+      <SpendCards
+        spentUsd={data.spend.spent_usd}
+        toMark={data.spend.to_mark}
+        inrPerUsd={data.spend.inr_per_usd}
+        standIn={data.spend.stand_in}
+      />
       <Progress evaluationId={evaluationId} data={data} />
     </>
   )
@@ -130,7 +137,7 @@ function problems(evaluationId: string, data: DashboardOut): Problem[] {
       title: a.stale === 1 ? 'sheet marked on an old paper' : 'sheets marked on an old paper',
       why: 'The paper changed after they were marked. Mark them again.',
       to: `${base}/evaluate`,
-      action: 'Re-evaluate',
+      action: 'Re-mark',
       tone: 'warning',
     },
     {

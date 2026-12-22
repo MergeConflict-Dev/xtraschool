@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from extraschool_api.api.deps import ObjectStoreDep, Principal, TaskQueueDep, require
 from extraschool_api.api.envelope import Envelope, Page, PageMeta, envelope
+from extraschool_api.api.errors import ErrorCode, ProblemError
 from extraschool_api.db import SessionDep, SettingsDep
 from extraschool_api.models.scoring_run import RunKind
 from extraschool_api.security.permissions import Permission
@@ -167,6 +168,12 @@ class EvaluateOut(BaseModel):
     inr_per_usd: Decimal
     #: Newest first; the first is the one going, when one is.
     runs: list[RunOut]
+    #: What the AI has cost this contest so far, in US dollars.
+    spent_usd: Decimal
+    #: Everything not marked yet, and what marking it should cost.
+    to_mark: EstimateOut
+    #: What one page costs to mark now: the quote for re-evaluating a few.
+    page_usd: Decimal
 
 
 class StartRunIn(BaseModel):
@@ -276,6 +283,9 @@ async def evaluate_overview(
             cap_usd=found.cap_usd,
             inr_per_usd=settings.inr_per_usd,
             runs=[RunOut.of(run, settings.scoring_stall_s) for run in found.runs],
+            spent_usd=found.spent_usd,
+            to_mark=_estimate(found.to_mark),
+            page_usd=found.page_usd,
         ),
         _rid(request),
     )
@@ -297,6 +307,12 @@ async def start_run(
     principal: RunDep,
     the_scorer: ScorerDep,
 ) -> Envelope[RunOut]:
+    if body.kind not in (RunKind.PENDING, RunKind.STALE):
+        raise ProblemError(
+            422,
+            ErrorCode.VALIDATION_FAILED,
+            "A run marks what is pending or to re-mark. Re-evaluate chosen students instead.",
+        )
     run = await service.start(
         session,
         queue,
@@ -407,10 +423,12 @@ async def evaluate_entry(
     entry_id: uuid.UUID,
     session: SessionDep,
     store: ObjectStoreDep,
-    _: RunDep,
+    principal: RunDep,
     the_scorer: ScorerDep,
 ) -> Envelope[ScoredOut]:
-    scored = await service.evaluate_one(session, store, the_scorer, evaluation_id, entry_id)
+    scored = await service.evaluate_one(
+        session, store, the_scorer, evaluation_id, entry_id, started_by=principal.user.id
+    )
     result = scored.result
     return envelope(
         ScoredOut(
@@ -456,3 +474,61 @@ async def remove_marks(
 ) -> Envelope[RemovedOut]:
     count = await service.remove_marks(session, evaluation_id, body.entry_ids)
     return envelope(RemovedOut(count=count), _rid(request))
+
+
+class RevaluateIn(BaseModel):
+    entry_ids: list[uuid.UUID] = Field(min_length=1, max_length=service.MAX_REMOVE)
+
+
+@router.post(
+    "/evaluate/revaluate",
+    summary="Mark these again, strictly, as a run",
+    status_code=status.HTTP_201_CREATED,
+    response_model=Envelope[RunOut],
+)
+async def revaluate(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    body: RevaluateIn,
+    session: SessionDep,
+    settings: SettingsDep,
+    queue: TaskQueueDep,
+    principal: RunDep,
+    the_scorer: ScorerDep,
+) -> Envelope[RunOut]:
+    """Each keeps its marks until the new ones arrive; checked ones are refused."""
+    run = await service.revaluate(
+        session,
+        queue,
+        the_scorer,
+        evaluation_id,
+        body.entry_ids,
+        started_by=principal.user.id,
+    )
+    return envelope(RunOut.of(run, settings.scoring_stall_s), _rid(request))
+
+
+@router.post(
+    "/entries/{entry_id}/revaluate",
+    summary="Mark one submission again now, strictly",
+    response_model=Envelope[ScoredOut],
+)
+async def revaluate_entry(
+    request: Request,
+    evaluation_id: uuid.UUID,
+    entry_id: uuid.UUID,
+    session: SessionDep,
+    store: ObjectStoreDep,
+    principal: RunDep,
+    the_scorer: ScorerDep,
+) -> Envelope[ScoredOut]:
+    scored = await service.revaluate_one(
+        session, store, the_scorer, evaluation_id, entry_id, started_by=principal.user.id
+    )
+    result = scored.result
+    return envelope(
+        ScoredOut(
+            entry_id=result.entry_id, total=result.total, flags=list(result.flags), new=scored.new
+        ),
+        _rid(request),
+    )

@@ -54,6 +54,9 @@ class ScoreContext:
     paper: str
     class_label: str
     theme: str | None
+    #: A re-evaluation a person asked for: marked under the strict
+    #: instructions, with no benefit of the doubt.
+    strict: bool = False
 
 
 #: What a scorer can say about a sheet besides its marks -- each one sends
@@ -153,7 +156,8 @@ class FakeScorer:
             marks.append({"key": criterion.key, "mark": mark, "reason": reason})
         return {
             "marks": marks,
-            "note": "Stand-in marks: the real AI is not switched on yet.",
+            "note": "Stand-in marks: the real AI is not switched on yet."
+            + (" Re-evaluated strictly." if context.strict else ""),
             "confidence": 0.5,
             # One sheet in twelve, so the human check has something to show.
             "flags": ["incomplete"] if digest[0] < 22 else [],

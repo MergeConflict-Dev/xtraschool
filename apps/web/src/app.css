@@ -5251,3 +5251,24 @@ a.es-reconcile__figure:hover {
   border-color: var(--text2, var(--text));
   color: var(--text);
 }
+
+/* What the AI costs: spent so far, and the estimate while any is left.
+   The same cards as the figures above, with the note under the amount. */
+.es-spend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 320px));
+  gap: 14px;
+  margin: 0 0 16px;
+}
+
+.es-spend__card dd {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.es-spend__card .es-reconcile__note {
+  font-size: 12.5px;
+  font-weight: 500;
+}

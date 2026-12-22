@@ -36,7 +36,6 @@ export const ENTRY_SORTS = [
 export type EntrySort = (typeof ENTRY_SORTS)[number]['value']
 
 export interface EntryFilters {
-  view: 'entries' | 'bundles'
   kind: Kind | null
   q: string
   sort: EntrySort
@@ -52,7 +51,6 @@ export function useEntryFilters() {
   const kind = params.get('kind')
   const sort = params.get('sort')
   const filters: EntryFilters = {
-    view: params.get('view') === 'bundles' ? 'bundles' : 'entries',
     kind: (KINDS as readonly string[]).includes(kind ?? '') ? (kind as Kind) : null,
     q: params.get('q') ?? '',
     sort: ENTRY_SORTS.some((s) => s.value === sort) ? (sort as EntrySort) : 'newest',
@@ -72,8 +70,7 @@ export function useEntryFilters() {
               value === null ||
               value === '' ||
               (key === 'page' && value === 1) ||
-              (key === 'sort' && value === 'newest') ||
-              (key === 'view' && value === 'entries')
+              (key === 'sort' && value === 'newest')
             if (empty) next.delete(key)
             else next.set(key, String(value))
           }
@@ -105,7 +102,6 @@ export function useEntries(evaluationId: string, filters: EntryFilters, live = f
         ...(filters.q ? { q: filters.q } : {}),
       }),
     placeholderData: (previous) => previous,
-    enabled: filters.view === 'entries',
     refetchInterval: live ? 3000 : RESIGN_MS,
   })
 }
