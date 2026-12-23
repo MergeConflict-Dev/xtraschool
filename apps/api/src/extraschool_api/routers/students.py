@@ -37,6 +37,19 @@ class MasterRowOut(BaseModel):
     warning: str | None = None
 
 
+class MasterSampleOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    row: int
+    reg_no: str
+    name: str
+    class_label: str
+    school: str
+    state: str
+    coordinator: str | None
+    action: Literal["added", "updated", "unchanged", "rejected"]
+
+
 class MasterReportOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -57,6 +70,8 @@ class MasterReportOut(BaseModel):
     #: Rejected rows and rows with a warning, at most 500.
     rows: list[MasterRowOut]
     rows_truncated: bool
+    #: The first students that will be kept, as they will be stored.
+    sample: list[MasterSampleOut] = []
 
 
 @router.post("/master", summary="Upload the student master")

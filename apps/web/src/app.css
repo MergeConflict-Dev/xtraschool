@@ -1771,6 +1771,167 @@ a.es-btn {
   color: var(--muted);
 }
 
+/* A file to choose or drop: the browser's input sits behind the button. */
+.es-filePick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border: 1.5px dashed var(--line-input);
+  border-radius: var(--r-card);
+  background: var(--sunk);
+  transition:
+    border-color var(--dur-control, 150ms) ease,
+    background-color var(--dur-control, 150ms) ease;
+}
+
+.es-filePick[data-over] {
+  border-color: var(--acc);
+  background: var(--hover);
+}
+
+.es-filePick[data-disabled] {
+  opacity: 0.6;
+}
+
+.es-filePick__icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.es-filePick__text {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.es-filePick__title,
+.es-filePick__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.es-filePick__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.es-filePick__hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-filePick__button {
+  flex: none;
+  cursor: pointer;
+}
+
+.es-filePick__button:focus-within {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.es-filePick__button[data-disabled] {
+  cursor: not-allowed;
+}
+
+/* A wait in the import panel: a spinner, what is happening, how long. */
+.es-import__working {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--panel);
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.es-import__working strong {
+  display: block;
+  font-weight: 600;
+}
+
+.es-import__workingDetail {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.es-import__spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 2px solid var(--acc);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: es-spin 600ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .es-import__spinner {
+    animation-duration: 900ms;
+  }
+}
+
+/* What is being applied stays readable but reads as not to be touched. */
+.es-import__result[aria-busy='true'] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.es-import__result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.es-import__sampleScroll {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+}
+
+.es-import__sample {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.es-import__sample th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--page);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.es-import__sample td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.es-import__sample tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.es-import__sampleName {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .es-import__counts {
   display: flex;
   gap: 16px;

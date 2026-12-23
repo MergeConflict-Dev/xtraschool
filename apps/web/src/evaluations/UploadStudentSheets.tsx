@@ -3,6 +3,7 @@ import { Button, Pill, SlideOver, toast } from '@extraschool/ui'
 import { useEffect, useMemo, useState } from 'react'
 
 import { errorMessage } from '../api/client'
+import { FilePick } from '../filters/FilePick'
 import { useUploadStudentSheets } from './useEvaluations'
 
 export interface UploadFor {
@@ -149,13 +150,14 @@ export function UploadStudentSheets({
 
         {!checked && (
           <div className="es-import__pick">
-            <input
-              key={file ? 'chosen' : 'empty'}
-              type="file"
+            <FilePick
+              label="Sheet to upload"
               accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-              aria-label="Sheet to upload"
+              file={file}
+              onFile={choose}
               disabled={upload.isPending}
-              onChange={(event) => choose(event.target.files?.[0] ?? null)}
+              title={module === 'drawing' ? 'Choose the drawing' : 'Choose their sheets'}
+              hint="A PDF or a photo. Drop it here or choose it."
             />
             <p className="es-muted es-oneUpload__hint">
               {module === 'drawing'

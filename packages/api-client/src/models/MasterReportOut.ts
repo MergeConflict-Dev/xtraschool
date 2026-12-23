@@ -3,6 +3,7 @@
 /* tslint:disable */
 /* eslint-disable */
 import type { MasterRowOut } from './MasterRowOut';
+import type { MasterSampleOut } from './MasterSampleOut';
 export type MasterReportOut = {
   added: number;
   dry_run: boolean;
@@ -12,6 +13,7 @@ export type MasterReportOut = {
   rematched: number;
   rows: Array<MasterRowOut>;
   rows_truncated: boolean;
+  sample?: Array<MasterSampleOut>;
   sheet: string;
   sheets: Array<string>;
   unchanged: number;

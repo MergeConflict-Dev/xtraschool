@@ -3,6 +3,7 @@ import { Button, Pill, SlideOver, toast } from '@extraschool/ui'
 import { useRef, useState } from 'react'
 
 import { errorCode, errorMessage } from '../api/client'
+import { FilePick } from '../filters/FilePick'
 import { useImportWords } from './useWords'
 
 /**
@@ -92,12 +93,15 @@ export function ImportWords({ open, onClose }: { open: boolean; onClose: () => v
         )}
 
         <div className="es-import__pick">
-          <input
-            ref={input}
-            type="file"
+          <FilePick
+            inputRef={input}
+            label="Word list file"
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            onChange={(event) => void choose(event.target.files?.[0] ?? null)}
-            aria-label="Word list file"
+            file={file}
+            onFile={(chosen) => void choose(chosen)}
+            disabled={importer.isPending}
+            title="Choose the word list"
+            hint="An Excel workbook (.xlsx). Drop it here or choose it."
           />
           <p className="es-import__hint">
             Need the shape?{' '}
