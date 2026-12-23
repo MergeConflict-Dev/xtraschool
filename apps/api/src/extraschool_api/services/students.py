@@ -44,6 +44,10 @@ log = structlog.get_logger()
 #: sixty thousand identical complaints helps nobody.
 MAX_REPORTED_ROWS = 500
 
+#: The first students of the file, as they will be stored, so the person
+#: can see the columns were read the right way round before applying.
+SAMPLE_ROWS = 10
+
 Action = Literal["added", "updated", "unchanged", "rejected"]
 
 #: Students one request may remove. A screen's worth of ticked rows, several
@@ -59,6 +63,18 @@ class RowOutcome:
     action: Action
     reason: str | None = None
     warning: str | None = None
+
+
+@dataclass(frozen=True)
+class SampleRow:
+    row: int
+    reg_no: str
+    name: str
+    class_label: str
+    school: str
+    state: str
+    coordinator: str | None
+    action: Action
 
 
 @dataclass
@@ -81,6 +97,8 @@ class MasterReport:
     #: Rejected rows and rows with a warning, in sheet order.
     rows: list[RowOutcome] = field(default_factory=list)
     rows_truncated: bool = False
+    #: The first rows that will be kept, as stored.
+    sample: list[SampleRow] = field(default_factory=list)
 
 
 class _Folders:
@@ -277,6 +295,19 @@ async def import_master(
             if outcome.warning:
                 report.warnings += 1
             note(outcome)
+            if len(report.sample) < SAMPLE_ROWS:
+                report.sample.append(
+                    SampleRow(
+                        row=row.number,
+                        reg_no=row.reg_no,
+                        name=str(values["name"]),
+                        class_label=str(values["class_label"]),
+                        school=str(values["school"]),
+                        state=str(values["state"]),
+                        coordinator=row.coordinator,
+                        action=outcome.action,
+                    )
+                )
 
         report.not_in_file = sum(1 for key in students if key not in seen)
         report.folders_added = tree.added

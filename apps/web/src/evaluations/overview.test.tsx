@@ -382,6 +382,51 @@ describe('the student master', () => {
     )
   })
 
+  it('shows the first students as they will be stored, and a loader while applying', async () => {
+    let finish: (value: unknown) => void = () => {}
+    vi.spyOn(api.evaluation, 'uploadMaster')
+      .mockResolvedValueOnce({
+        data: aReport({
+          added: 1295,
+          rejected: 0,
+          rows: [],
+          sample: [
+            {
+              row: 2,
+              reg_no: 'ADD1792',
+              name: 'RITHIKA.R',
+              class_label: 'X - A2',
+              school: 'THE AKSHAYA ACADEMY CAMPUS - MADURAI',
+              state: 'TAMIL NADU',
+              coordinator: 'RAVI KUMAR',
+              action: 'added',
+            },
+          ],
+        }),
+        meta: { request_id: null },
+      })
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)) as never)
+    renderOverview()
+
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Upload student master' }))
+    await user.upload(screen.getByLabelText('Student master file'), MASTER)
+
+    expect(
+      await screen.findByRole('heading', { name: 'The first 1 of 1,295 students' }),
+    ).toBeVisible()
+    const sample = screen.getByRole('table')
+    expect(within(sample).getByRole('row', { name: /ADD1792/ })).toHaveTextContent(
+      'RITHIKA.RX - A2THE AKSHAYA ACADEMY CAMPUS - MADURAITAMIL NADURAVI KUMARNew',
+    )
+    expect(screen.getByText(MASTER.name)).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Apply 1295 students' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('Adding 1,295 students…')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    finish({ data: aReport({ dry_run: false, added: 1295, rows: [] }), meta: { request_id: null } })
+  })
+
   it('is not offered on a contest that is no longer open', async () => {
     renderOverview({ contest: aContest({ status: 'finalised' }) })
     await screen.findByRole('heading', { name: 'Drawing 2026' })

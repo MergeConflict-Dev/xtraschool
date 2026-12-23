@@ -3677,6 +3677,14 @@
             "title": "Rows Truncated",
             "type": "boolean"
           },
+          "sample": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MasterSampleOut"
+            },
+            "title": "Sample",
+            "type": "array"
+          },
           "sheet": {
             "title": "Sheet",
             "type": "string"
@@ -3773,6 +3781,67 @@
           "action"
         ],
         "title": "MasterRowOut",
+        "type": "object"
+      },
+      "MasterSampleOut": {
+        "properties": {
+          "action": {
+            "enum": [
+              "added",
+              "updated",
+              "unchanged",
+              "rejected"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "class_label": {
+            "title": "Class Label",
+            "type": "string"
+          },
+          "coordinator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordinator"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reg_no": {
+            "title": "Reg No",
+            "type": "string"
+          },
+          "row": {
+            "title": "Row",
+            "type": "integer"
+          },
+          "school": {
+            "title": "School",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "reg_no",
+          "name",
+          "class_label",
+          "school",
+          "state",
+          "coordinator",
+          "action"
+        ],
+        "title": "MasterSampleOut",
         "type": "object"
       },
       "MeOut": {

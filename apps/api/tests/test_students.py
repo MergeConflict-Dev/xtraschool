@@ -208,6 +208,36 @@ class TestImporting:
         assert _students(sync_engine, contest.id) == {}
         assert await _tree(client, contest.id) == []
 
+    async def test_a_preview_shows_the_first_students_as_stored(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+    ) -> None:
+        contest = make_evaluation()
+        await signed_in_as(Role.ORGANISER)
+
+        report = (await _upload(client, contest.id, dry_run=True)).json()["data"]
+        assert [row["reg_no"] for row in report["sample"]] == [
+            "ADW1001",
+            "ADW1002",
+            "ADW1005",
+            "ADW1023",
+        ]
+        first = report["sample"][0]
+        assert first == {
+            "row": 2,
+            "reg_no": "ADW1001",
+            "name": "DHANISH A",
+            "class_label": "I - A1",
+            "school": SCHOOL,
+            "state": "TAMIL NADU",
+            "coordinator": "ARUNA DEVI",
+            "action": "added",
+        }
+        # The coordinator's mobile is never in the preview.
+        assert "coordinator_mobile" not in first
+
     async def test_it_builds_state_school_class_section(
         self,
         client: AsyncClient,

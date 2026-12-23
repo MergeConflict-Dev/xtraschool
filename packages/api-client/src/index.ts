@@ -144,6 +144,7 @@ export type { LoginIn } from './models/LoginIn';
 export type { MarksIn } from './models/MarksIn';
 export type { MasterReportOut } from './models/MasterReportOut';
 export type { MasterRowOut } from './models/MasterRowOut';
+export type { MasterSampleOut } from './models/MasterSampleOut';
 export type { MeOut } from './models/MeOut';
 export type { Meta } from './models/Meta';
 export type { Module } from './models/Module';

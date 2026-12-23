@@ -1,8 +1,9 @@
-import type { MasterReportOut, MasterRowOut } from '@extraschool/api-client'
+import type { MasterReportOut, MasterRowOut, MasterSampleOut } from '@extraschool/api-client'
 import { Button, Pill, SlideOver, toast } from '@extraschool/ui'
 import { useState } from 'react'
 
 import { errorCode, errorMessage } from '../api/client'
+import { FilePick } from '../filters/FilePick'
 import { Pick } from '../filters/Pick'
 import { useUploadMaster } from './useEvaluations'
 
@@ -28,6 +29,7 @@ export function UploadMaster({
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<MasterReportOut | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
+  const [applying, setApplying] = useState(false)
 
   function close() {
     setFile(null)
@@ -52,12 +54,15 @@ export function UploadMaster({
   async function apply() {
     if (!file || !preview) return
     setFailure(null)
+    setApplying(true)
     try {
       const response = await upload.mutateAsync({ file, sheet: preview.sheet, dryRun: false })
       toast.success(summarise(response.data))
       close()
     } catch (error) {
       setFailure(uploadFailure(error))
+    } finally {
+      setApplying(false)
     }
   }
 
@@ -74,7 +79,7 @@ export function UploadMaster({
       description="The school's Excel sheet: NAME, CLASS, SCHOOL, REG NO and STATE, with the coordinator if there is one. Students are matched on REG NO, so a corrected file can be uploaded again."
       footer={
         <>
-          <Button variant="ghost" onClick={close}>
+          <Button variant="ghost" onClick={close} disabled={applying}>
             Cancel
           </Button>
           <Button
@@ -96,19 +101,32 @@ export function UploadMaster({
           </p>
         )}
 
-        <div className="es-import__pick">
-          <input
-            type="file"
-            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-            onChange={(event) => void check(event.target.files?.[0] ?? null, null)}
-            aria-label="Student master file"
-          />
-        </div>
+        <FilePick
+          label="Student master file"
+          accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+          file={file}
+          onFile={(chosen) => void check(chosen, null)}
+          disabled={upload.isPending}
+          title="Choose the student master"
+          hint="An Excel workbook (.xlsx) or a CSV, up to 10 MB. Drop it here or choose it."
+        />
 
-        {upload.isPending && !preview && <p className="es-import__busy">Checking the file…</p>}
+        {upload.isPending && !preview && (
+          <Working
+            title="Reading the file…"
+            detail="Every row is checked against the contest. A few thousand students take a few seconds."
+          />
+        )}
+
+        {applying && preview && (
+          <Working
+            title={`Adding ${N.format(willChange)} ${students(willChange)}…`}
+            detail="Their records and folders are being created. Keep this panel open until it finishes."
+          />
+        )}
 
         {preview && (
-          <>
+          <div className="es-import__result" aria-busy={applying || undefined}>
             {preview.sheets.length > 1 && (
               <Pick
                 label="Sheet"
@@ -159,16 +177,100 @@ export function UploadMaster({
               </>
             )}
 
+            {(preview.sample ?? []).length > 0 && (
+              <Sample
+                rows={preview.sample ?? []}
+                kept={preview.added + preview.updated + preview.unchanged}
+              />
+            )}
+
             {warnings.length > 0 && (
               <>
                 <h3 className="es-import__heading">Imported with a warning</h3>
                 <RowList rows={warnings} truncated={false} />
               </>
             )}
-          </>
+          </div>
         )}
       </div>
     </SlideOver>
+  )
+}
+
+const N = new Intl.NumberFormat('en-IN')
+
+/** A wait the person can see: what is happening, and roughly how long. */
+function Working({ title, detail }: { title: string; detail: string }) {
+  return (
+    <div className="es-import__working" role="status">
+      <span className="es-import__spinner" aria-hidden="true" />
+      <span>
+        <strong>{title}</strong>
+        <span className="es-import__workingDetail">{detail}</span>
+      </span>
+    </div>
+  )
+}
+
+const DOES: Record<
+  MasterSampleOut['action'],
+  { label: string; tone: 'success' | 'accent' | 'neutral' }
+> = {
+  added: { label: 'New', tone: 'success' },
+  updated: { label: 'Update', tone: 'accent' },
+  unchanged: { label: 'Same', tone: 'neutral' },
+  rejected: { label: 'Skipped', tone: 'neutral' },
+}
+
+/**
+ * The first students as they will be stored, so a sheet read the wrong way
+ * round -- schools in the name column, a class that did not parse -- shows
+ * before it is applied rather than after.
+ */
+function Sample({ rows, kept }: { rows: MasterSampleOut[]; kept: number }) {
+  const coordinators = rows.some((row) => row.coordinator)
+  return (
+    <>
+      <h3 className="es-import__heading">
+        {kept > rows.length
+          ? `The first ${rows.length} of ${N.format(kept)} students`
+          : `The ${rows.length === 1 ? 'student' : `${rows.length} students`} in this sheet`}
+      </h3>
+      <div className="es-import__sampleScroll">
+        <table className="es-import__sample">
+          <thead>
+            <tr>
+              <th scope="col">Row</th>
+              <th scope="col">REG NO</th>
+              <th scope="col">Name</th>
+              <th scope="col">Class</th>
+              <th scope="col">School</th>
+              <th scope="col">State</th>
+              {coordinators && <th scope="col">Coordinator</th>}
+              <th scope="col">
+                <span className="es-sr-only">What happens</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={`${row.row}-${row.reg_no}`}>
+                <td className="es-mono es-muted">{row.row}</td>
+                <td className="es-mono">{row.reg_no}</td>
+                <td className="es-import__sampleName">{row.name}</td>
+                <td>{row.class_label}</td>
+                <td>{row.school}</td>
+                <td>{row.state}</td>
+                {coordinators && <td>{row.coordinator ?? '—'}</td>}
+                <td>
+                  <Pill tone={DOES[row.action].tone}>{DOES[row.action].label}</Pill>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
 
