@@ -28,6 +28,7 @@ import { ContestPage } from '../evaluations/ContestPage'
 import { Compare, type Pair, type Slot } from '../evaluations/HumanCheckCompare'
 import { ordinal } from '../evaluations/MarkBreakdown'
 import { ENTRIES_KEY, useEntry } from '../evaluations/useEntries'
+import { useEntryOptions } from '../evaluations/useEvaluate'
 import {
   type QueueQuery,
   type Show,
@@ -85,6 +86,9 @@ const ACTIONS: Record<string, string> = {
  * them with a reason, or flag the sheet for the organiser; keys A, N, P, F.
  * Compare (PT-029) puts two side by side for the close calls.
  */
+/** The coordinator select's "everyone" value: "" already means "no coordinator". */
+const EVERYONE = '\u0000'
+
 export function EvaluationHumanCheck() {
   const { evaluationId = '' } = useParams()
   return (
@@ -393,8 +397,10 @@ function Workspace({
     sort: 'score',
     page: 1,
     run: batch,
+    coordinator: null,
   })
   const queue = useQueue(evaluationId, query)
+  const coordinators = useEntryOptions(evaluationId).data?.data.coordinators ?? []
   const cards = useMemo(() => queue.data?.data ?? [], [queue.data])
   const total = queue.data?.meta?.total ?? 0
   const [picked, setSelected] = useState<string | null>(asked)
@@ -601,6 +607,24 @@ function Workspace({
                 <option value="name">Name</option>
                 <option value="school">School</option>
               </Select>
+              {coordinators.length > 1 && (
+                <Select
+                  label="Coordinator"
+                  labelHidden
+                  value={query.coordinator ?? EVERYONE}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    set({ coordinator: value === EVERYONE ? null : value })
+                  }}
+                >
+                  <option value={EVERYONE}>All coordinators</option>
+                  {coordinators.map((c) => (
+                    <option key={c || 'none'} value={c}>
+                      {c || 'No coordinator'}
+                    </option>
+                  ))}
+                </Select>
+              )}
             </div>
           </div>
 
@@ -612,7 +636,7 @@ function Workspace({
             <p className="es-tiles__empty es-muted">
               {queue.isPending
                 ? 'Loading…'
-                : query.show === 'to_check' && !query.q && !query.why
+                : query.show === 'to_check' && !query.q && !query.why && query.coordinator === null
                   ? 'Nothing left to check.'
                   : 'No submission matches.'}
             </p>

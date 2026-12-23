@@ -180,6 +180,7 @@ async def list_tiles(
     sort: Sort,
     page: int,
     page_size: int,
+    coordinator: str | None = None,
 ) -> tuple[list[Row], int]:
     """One page of tiles and how many match, for a numbered pager."""
     await _contest(db, evaluation_id)
@@ -187,6 +188,17 @@ async def list_tiles(
     stmt = select(tiles)
     if kind is not None:
         stmt = stmt.where(tiles.c.kind == kind)
+    if coordinator is not None:
+        # Loose pages have no student yet, so no coordinator: they drop out.
+        stmt = stmt.where(
+            tiles.c.student_id.in_(
+                select(Student.id).where(
+                    Student.coordinator.is_(None)
+                    if coordinator == ""
+                    else Student.coordinator == coordinator
+                )
+            )
+        )
     if q:
         pattern = _like(q.strip())
         stmt = stmt.where(

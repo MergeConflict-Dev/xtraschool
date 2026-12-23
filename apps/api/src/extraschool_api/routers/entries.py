@@ -198,11 +198,22 @@ async def list_entries(
     kind: Annotated[service.Kind | None, Query(description="Only this kind of tile.")] = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
     sort: service.Sort = "newest",
+    coordinator: Annotated[
+        str | None,
+        Query(max_length=200, description="Empty for students with no coordinator."),
+    ] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=service.MAX_PAGE_SIZE)] = service.DEFAULT_PAGE_SIZE,
 ) -> Page[TileOut]:
     rows, total = await service.list_tiles(
-        session, evaluation_id, kind=kind, q=q, sort=sort, page=page, page_size=page_size
+        session,
+        evaluation_id,
+        kind=kind,
+        q=q,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+        coordinator=coordinator,
     )
     thumbs = await service.sign(store, [row.thumb_key for row in rows])
     return Page[TileOut](

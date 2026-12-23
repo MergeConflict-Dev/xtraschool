@@ -404,6 +404,14 @@
   font-weight: 700;
 }
 
+/* Why a marked row has no Re-evaluate or Remove. */
+.es-evalTable__decided {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
 /* The states, as a dot and a word like the Students screen's sheets. */
 .es-stuSheet[data-tone='pending']::before {
   border: 2px solid var(--warn-dot);

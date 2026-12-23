@@ -26,6 +26,8 @@ export interface EntryQuery {
   section: string | null
   region: string | null
   school: string | null
+  /** A coordinator's name; '' is the students with none; null is everyone. */
+  coordinator: string | null
   sort: EntrySort
   page: number
   pageSize: number
@@ -69,6 +71,7 @@ export function useEntryScores(
         section: query.section,
         region: query.region,
         school: query.school,
+        coordinator: query.coordinator,
         sort: query.sort,
         page: query.page,
         pageSize: query.pageSize,

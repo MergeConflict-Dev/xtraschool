@@ -85,6 +85,10 @@ function someResults(overrides: Partial<ResultsOut> = {}): ResultsOut {
 function render(results: ResultsOut = someResults(), { roles = ['organiser'] } = {}) {
   signedInAs(aUser({ roles: roles as never }))
   vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({ data: CONTEST, meta: META })
+  vi.spyOn(api.evaluation, 'entryScoreOptions').mockResolvedValue({
+    data: { sections: [], regions: [], schools: [], coordinators: ['RAVI KUMAR', 'MEENA'] },
+    meta: META,
+  })
   const get = vi
     .spyOn(api.evaluation, 'getResults')
     .mockResolvedValue({ data: results, meta: META })
@@ -191,6 +195,62 @@ describe('results (PT-027)', () => {
     render(someResults(), { roles: ['viewer'] })
     expect(await screen.findByRole('table')).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Export Excel' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /result PDF/ })).toBeNull()
+  })
+
+  it('is called the Analytical report', async () => {
+    render()
+    expect(await screen.findByRole('heading', { name: 'Analytical report' })).toBeVisible()
+  })
+
+  it('narrows to one coordinator', async () => {
+    const get = render()
+    await userEvent.setup().selectOptions(await screen.findByLabelText('Coordinator'), 'MEENA')
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ coordinator: 'MEENA' })),
+    )
+  })
+
+  it("downloads one student's result as a PDF, from the row and from the panel", async () => {
+    vi.spyOn(api.evaluation, 'getEntry').mockReturnValue(new Promise(() => {}) as never)
+    vi.spyOn(api.evaluation, 'getReview').mockReturnValue(new Promise(() => {}) as never)
+    const fetchPdf = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      Promise.resolve(
+        new Response('%PDF-1.4', {
+          status: 200,
+          headers: {
+            'content-type': 'application/pdf',
+            'content-disposition': "attachment; filename*=UTF-8''ADW1002%20NILA%20S%20result.pdf",
+          },
+        }),
+      ),
+    )
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:result'), revokeObjectURL: vi.fn() })
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    render()
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole('button', { name: 'Download the result PDF of NILA S' }),
+    )
+    await waitFor(() => expect(clicked).toHaveBeenCalledTimes(1))
+    expect(fetchPdf).toHaveBeenLastCalledWith(
+      '/api/evaluations/e-1/results/en-1/pdf?rank_by=class',
+      {
+        credentials: 'same-origin',
+      },
+    )
+    expect((clicked.mock.contexts[0] as HTMLAnchorElement).download).toBe(
+      'ADW1002 NILA S result.pdf',
+    )
+    // The row's button does not open the panel.
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await user.click(screen.getByRole('row', { name: 'NILA S, rank 1 in Class I' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Download the result PDF of NILA S' }),
+    )
+    await waitFor(() => expect(clicked).toHaveBeenCalledTimes(2))
   })
 
   it('sends you to Setup when there are no papers', async () => {

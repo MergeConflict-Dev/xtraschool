@@ -224,6 +224,10 @@ async def human_check_queue(
     sort: service.Sort = "score",
     folder: FolderQuery = None,
     run: uuid.UUID | None = None,
+    coordinator: Annotated[
+        str | None,
+        Query(max_length=200, description="Empty for students with no coordinator."),
+    ] = None,
     page: Annotated[int, Query(ge=1)] = 1,
 ) -> Page[CardOut]:
     cards, total = await service.queue(
@@ -235,6 +239,7 @@ async def human_check_queue(
         sort=sort,
         folder_id=folder,
         run_id=run,
+        coordinator=coordinator,
         page=page,
     )
     return Page[CardOut](

@@ -1,5 +1,5 @@
 import { SlideOver } from '@extraschool/ui'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 
 import { errorMessage } from '../api/client'
@@ -30,7 +30,7 @@ export interface DetailRow {
 }
 
 /**
- * One student's sheet and final marks, opened from Results or the merged
+ * One student's sheet and final marks, opened from the Analytical report or the merged
  * report: the scan, the AI's note, AI and final marks, the reason, the
  * history, and a way into the human check.
  */
@@ -39,11 +39,14 @@ export function ResultDetail({
   row,
   outOf,
   onClose,
+  actions,
 }: {
   evaluationId: string
   row: DetailRow | null
   outOf: number
   onClose: () => void
+  /** More buttons for the footer, before the way into the human check. */
+  actions?: ReactNode
 }) {
   const entryId = row?.entry_id ?? null
   const entry = useEntry(evaluationId, entryId)
@@ -67,12 +70,15 @@ export function ResultDetail({
       }
       footer={
         row ? (
-          <Link
-            className="es-btn"
-            to={`/evaluations/${evaluationId}/human-check?entry=${row.entry_id}`}
-          >
-            Open in human check
-          </Link>
+          <>
+            {actions}
+            <Link
+              className="es-btn"
+              to={`/evaluations/${evaluationId}/human-check?entry=${row.entry_id}`}
+            >
+              Open in human check
+            </Link>
+          </>
         ) : undefined
       }
     >

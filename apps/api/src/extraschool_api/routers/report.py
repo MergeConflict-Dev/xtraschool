@@ -43,6 +43,10 @@ def filters(
     state: Annotated[str | None, Query(max_length=120)] = None,
     klass: Annotated[int | None, Query(alias="class", ge=-3, le=12)] = None,
     school: Annotated[str | None, Query(max_length=200)] = None,
+    coordinator: Annotated[
+        str | None,
+        Query(max_length=200, description="Empty for students with no coordinator."),
+    ] = None,
     status: service.Status | None = None,
     flag: Annotated[str | None, Query(max_length=40)] = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
@@ -54,6 +58,7 @@ def filters(
         state=state or None,
         class_key=klass,
         school=school or None,
+        coordinator=coordinator,
         status=status,
         flag=flag or None,
         q=q or None,
@@ -77,6 +82,8 @@ def describe(f: service.Filters) -> str:
         parts.append(f"Class: {class_label(f.class_key)}")
     if f.school:
         parts.append(f"School: {f.school}")
+    if f.coordinator is not None:
+        parts.append(f"Coordinator: {f.coordinator or 'none'}")
     if f.status:
         parts.append(f"Status: {STATUS_WORDS[f.status]}")
     if f.flag:
@@ -108,6 +115,8 @@ class OptionsOut(BaseModel):
     classes: list[ClassOptionOut]
     schools: list[str]
     flags: list[str]
+    #: Empty string for students with no coordinator.
+    coordinators: list[str]
 
 
 class ReportRowOut(BaseModel):
@@ -166,6 +175,7 @@ async def get_report(
                 classes=[ClassOptionOut(key=k, label=lbl) for k, lbl in found.options.classes],
                 schools=found.options.schools,
                 flags=found.options.flags,
+                coordinators=found.options.coordinators,
             ),
             rows=[ReportRowOut(**row.__dict__) for row in found.rows],
             total=found.total,

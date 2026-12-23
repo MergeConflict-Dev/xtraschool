@@ -249,6 +249,6 @@ describe('StepStrip', () => {
         onStepClick={onStepClick}
       />,
     )
-    expect(screen.getByRole('button', { name: /Results/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Analytical report/ })).toBeDisabled()
   })
 })

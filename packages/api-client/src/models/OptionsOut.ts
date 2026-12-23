@@ -5,6 +5,7 @@
 import type { ClassOptionOut } from './ClassOptionOut';
 export type OptionsOut = {
   classes: Array<ClassOptionOut>;
+  coordinators: Array<string>;
   flags: Array<string>;
   schools: Array<string>;
   states: Array<string>;

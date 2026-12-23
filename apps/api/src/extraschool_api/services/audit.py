@@ -74,6 +74,7 @@ CONTEST_ACTIONS: dict[str, str] = {
     "marks.confirmed_in_bulk": "Remaining marks confirmed",
     "export.students": "Students downloaded",
     "export.results": "Results downloaded",
+    "export.result": "A student's result downloaded",
     "export.report": "Merged report downloaded",
     "spellbee.scopes_changed": "Spell Bee scopes changed",
 }

@@ -15,6 +15,7 @@ import {
   type EntrySort,
   type Kind,
 } from './useEntries'
+import { useEntryOptions } from './useEvaluate'
 import { RECONCILE_KEY } from './useReconcile'
 
 const N = new Intl.NumberFormat('en-IN')
@@ -35,6 +36,9 @@ function openedOf(tile: TileOut): Opened {
     id: tile.id,
   }
 }
+
+/** The coordinator select's "everyone" value: "" already means "no coordinator". */
+const EVERYONE = '\u0000'
 
 const keyOf = (tile: TileOut) => `${tile.kind}-${tile.id}`
 
@@ -116,6 +120,7 @@ export function EntryGrid({
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState<readonly TileOut[] | null>(null)
   const remove = useRemoveTiles(evaluationId)
+  const coordinators = useEntryOptions(evaluationId).data?.data.coordinators ?? []
 
   const selected = rows.filter((tile) => ticked.has(keyOf(tile)))
   const allTicked = rows.length > 0 && selected.length === rows.length
@@ -181,6 +186,25 @@ export function EntryGrid({
               placeholder="Search by name, reg no or school"
             />
           </div>
+          {coordinators.length > 1 && (
+            <label className="es-entryBar__sort">
+              <span className="es-sr-only">Coordinator</span>
+              <select
+                value={filters.coordinator ?? EVERYONE}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setFilter({ coordinator: value === EVERYONE ? null : value })
+                }}
+              >
+                <option value={EVERYONE}>All coordinators</option>
+                {coordinators.map((c) => (
+                  <option key={c || 'none'} value={c}>
+                    {c || 'No coordinator'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="es-entryBar__sort">
             <span className="es-sr-only">Sort</span>
             <select

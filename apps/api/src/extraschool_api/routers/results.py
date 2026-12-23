@@ -2,6 +2,7 @@
 
 GET /evaluations/{id}/results        one paper's ranked marks, a page at a time
 GET /evaluations/{id}/results.xlsx   every paper, a sheet each
+GET /evaluations/{id}/results/{entry}/pdf   one student's result, to print
 
 `?paper=` picks the paper (the first with marks when left out), `?rank_by=`
 ranks within each class (the default), each state or the whole paper, and
@@ -23,7 +24,7 @@ from extraschool_api.api.envelope import Envelope, envelope
 from extraschool_api.db import SessionDep
 from extraschool_api.routers.report import ClassOptionOut
 from extraschool_api.security.permissions import Permission
-from extraschool_api.services import audit
+from extraschool_api.services import audit, result_pdf
 from extraschool_api.services import results as service
 
 router = APIRouter(prefix="/evaluations/{evaluation_id}", tags=["evaluation"])
@@ -98,6 +99,10 @@ async def get_results(
     klass: Annotated[
         int | None, Query(alias="class", ge=-3, le=12, description="10 is Class X, -2 is LKG.")
     ] = None,
+    coordinator: Annotated[
+        str | None,
+        Query(max_length=200, description="Empty for students with no coordinator."),
+    ] = None,
     sort: Annotated[
         str,
         Query(
@@ -116,6 +121,7 @@ async def get_results(
         folder_id=folder,
         q=q,
         klass=klass,
+        coordinator=coordinator,
         sort=sort,
         direction=direction,
         page=page,
@@ -167,5 +173,30 @@ async def results_xlsx(
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
+    )
+
+
+@router.get(
+    "/results/{entry_id}/pdf",
+    summary="One student's result as a PDF",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def result_as_pdf(
+    evaluation_id: uuid.UUID,
+    entry_id: uuid.UUID,
+    session: SessionDep,
+    principal: ExportDep,
+    rank_by: service.RankBy = "class",
+) -> Response:
+    name, data = await result_pdf.result_pdf(
+        session, evaluation_id, entry_id, rank_by=rank_by, by=principal.user.name
+    )
+    audit.note(session, "export.result", evaluation_id=evaluation_id, target=name, format="pdf")
+    await session.commit()
+    return Response(
+        data,
+        media_type="application/pdf",
         headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"},
     )

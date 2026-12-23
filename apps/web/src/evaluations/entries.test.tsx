@@ -211,6 +211,10 @@ function render({
   })
   vi.spyOn(api.evaluation, 'getEntry').mockResolvedValue({ data: ENTRY, meta: META })
   vi.spyOn(api.evaluation, 'getSheet').mockResolvedValue({ data: LOOSE, meta: META })
+  vi.spyOn(api.evaluation, 'entryScoreOptions').mockResolvedValue({
+    data: { sections: [], regions: [], schools: [], coordinators: ['RAVI KUMAR', ''] },
+    meta: META,
+  })
   renderApp(
     <Routes>
       <Route element={<RequireAuth />}>
@@ -349,6 +353,18 @@ describe('entries (PT-014)', () => {
     await waitFor(() =>
       expect(listEntries).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'unknown', page: 1, pageSize: 24 }),
+      ),
+    )
+  })
+
+  it('narrows to the students with no coordinator', async () => {
+    const { listEntries } = render()
+    await userEvent
+      .setup()
+      .selectOptions(await screen.findByLabelText('Coordinator'), 'No coordinator')
+    await waitFor(() =>
+      expect(listEntries).toHaveBeenLastCalledWith(
+        expect.objectContaining({ coordinator: '', page: 1 }),
       ),
     )
   })

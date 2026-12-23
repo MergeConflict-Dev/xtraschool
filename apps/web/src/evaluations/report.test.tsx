@@ -67,6 +67,7 @@ function aReport(overrides: Partial<ReportOut> = {}): ReportOut {
       ],
       schools: ['ACHYUTA PUBLIC SCHOOL'],
       flags: ['incomplete'],
+      coordinators: ['RAVI KUMAR'],
     },
     rows: [
       aRow({}),
@@ -181,6 +182,18 @@ describe('merged report (PT-032)', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Class VII' }))
     await waitFor(() =>
       expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ _class: null, topN: 3 })),
+    )
+  })
+
+  it('filters by coordinator, and the export says so', async () => {
+    const get = render(aReport(), { route: '?coordinator=RAVI%20KUMAR' })
+    await waitFor(() =>
+      expect(get).toHaveBeenLastCalledWith(expect.objectContaining({ coordinator: 'RAVI KUMAR' })),
+    )
+    expect(await screen.findByRole('button', { name: 'Remove RAVI KUMAR' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Export Excel' })).toHaveAttribute(
+      'href',
+      '/api/evaluations/e-1/report.xlsx?coordinator=RAVI+KUMAR',
     )
   })
 

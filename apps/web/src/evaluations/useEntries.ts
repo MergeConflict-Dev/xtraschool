@@ -38,6 +38,8 @@ export type EntrySort = (typeof ENTRY_SORTS)[number]['value']
 export interface EntryFilters {
   kind: Kind | null
   q: string
+  /** A coordinator's name; '' is the students with none; null is everyone. */
+  coordinator: string | null
   sort: EntrySort
   page: number
 }
@@ -53,6 +55,7 @@ export function useEntryFilters() {
   const filters: EntryFilters = {
     kind: (KINDS as readonly string[]).includes(kind ?? '') ? (kind as Kind) : null,
     q: params.get('q') ?? '',
+    coordinator: params.get('coordinator'),
     sort: ENTRY_SORTS.some((s) => s.value === sort) ? (sort as EntrySort) : 'newest',
     page: Math.max(1, Number(params.get('page') ?? '1') || 1),
   }
@@ -68,7 +71,8 @@ export function useEntryFilters() {
           for (const [key, value] of Object.entries(merged)) {
             const empty =
               value === null ||
-              value === '' ||
+              // "" is a real choice for the coordinator: the students with none.
+              (value === '' && key !== 'coordinator') ||
               (key === 'page' && value === 1) ||
               (key === 'sort' && value === 'newest')
             if (empty) next.delete(key)
@@ -100,6 +104,7 @@ export function useEntries(evaluationId: string, filters: EntryFilters, live = f
         sort: filters.sort,
         ...(filters.kind ? { kind: filters.kind } : {}),
         ...(filters.q ? { q: filters.q } : {}),
+        ...(filters.coordinator !== null ? { coordinator: filters.coordinator } : {}),
       }),
     placeholderData: (previous) => previous,
     refetchInterval: live ? 3000 : RESIGN_MS,

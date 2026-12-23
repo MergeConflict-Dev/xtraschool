@@ -199,6 +199,8 @@ class EntryScoreOut(BaseModel):
     marked_version: int | None
     #: Decided on in Human check, so its marks cannot be removed here.
     checked: bool
+    #: That decision: accepted, changed, flagged or confirmed.
+    decision: str | None = None
 
 
 class SectionOut(BaseModel):
@@ -211,6 +213,8 @@ class EntryOptionsOut(BaseModel):
     #: The states the students come from.
     regions: list[str]
     schools: list[str]
+    #: Empty string for students with no coordinator.
+    coordinators: list[str]
 
 
 class RemoveMarksIn(BaseModel):
@@ -368,6 +372,10 @@ async def list_entry_scores(
     section: uuid.UUID | None = None,
     region: Annotated[str | None, Query(max_length=100)] = None,
     school: Annotated[str | None, Query(max_length=300)] = None,
+    coordinator: Annotated[
+        str | None,
+        Query(max_length=200, description="Empty for students with no coordinator."),
+    ] = None,
     sort: service.Sort = "name",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=max(service.PAGE_SIZES))] = service.PAGE_SIZE,
@@ -381,6 +389,7 @@ async def list_entry_scores(
         section=section,
         region=region,
         school=school,
+        coordinator=coordinator,
         sort=sort,
         page=page,
         page_size=page_size,
@@ -401,6 +410,7 @@ async def list_entry_scores(
                 flags=r.flags,
                 marked_version=r.marked_version,
                 checked=r.checked,
+                decision=r.decision,
             )
             for r in rows
         ],
@@ -455,6 +465,7 @@ async def entry_score_options(
             sections=[SectionOut(rubric_id=s.rubric_id, name=s.name) for s in found.sections],
             regions=found.regions,
             schools=found.schools,
+            coordinators=found.coordinators,
         ),
         _rid(request),
     )

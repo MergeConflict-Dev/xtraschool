@@ -1078,6 +1078,8 @@ class EntryRow:
     marked_version: int | None
     #: Someone decided on its marks on Human check, so Remove refuses it.
     checked: bool
+    #: The latest decision on Human check: accepted, changed, flagged or confirmed.
+    decision: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1093,6 +1095,8 @@ class EntryOptions:
     sections: list[Section]
     regions: list[str]
     schools: list[str]
+    #: "" last when some students have no coordinator.
+    coordinators: list[str] = field(default_factory=list)
 
 
 async def entry_options(db: AsyncSession, evaluation_id: uuid.UUID) -> EntryOptions:
@@ -1103,7 +1107,7 @@ async def entry_options(db: AsyncSession, evaluation_id: uuid.UUID) -> EntryOpti
         seen.setdefault(paper.rubric_id, paper.name)
     rows = (
         await db.execute(
-            select(Student.state, Student.school)
+            select(Student.state, Student.school, Student.coordinator)
             .join(Entry, Entry.student_id == Student.id)
             .where(Entry.evaluation_id == evaluation_id)
             .distinct()
@@ -1116,6 +1120,8 @@ async def entry_options(db: AsyncSession, evaluation_id: uuid.UUID) -> EntryOpti
         ],
         regions=sorted({row.state for row in rows if row.state}),
         schools=sorted({row.school for row in rows if row.school}),
+        coordinators=sorted({row.coordinator for row in rows if row.coordinator})
+        + ([""] if any(not row.coordinator for row in rows) else []),
     )
 
 
@@ -1151,6 +1157,7 @@ async def entries(
     section: uuid.UUID | None = None,
     region: str | None = None,
     school: str | None = None,
+    coordinator: str | None = None,
     sort: Sort = "name",
     page: int = 1,
     page_size: int = PAGE_SIZE,
@@ -1188,6 +1195,8 @@ async def entries(
         statement = statement.where(Student.state == region)
     if school:
         statement = statement.where(Student.school == school)
+    if coordinator is not None:
+        statement = statement.where(by_coordinator(Student.coordinator, coordinator))
     if q and q.strip():
         needle = f"%{q.strip()}%"
         statement = statement.where(
@@ -1208,7 +1217,7 @@ async def entries(
 
     ids = [row.entry_id for row in rows]
     results: dict[uuid.UUID, list[tuple[AiResult, int]]] = {}
-    checked: set[uuid.UUID] = set()
+    decided: dict[uuid.UUID, str] = {}
     if ids:
         found = await db.execute(
             select(AiResult, RubricVersion.version)
@@ -1218,9 +1227,13 @@ async def entries(
         )
         for result, version in found.all():
             results.setdefault(result.entry_id, []).append((result, version))
-        checked = set(
-            await db.scalars(select(MarkReview.entry_id).where(MarkReview.entry_id.in_(ids)))
-        )
+        # In decision order, so the latest one is what is left.
+        for entry_id, action in await db.execute(
+            select(MarkReview.entry_id, MarkReview.action)
+            .where(MarkReview.entry_id.in_(ids))
+            .order_by(MarkReview.seq)
+        ):
+            decided[entry_id] = action
 
     out = []
     for row in rows:
@@ -1246,7 +1259,8 @@ async def entries(
                 total=chosen[0].total if chosen else None,
                 flags=list(chosen[0].flags) if chosen else [],
                 marked_version=chosen[1] if chosen else None,
-                checked=row.entry_id in checked,
+                checked=row.entry_id in decided,
+                decision=decided.get(row.entry_id),
             )
         )
     return out, total
@@ -1293,6 +1307,11 @@ async def remove_marks(
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def by_coordinator(column: Any, coordinator: str) -> Any:
+    """The filter for one coordinator's students; "" is those with none."""
+    return column.is_(None) if coordinator == "" else column == coordinator
 
 
 async def _contest(db: AsyncSession, evaluation_id: uuid.UUID) -> Evaluation:

@@ -138,6 +138,10 @@ function render(
   signedInAs(aUser({ roles: roles as never }))
   vi.spyOn(api.evaluation, 'getEvaluation').mockResolvedValue({ data: CONTEST, meta: META })
   vi.spyOn(api.evaluation, 'humanCheckSummary').mockResolvedValue({ data: summary, meta: META })
+  vi.spyOn(api.evaluation, 'entryScoreOptions').mockResolvedValue({
+    data: { sections: [], regions: [], schools: [], coordinators: ['RAVI KUMAR', ''] },
+    meta: META,
+  })
   vi.spyOn(api.evaluation, 'humanCheckQueue').mockResolvedValue({
     data: cards,
     meta: { ...META, next_cursor: null, has_more: false, total: cards.length },
@@ -170,6 +174,17 @@ describe('human check (PT-025)', () => {
     expect(screen.getByText('7% checked')).toBeVisible()
     expect(screen.getByText(/of 1$/)).toHaveTextContent('1 of 1')
     expect(await screen.findByRole('img', { name: 'Sheet 1 of DHANISH A' })).toBeVisible()
+  })
+
+  it('narrows the queue to one coordinator', async () => {
+    render()
+    const queue = vi.spyOn(api.evaluation, 'humanCheckQueue')
+    await userEvent.setup().selectOptions(await screen.findByLabelText('Coordinator'), 'RAVI KUMAR')
+    await waitFor(() =>
+      expect(queue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ coordinator: 'RAVI KUMAR', page: 1 }),
+      ),
+    )
   })
 
   it('accepts the AI marks', async () => {

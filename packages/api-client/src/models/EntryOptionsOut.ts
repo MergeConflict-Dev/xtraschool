@@ -4,6 +4,7 @@
 /* eslint-disable */
 import type { SectionOut } from './SectionOut';
 export type EntryOptionsOut = {
+  coordinators: Array<string>;
   regions: Array<string>;
   schools: Array<string>;
   sections: Array<SectionOut>;

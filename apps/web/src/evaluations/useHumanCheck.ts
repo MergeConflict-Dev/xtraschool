@@ -20,6 +20,8 @@ export interface QueueQuery {
   page: number
   /** One batch (marking run) only: Evaluate's "Check this batch". */
   run: string | null
+  /** A coordinator's name; '' is the students with none; null is everyone. */
+  coordinator: string | null
 }
 
 export function useHumanCheck(evaluationId: string) {
@@ -29,11 +31,34 @@ export function useHumanCheck(evaluationId: string) {
   })
 }
 
-export function useQueue(evaluationId: string, { show, why, q, sort, page, run }: QueueQuery) {
+export function useQueue(
+  evaluationId: string,
+  { show, why, q, sort, page, run, coordinator }: QueueQuery,
+) {
   return useQuery({
-    queryKey: [...HUMAN_CHECK_KEY, evaluationId, 'queue', show, why, q, sort, page, run],
+    queryKey: [
+      ...HUMAN_CHECK_KEY,
+      evaluationId,
+      'queue',
+      show,
+      why,
+      q,
+      sort,
+      page,
+      run,
+      coordinator,
+    ],
     queryFn: () =>
-      api.evaluation.humanCheckQueue({ evaluationId, show, why, q: q || null, sort, page, run }),
+      api.evaluation.humanCheckQueue({
+        evaluationId,
+        show,
+        why,
+        q: q || null,
+        sort,
+        page,
+        run,
+        coordinator,
+      }),
     placeholderData: keepPreviousData,
   })
 }
