@@ -4237,7 +4237,7 @@ a.es-reconcile__figure:hover {
 }
 
 .es-results__summary {
-  margin-bottom: 12px;
+  margin: 16px 4px 14px;
 }
 
 .es-results__summary p {
@@ -4267,6 +4267,31 @@ a.es-reconcile__figure:hover {
 .es-results__table th,
 .es-results__table td {
   white-space: nowrap;
+}
+
+/* The table and the pager line up with the card's heading, not its edge. */
+.es-results .es-runs th:first-child,
+.es-results .es-runs td:first-child,
+.es-report .es-runs th:first-child,
+.es-report .es-runs td:first-child {
+  padding-left: 16px;
+}
+
+.es-results .es-runs th:last-child,
+.es-results .es-runs td:last-child,
+.es-report .es-runs th:last-child,
+.es-report .es-runs td:last-child {
+  padding-right: 16px;
+}
+
+.es-results .es-pager,
+.es-report .es-pager {
+  padding: 12px 16px;
+}
+
+.es-results__table td.es-results__pdf {
+  width: 1%;
+  text-align: right;
 }
 
 /* Every header sits on the bottom line, so a two-line criterion name and a
@@ -4422,7 +4447,7 @@ a.es-reconcile__figure:hover {
 }
 
 .es-report__showing {
-  margin-bottom: 12px;
+  margin: 18px 4px 14px;
 }
 
 .es-report__showing p {

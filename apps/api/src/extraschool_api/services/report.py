@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import io
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -64,6 +64,8 @@ class Filters:
     state: str | None = None
     class_key: int | None = None
     school: str | None = None
+    #: "" means the students with no coordinator.
+    coordinator: str | None = None
     status: Status | None = None
     #: An AI flag ("incomplete"), or "any" for a sheet with any flag.
     flag: str | None = None
@@ -116,6 +118,8 @@ class Options:
     classes: list[tuple[int, str]]
     schools: list[str]
     flags: list[str]
+    #: "" last when some students have no coordinator.
+    coordinators: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -158,6 +162,7 @@ async def _base(db: AsyncSession, evaluation_id: uuid.UUID, folder_id: uuid.UUID
             Student.class_label,
             Student.school,
             Student.state.label("region"),
+            Student.coordinator,
             klass.label("class_key"),
             paper.label("paper"),
             out_of.label("out_of"),
@@ -192,6 +197,8 @@ def _filtered(base: Any, filters: Filters) -> Any:
         statement = statement.where(base.c.class_key == filters.class_key)
     if filters.school:
         statement = statement.where(base.c.school == filters.school)
+    if filters.coordinator is not None:
+        statement = statement.where(runs.by_coordinator(base.c.coordinator, filters.coordinator))
     if filters.status:
         statement = statement.where(base.c.status == filters.status)
     if filters.flag == "any":
@@ -350,6 +357,7 @@ async def report(
     flags = (
         await db.scalars(select(func.jsonb_array_elements_text(base.c.ai_flags)).distinct())
     ).all()
+    coordinators = (await db.scalars(select(base.c.coordinator).distinct())).all()
 
     papers = await runs._papers_by_grade(db, evaluation_id)
     folder = await runs._folder(db, evaluation_id, filters.folder_id)
@@ -364,6 +372,8 @@ async def report(
             classes=[(int(key), class_label(int(key))) for key in keys],
             schools=[s for s in schools if s],
             flags=sorted(flags),
+            coordinators=sorted(c for c in coordinators if c)
+            + ([""] if any(not c for c in coordinators) else []),
         ),
         rows=[_row(row) for row in rows],
         total=count,

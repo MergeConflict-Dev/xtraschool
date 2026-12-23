@@ -717,9 +717,21 @@ const FIRST: EntryQuery = {
   section: null,
   region: null,
   school: null,
+  coordinator: null,
   sort: 'name',
   page: 1,
   pageSize: 25,
+}
+
+/** The coordinator select's "everyone" value: "" already means "no coordinator". */
+const EVERYONE = '\u0000'
+
+/** What a person did on Human check, said under the row's state. */
+const DECIDED: Record<string, string> = {
+  accepted: 'Accepted on Human check',
+  changed: 'Changed on Human check',
+  flagged: 'Flagged on Human check',
+  confirmed: 'Confirmed on Human check',
 }
 
 /** Marked, and not yet decided on in Human check: its marks may be removed. */
@@ -771,7 +783,11 @@ function CheckAStudent({
   const onSort = (key: string) =>
     set({ sort: entrySort(nextSort(sort, key, key === 'marks' ? 'desc' : 'asc')) })
   const filtered =
-    query.q !== '' || query.section !== null || query.region !== null || query.school !== null
+    query.q !== '' ||
+    query.section !== null ||
+    query.region !== null ||
+    query.school !== null ||
+    query.coordinator !== null
 
   const tickable = mayRun ? rows.filter(removable) : []
   const allTicked = tickable.length > 0 && tickable.every((row) => selected.has(row.entry_id))
@@ -885,6 +901,11 @@ function CheckAStudent({
   const onlyName = going === 1 ? [...(confirming?.values() ?? [])][0] : undefined
   const stateOptions = (options?.regions ?? []).map((s): [string, string] => [s, s])
   const schoolOptions = (options?.schools ?? []).map((s): [string, string] => [s, s])
+  // "" is "no coordinator", so "everyone" needs a value of its own.
+  const coordinatorOptions = (options?.coordinators ?? []).map((c): [string, string] => [
+    c,
+    c || 'No coordinator',
+  ])
   const sectionOptions = (options?.sections ?? []).map((s): [string, string] => [
     s.rubric_id,
     s.name,
@@ -944,6 +965,14 @@ function CheckAStudent({
           onChange={(value) => set({ school: value || null })}
           options={[['', 'All schools'], ...schoolOptions]}
         />
+        {coordinatorOptions.length > 1 && (
+          <Choose
+            label="Coordinator"
+            value={query.coordinator ?? EVERYONE}
+            onChange={(value) => set({ coordinator: value === EVERYONE ? null : value })}
+            options={[[EVERYONE, 'All coordinators'], ...coordinatorOptions]}
+          />
+        )}
       </div>
 
       {mayRun && selected.size > 0 && (
@@ -1083,6 +1112,14 @@ function CheckAStudent({
                           {FLAGS[flag] ?? flag}
                         </span>
                       ))}
+                      {row.checked && (
+                        <span
+                          className="es-evalTable__decided"
+                          title="A person decided on these marks, so Re-evaluate and Remove are off. Change them on Human check."
+                        >
+                          {DECIDED[row.decision ?? ''] ?? 'Checked on Human check'}
+                        </span>
+                      )}
                     </td>
                     <td className="es-evalTable__n">
                       {row.total === null ? (

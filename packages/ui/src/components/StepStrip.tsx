@@ -152,7 +152,7 @@ export const EVALUATION_STEPS = [
   'Reconcile',
   'Evaluate',
   'Human check',
-  'Results',
+  'Analytical report',
   'Merged report',
   'Audit',
 ] as const
@@ -167,7 +167,7 @@ export const EVALUATION_PHASES: readonly StepPhase[] = [
   { label: 'Prepare', keys: ['Overview', 'Setup', 'Students', 'QR codes'] },
   { label: 'Collect', keys: ['Entries', 'Reconcile'] },
   { label: 'Mark', keys: ['Evaluate', 'Human check'] },
-  { label: 'Publish', keys: ['Results', 'Merged report', 'Audit'] },
+  { label: 'Publish', keys: ['Analytical report', 'Merged report', 'Audit'] },
 ] satisfies readonly { label: string; keys: readonly EvaluationStep[] }[]
 
 /**

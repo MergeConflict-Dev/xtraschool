@@ -157,7 +157,8 @@
 }
 
 /* What to show, with its counts, is the long one: a row of its own. */
-.es-hc__selects > :first-child {
+.es-hc__selects > :first-child,
+.es-hc__selects > :nth-child(4) {
   grid-column: 1 / -1;
 }
 

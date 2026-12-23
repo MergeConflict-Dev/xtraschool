@@ -1,5 +1,6 @@
 import type { EvaluationOut, ResultRowOut, ResultsOut } from '@extraschool/api-client'
 import {
+  Button,
   Card,
   nextSort,
   Pager,
@@ -8,6 +9,7 @@ import {
   Select,
   SortHeader,
   type SortState,
+  toast,
 } from '@extraschool/ui'
 import { type ReactNode, useState } from 'react'
 import { Link, useParams } from 'react-router'
@@ -16,7 +18,13 @@ import { errorMessage } from '../api/client'
 import { useCurrentSession } from '../auth/session'
 import { ContestPage } from '../evaluations/ContestPage'
 import { ResultDetail } from '../evaluations/ResultDetail'
-import { type RankBy, resultsXlsxUrl, useResults } from '../evaluations/useResults'
+import { useEntryOptions } from '../evaluations/useEvaluate'
+import {
+  downloadResultPdf,
+  type RankBy,
+  resultsXlsxUrl,
+  useResults,
+} from '../evaluations/useResults'
 import { SearchBox } from '../filters/SearchBox'
 
 const N = new Intl.NumberFormat('en-IN')
@@ -55,8 +63,8 @@ export function EvaluationResults() {
   return (
     <ContestPage
       evaluationId={evaluationId}
-      step="Results"
-      title="Results"
+      step="Analytical report"
+      title="Analytical report"
       lede="The final marks, ranked. Equal marks share a rank."
       actions={
         mayExport ? (
@@ -66,23 +74,32 @@ export function EvaluationResults() {
         ) : undefined
       }
     >
-      {(contest) => <Body contest={contest} rankBy={rankBy} setRankBy={setRankBy} />}
+      {(contest) => (
+        <Body contest={contest} rankBy={rankBy} setRankBy={setRankBy} mayExport={mayExport} />
+      )}
     </ContestPage>
   )
 }
+
+/** The coordinator select's "everyone" value: "" already means "no coordinator". */
+const EVERYONE = '\u0000'
 
 function Body({
   contest,
   rankBy,
   setRankBy,
+  mayExport,
 }: {
   contest: EvaluationOut
   rankBy: RankBy
   setRankBy: (rankBy: RankBy) => void
+  mayExport: boolean
 }) {
   const [paper, setPaper] = useState<string | null>(null)
   const [q, setQ] = useState('')
   const [klass, setKlass] = useState<number | null>(null)
+  const [coordinator, setCoordinator] = useState<string | null>(null)
+  const coordinators = useEntryOptions(contest.id).data?.data.coordinators ?? []
   const [sort, setSort] = useState<SortState>(RANKED)
   const [page, setPage] = useState(1)
   const [opened, setOpened] = useState<ResultRowOut | null>(null)
@@ -91,6 +108,7 @@ function Body({
     rankBy,
     q,
     klass,
+    coordinator,
     sort: sort.key,
     dir: sort.direction,
     page,
@@ -138,6 +156,7 @@ function Body({
               onClick={() => {
                 setPaper(p.id)
                 setKlass(null)
+                setCoordinator(null)
                 setSort(RANKED)
                 setPage(1)
               }}
@@ -192,6 +211,25 @@ function Body({
                 ))}
               </Select>
             )}
+            {coordinators.length > 1 && (
+              <Select
+                label="Coordinator"
+                labelHidden
+                value={coordinator ?? EVERYONE}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setCoordinator(value === EVERYONE ? null : value)
+                  setPage(1)
+                }}
+              >
+                <option value={EVERYONE}>All coordinators</option>
+                {coordinators.map((c) => (
+                  <option key={c || 'none'} value={c}>
+                    {c || 'No coordinator'}
+                  </option>
+                ))}
+              </Select>
+            )}
             <div className="es-people__search">
               <SearchBox
                 value={q}
@@ -207,7 +245,9 @@ function Body({
 
         {data.rows.length === 0 ? (
           <p className="es-tiles__empty es-muted">
-            {q || klass !== null ? 'No student matches.' : 'Nothing on this paper is marked yet.'}
+            {q || klass !== null || coordinator !== null
+              ? 'No student matches.'
+              : 'Nothing on this paper is marked yet.'}
           </p>
         ) : (
           <div className="es-results__scroll">
@@ -246,6 +286,11 @@ function Body({
                   <SortHeader sortKey="status" sort={sort} onSort={onSort}>
                     Status
                   </SortHeader>
+                  {mayExport && (
+                    <th scope="col" className="es-results__pdfHead">
+                      <span className="es-sr-only">Result PDF</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -286,6 +331,17 @@ function Body({
                     <td>
                       <Pill tone={STATUS[row.status].tone}>{STATUS[row.status].label}</Pill>
                     </td>
+                    {mayExport && (
+                      <td className="es-results__pdf">
+                        <ResultPdf
+                          evaluationId={contest.id}
+                          entryId={row.entry_id}
+                          student={row.student}
+                          rankBy={rankBy}
+                          compact
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -309,8 +365,61 @@ function Body({
         row={opened ? { ...opened, rankText: `rank ${opened.rank} in ${opened.rank_in}` } : null}
         outOf={data.out_of}
         onClose={() => setOpened(null)}
+        actions={
+          mayExport && opened ? (
+            <ResultPdf
+              evaluationId={contest.id}
+              entryId={opened.entry_id}
+              student={opened.student}
+              rankBy={rankBy}
+            />
+          ) : undefined
+        }
       />
     </>
+  )
+}
+
+/** One student's result as a PDF: in the row (compact) and in the panel. */
+function ResultPdf({
+  evaluationId,
+  entryId,
+  student,
+  rankBy,
+  compact = false,
+}: {
+  evaluationId: string
+  entryId: string
+  student: string
+  rankBy: RankBy
+  compact?: boolean
+}) {
+  const [busy, setBusy] = useState(false)
+  const download = async () => {
+    setBusy(true)
+    try {
+      await downloadResultPdf(evaluationId, entryId, rankBy)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'The PDF could not be made.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button
+      variant="soft"
+      size={compact ? 'sm' : 'md'}
+      loading={busy}
+      aria-label={`Download the result PDF of ${student}`}
+      onClick={(event) => {
+        // In a row, a click would also open the panel.
+        event.stopPropagation()
+        void download()
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      {compact ? 'PDF' : 'Download PDF'}
+    </Button>
   )
 }
 

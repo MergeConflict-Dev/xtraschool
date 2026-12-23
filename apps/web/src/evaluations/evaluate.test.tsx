@@ -204,6 +204,7 @@ function render(
       sections: [{ rubric_id: 'rb-1', name: 'Classes I-III' }],
       regions: ['TAMIL NADU'],
       schools: ['ACHYUTA PUBLIC SCHOOL'],
+      coordinators: ['RAVI KUMAR', ''],
     },
     meta: META,
   })
@@ -518,6 +519,28 @@ describe('evaluate (PT-023)', () => {
     await waitFor(() => expect(one).toHaveBeenCalledWith({ evaluationId: 'e-1', entryId: 'en-2' }))
     await waitFor(() =>
       expect(success).toHaveBeenCalledWith('NILA S re-evaluated strictly: 4.5 → 3 / 10.'),
+    )
+  })
+
+  it('says why a checked student has no Re-evaluate or Remove', async () => {
+    render(anOverview(), {
+      rows: [{ ...MARKED, checked: true, decision: 'accepted' }],
+    })
+    const row = await screen.findByRole('row', { name: /NILA S/ })
+    expect(within(row).getByText('Accepted on Human check')).toBeVisible()
+    expect(within(row).queryByRole('button', { name: 'Re-evaluate' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: 'Remove' })).toBeNull()
+    expect(within(row).getByRole('checkbox')).toBeDisabled()
+  })
+
+  it('narrows to one coordinator, or to the students with none', async () => {
+    render(anOverview())
+    const list = vi.spyOn(api.evaluation, 'listEntryScores')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Coordinator' }))
+    await user.click(await screen.findByRole('option', { name: 'No coordinator' }))
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ coordinator: '' })),
     )
   })
 

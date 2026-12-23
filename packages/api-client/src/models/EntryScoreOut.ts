@@ -5,6 +5,7 @@
 export type EntryScoreOut = {
   checked: boolean;
   class_label: string;
+  decision?: (string | null);
   entry_id: string;
   flags: Array<string>;
   marked_version: (number | null);

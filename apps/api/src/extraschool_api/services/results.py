@@ -172,6 +172,7 @@ def _ranked(
             Student.class_label,
             Student.school,
             Student.state.label("region"),
+            Student.coordinator,
             klass.label("class_key"),
             AiResult.marks.label("ai_marks"),
             AiResult.total.label("ai_total"),
@@ -286,6 +287,8 @@ async def results(
     folder_id: uuid.UUID | None = None,
     q: str | None = None,
     klass: int | None = None,
+    coordinator: str | None = None,
+    entry_id: uuid.UUID | None = None,
     sort: str = "rank",
     direction: Direction = "asc",
     page: int = 1,
@@ -340,6 +343,15 @@ async def results(
         # A view of the ranked rows, not a re-rank: ranking within each state
         # and showing Class X still shows each child's rank in their state.
         statement = statement.where(ranked.c.class_key == klass)
+    if coordinator is not None:
+        # Empty means the students the master gave no coordinator.
+        statement = statement.where(
+            ranked.c.coordinator.is_(None)
+            if coordinator == ""
+            else ranked.c.coordinator == coordinator
+        )
+    if entry_id is not None:
+        statement = statement.where(ranked.c.entry_id == entry_id)
     count = int(await db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
     rows = (
         await db.execute(

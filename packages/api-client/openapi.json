@@ -1196,6 +1196,13 @@
       },
       "EntryOptionsOut": {
         "properties": {
+          "coordinators": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coordinators",
+            "type": "array"
+          },
           "regions": {
             "items": {
               "type": "string"
@@ -1221,7 +1228,8 @@
         "required": [
           "sections",
           "regions",
-          "schools"
+          "schools",
+          "coordinators"
         ],
         "title": "EntryOptionsOut",
         "type": "object"
@@ -1296,6 +1304,17 @@
           "class_label": {
             "title": "Class Label",
             "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
           },
           "entry_id": {
             "format": "uuid",
@@ -3825,6 +3844,13 @@
             "title": "Classes",
             "type": "array"
           },
+          "coordinators": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Coordinators",
+            "type": "array"
+          },
           "flags": {
             "items": {
               "type": "string"
@@ -3851,7 +3877,8 @@
           "states",
           "classes",
           "schools",
-          "flags"
+          "flags",
+          "coordinators"
         ],
         "title": "OptionsOut",
         "type": "object"
@@ -9351,6 +9378,25 @@
             }
           },
           {
+            "description": "Empty for students with no coordinator.",
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empty for students with no coordinator.",
+              "title": "Coordinator"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
             "required": false,
@@ -10139,6 +10185,25 @@
                 }
               ],
               "title": "School"
+            }
+          },
+          {
+            "description": "Empty for students with no coordinator.",
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empty for students with no coordinator.",
+              "title": "Coordinator"
             }
           },
           {
@@ -10951,6 +11016,25 @@
                 }
               ],
               "title": "Run"
+            }
+          },
+          {
+            "description": "Empty for students with no coordinator.",
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empty for students with no coordinator.",
+              "title": "Coordinator"
             }
           },
           {
@@ -11935,6 +12019,25 @@
             }
           },
           {
+            "description": "Empty for students with no coordinator.",
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empty for students with no coordinator.",
+              "title": "Coordinator"
+            }
+          },
+          {
             "in": "query",
             "name": "status",
             "required": false,
@@ -12138,6 +12241,25 @@
             }
           },
           {
+            "description": "Empty for students with no coordinator.",
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empty for students with no coordinator.",
+              "title": "Coordinator"
+            }
+          },
+          {
             "in": "query",
             "name": "status",
             "required": false,
@@ -12334,6 +12456,25 @@
                 }
               ],
               "title": "School"
+            }
+          },
+          {
+            "description": "Empty for students with no coordinator.",
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empty for students with no coordinator.",
+              "title": "Coordinator"
             }
           },
           {
@@ -12570,6 +12711,25 @@
             }
           },
           {
+            "description": "Empty for students with no coordinator.",
+            "in": "query",
+            "name": "coordinator",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Empty for students with no coordinator.",
+              "title": "Coordinator"
+            }
+          },
+          {
             "description": "rank, student, class, total, ai, status, or mark:<criterion key>.",
             "in": "query",
             "name": "sort",
@@ -12702,6 +12862,70 @@
           }
         },
         "summary": "Every paper's results as Excel",
+        "tags": [
+          "evaluation"
+        ]
+      }
+    },
+    "/api/evaluations/{evaluation_id}/results/{entry_id}/pdf": {
+      "get": {
+        "operationId": "result_as_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "evaluation_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Evaluation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rank_by",
+            "required": false,
+            "schema": {
+              "default": "class",
+              "enum": [
+                "class",
+                "state",
+                "overall"
+              ],
+              "title": "Rank By",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One student's result as a PDF",
         "tags": [
           "evaluation"
         ]

@@ -200,6 +200,7 @@ async def _marked(db: AsyncSession, evaluation_id: uuid.UUID, the_rule: HumanChe
             Student.class_label,
             Student.school,
             Student.state.label("region"),
+            Student.coordinator,
             klass.label("class_key"),
             AiResult.id.label("ai_result_id"),
             AiResult.total.label("ai_total"),
@@ -402,6 +403,7 @@ async def queue(
     sort: Sort = "score",
     folder_id: uuid.UUID | None = None,
     run_id: uuid.UUID | None = None,
+    coordinator: str | None = None,
     page: int = 1,
     page_size: int = PAGE_SIZE,
 ) -> tuple[list[Card], int]:
@@ -423,6 +425,8 @@ async def queue(
         )
     if show != "all":
         statement = statement.where(marked.c.status == show)
+    if coordinator is not None:
+        statement = statement.where(runs.by_coordinator(marked.c.coordinator, coordinator))
     if why is not None:
         statement = statement.where(
             {"top": marked.c.top, "ai_flag": marked.c.ai_flag, "sample": marked.c.sample}[why]

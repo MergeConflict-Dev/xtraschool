@@ -575,6 +575,7 @@ export class EvaluationService {
     kind,
     q,
     sort = 'newest',
+    coordinator,
     page = 1,
     pageSize = 24,
   }: {
@@ -585,6 +586,10 @@ export class EvaluationService {
     kind?: ('matched' | 'duplicate' | 'unknown' | 'no_code' | null),
     q?: (string | null),
     sort?: 'newest' | 'oldest' | 'name' | 'school',
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
     page?: number,
     pageSize?: number,
   }): CancelablePromise<Page_TileOut_> {
@@ -598,6 +603,7 @@ export class EvaluationService {
         'kind': kind,
         'q': q,
         'sort': sort,
+        'coordinator': coordinator,
         'page': page,
         'page_size': pageSize,
       },
@@ -898,6 +904,7 @@ export class EvaluationService {
     section,
     region,
     school,
+    coordinator,
     sort = 'name',
     page = 1,
     pageSize = 25,
@@ -909,6 +916,10 @@ export class EvaluationService {
     section?: (string | null),
     region?: (string | null),
     school?: (string | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
     sort?: 'name' | 'name_desc' | 'marks_desc' | 'marks_asc' | 'section' | 'section_desc' | 'state' | 'state_desc',
     page?: number,
     pageSize?: number,
@@ -926,6 +937,7 @@ export class EvaluationService {
         'section': section,
         'region': region,
         'school': school,
+        'coordinator': coordinator,
         'sort': sort,
         'page': page,
         'page_size': pageSize,
@@ -1249,6 +1261,7 @@ export class EvaluationService {
     sort = 'score',
     folder,
     run,
+    coordinator,
     page = 1,
   }: {
     evaluationId: string,
@@ -1258,6 +1271,10 @@ export class EvaluationService {
     sort?: 'score' | 'name' | 'school',
     folder?: (string | null),
     run?: (string | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
     page?: number,
   }): CancelablePromise<Page_CardOut_> {
     return this.httpRequest.request({
@@ -1273,6 +1290,7 @@ export class EvaluationService {
         'sort': sort,
         'folder': folder,
         'run': run,
+        'coordinator': coordinator,
         'page': page,
       },
       errors: {
@@ -1637,6 +1655,7 @@ export class EvaluationService {
     state,
     _class,
     school,
+    coordinator,
     status,
     flag,
     q,
@@ -1651,6 +1670,10 @@ export class EvaluationService {
     state?: (string | null),
     _class?: (number | null),
     school?: (string | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
     status?: ('changed' | 'accepted' | 'confirmed' | 'flagged' | 'ai_only' | null),
     flag?: (string | null),
     q?: (string | null),
@@ -1671,6 +1694,7 @@ export class EvaluationService {
         'state': state,
         'class': _class,
         'school': school,
+        'coordinator': coordinator,
         'status': status,
         'flag': flag,
         'q': q,
@@ -1693,6 +1717,7 @@ export class EvaluationService {
     state,
     _class,
     school,
+    coordinator,
     status,
     flag,
     q,
@@ -1704,6 +1729,10 @@ export class EvaluationService {
     state?: (string | null),
     _class?: (number | null),
     school?: (string | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
     status?: ('changed' | 'accepted' | 'confirmed' | 'flagged' | 'ai_only' | null),
     flag?: (string | null),
     q?: (string | null),
@@ -1721,6 +1750,7 @@ export class EvaluationService {
         'state': state,
         'class': _class,
         'school': school,
+        'coordinator': coordinator,
         'status': status,
         'flag': flag,
         'q': q,
@@ -1743,6 +1773,7 @@ export class EvaluationService {
     state,
     _class,
     school,
+    coordinator,
     status,
     flag,
     q,
@@ -1754,6 +1785,10 @@ export class EvaluationService {
     state?: (string | null),
     _class?: (number | null),
     school?: (string | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
     status?: ('changed' | 'accepted' | 'confirmed' | 'flagged' | 'ai_only' | null),
     flag?: (string | null),
     q?: (string | null),
@@ -1771,6 +1806,7 @@ export class EvaluationService {
         'state': state,
         'class': _class,
         'school': school,
+        'coordinator': coordinator,
         'status': status,
         'flag': flag,
         'q': q,
@@ -1795,6 +1831,7 @@ export class EvaluationService {
     folder,
     q,
     _class,
+    coordinator,
     sort = 'rank',
     dir = 'asc',
     page = 1,
@@ -1808,6 +1845,10 @@ export class EvaluationService {
      * 10 is Class X, -2 is LKG.
      */
     _class?: (number | null),
+    /**
+     * Empty for students with no coordinator.
+     */
+    coordinator?: (string | null),
     /**
      * rank, student, class, total, ai, status, or mark:<criterion key>.
      */
@@ -1827,6 +1868,7 @@ export class EvaluationService {
         'folder': folder,
         'q': q,
         'class': _class,
+        'coordinator': coordinator,
         'sort': sort,
         'dir': dir,
         'page': page,
@@ -1859,6 +1901,35 @@ export class EvaluationService {
       query: {
         'rank_by': rankBy,
         'folder': folder,
+      },
+      errors: {
+        422: `Validation Error`,
+      },
+    });
+  }
+  /**
+   * One student's result as a PDF
+   * @returns any Successful Response
+   * @throws ApiError
+   */
+  public resultAsPdf({
+    evaluationId,
+    entryId,
+    rankBy = 'class',
+  }: {
+    evaluationId: string,
+    entryId: string,
+    rankBy?: 'class' | 'state' | 'overall',
+  }): CancelablePromise<any> {
+    return this.httpRequest.request({
+      method: 'GET',
+      url: '/api/evaluations/{evaluation_id}/results/{entry_id}/pdf',
+      path: {
+        'evaluation_id': evaluationId,
+        'entry_id': entryId,
+      },
+      query: {
+        'rank_by': rankBy,
       },
       errors: {
         422: `Validation Error`,

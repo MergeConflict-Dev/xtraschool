@@ -371,6 +371,9 @@ function Kpis({ data }: { data: ReportOut }) {
   )
 }
 
+/** The coordinator select's value for "no coordinator": "" is "everyone". */
+const NO_COORDINATOR = '\u0000'
+
 function FilterBar({
   data,
   filters,
@@ -414,6 +417,29 @@ function FilterBar({
           ...options.schools.map((s) => ({ value: s, label: s })),
         ]}
       />
+      {options.coordinators.length > 0 && (
+        <SearchSelect
+          label="Coordinator"
+          value={
+            filters.coordinator === null
+              ? ''
+              : filters.coordinator === ''
+                ? NO_COORDINATOR
+                : filters.coordinator
+          }
+          onChange={(value) =>
+            set({ coordinator: value === '' ? null : value === NO_COORDINATOR ? '' : value })
+          }
+          searchPlaceholder="Search coordinators"
+          options={[
+            { value: '', label: 'All coordinators' },
+            ...options.coordinators.map((c) => ({
+              value: c || NO_COORDINATOR,
+              label: c || 'No coordinator',
+            })),
+          ]}
+        />
+      )}
       <Select
         label="Status"
         value={filters.status ?? ''}
@@ -503,6 +529,11 @@ function Showing({
     chips.push({ label: label ?? `Class ${filters.klass}`, clear: { klass: null } })
   }
   if (filters.school) chips.push({ label: filters.school, clear: { school: null } })
+  if (filters.coordinator !== null)
+    chips.push({
+      label: filters.coordinator || 'No coordinator',
+      clear: { coordinator: null },
+    })
   if (filters.status) chips.push({ label: STATUS[filters.status].label, clear: { status: null } })
   if (filters.flag)
     chips.push({
