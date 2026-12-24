@@ -272,11 +272,13 @@ class GeminiScorer:
     name: str = "gemini"
     _credentials: Any = field(default=None, repr=False)
 
-    #: Rough tokens for one page -- the image at `image_px` plus its share of
-    #: the instructions -- and for the reply. Only for the quote before a
-    #: run; what a sheet actually cost is counted from the reply.
-    TOKENS_IN_PER_PAGE = 1800
-    TOKENS_OUT_PER_PAGE = 700
+    #: Tokens for one page -- the image at `image_px` plus its share of the
+    #: instructions -- and for the reply, as staging measured them with
+    #: thinking off (Dec 2026). Only for the quote before a model has marked
+    #: anything; after that the quote is the measured cost, and what a sheet
+    #: actually cost is always counted from the reply.
+    TOKENS_IN_PER_PAGE = 1950
+    TOKENS_OUT_PER_PAGE = 230
 
     @property
     def price_per_page(self) -> Decimal:
