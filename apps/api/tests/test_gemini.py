@@ -268,8 +268,8 @@ class TestTheReply:
             scorer._post({})
 
     def test_the_quote_estimates_a_page_from_the_prices(self) -> None:
-        # 1,800 in at $1/M and 700 out at $4/M.
-        assert _scorer().price_per_page == Decimal("0.0046")
+        # 1,950 in at $1/M and 230 out at $4/M.
+        assert _scorer().price_per_page == Decimal("0.00287")
 
 
 class TestSettings:
@@ -334,7 +334,7 @@ class TestARun:
         try:
             # Before anything is marked: the estimate from the price sheet.
             found = (await client.get(f"/api/evaluations/{drawing.id}/evaluate")).json()["data"]
-            assert Decimal(found["pending"]["cost_usd"]) == Decimal("0.0092")
+            assert Decimal(found["pending"]["cost_usd"]) == Decimal("0.00574")
 
             response = await client.post(f"/api/evaluations/{drawing.id}/evaluate", json={})
             assert response.status_code == 201, response.text
