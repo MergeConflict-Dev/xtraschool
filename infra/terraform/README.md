@@ -3,6 +3,12 @@
 Everything in `asia-south1` (Mumbai), in a single project: **`xtraschool-513706`**
 (number `866045239944`, billing account `01D683-B82138-919BDF`).
 
+> **There is no staging environment any more.** It was destroyed in December
+> 2026, when every change started going straight to production. Mentions of
+> staging below are history. CI only formats and validates Terraform; the one
+> environment, production, is applied by hand with `infra/scripts/tf.sh
+> production plan|apply`, and the whole plan is read before every apply.
+
 ## The constraint this is built around
 
 Spell Bee runs **once a year**, with light traffic when it runs and none at all
