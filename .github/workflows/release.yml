@@ -86,25 +86,18 @@ jobs:
           # installed on a machine nobody configures, so an installer built
           # without this works right up until somebody tries to sign in.
           #
-          # A prerelease may fall back to staging, because that is what a
-          # prerelease is for. A `latest` build may not: shipping one that
-          # quietly points real examiners at staging is worse than not
-          # shipping, so it stops here and says what to set.
+          # Every build points at production. Staging, which prerelease builds
+          # used to fall back to and examiner-v*-staging.* tags were cut for,
+          # was removed in December 2026, so a build that would go there
+          # stops here instead of shipping an app that cannot sign in.
           PORTAL="${{ vars.EXAMINER_PORTAL_URL }}"
           if [ "$CHANNEL" = "staging" ]; then
-            # Named by the tag, so it overrides the variable rather than
-            # falling back to it. Without this the variable is set to
-            # production and every build goes there, which makes a staging
-            # build impossible to cut and the fallback below dead code.
-            PORTAL="https://xtraschool-513706-staging.web.app/api"
-            echo "::notice::A staging build; pointed at $PORTAL, not the EXAMINER_PORTAL_URL variable."
-          elif [ -z "${PORTAL// }" ]; then
-            if [ "$CHANNEL" = "latest" ]; then
-              echo "::error::No portal address. Set the EXAMINER_PORTAL_URL repository variable (Settings -> Secrets and variables -> Actions -> Variables) to the production portal API base -- the web root plus /api, e.g. https://example.web.app/api -- before tagging a release build."
-              exit 1
-            fi
-            PORTAL="https://xtraschool-513706-staging.web.app/api"
-            echo "::warning::No EXAMINER_PORTAL_URL variable set; this $CHANNEL build points at staging ($PORTAL)."
+            echo "::error::There is no staging portal any more (removed December 2026). Tag a beta, alpha or release build instead."
+            exit 1
+          fi
+          if [ -z "${PORTAL// }" ]; then
+            echo "::error::No portal address. Set the EXAMINER_PORTAL_URL repository variable (Settings -> Secrets and variables -> Actions -> Variables) to the production portal API base -- the web root plus /api, e.g. https://example.web.app/api -- before tagging a build."
+            exit 1
           fi
 
           {

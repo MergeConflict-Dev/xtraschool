@@ -99,7 +99,7 @@ app cannot be built or tested until it exists.
 ## Settled decisions
 
 - **Hosting is Google Cloud**, asia-south1 throughout. Outside GCP only where unavoidable: GitHub (source, CI, releases, installers), Sentry, and the SMTP host.
-- **Deployment is GitHub Actions → Cloud Run** over Workload Identity Federation. No service-account JSON key exists. Staging deploys on merge to `main`; production deploys on a version tag with a required approval. Desktop installers publish to GitHub Releases, which is also the auto-update feed.
+- **Deployment is GitHub Actions → Cloud Run** over Workload Identity Federation. No service-account JSON key exists. There is no staging environment (removed December 2026): a merge to `main` runs the checks, and production deploys on a `v*` tag. Desktop installers publish to GitHub Releases, which is also the auto-update feed.
 - **Local development is hybrid**: Postgres in docker-compose, real GCP project for Cloud Storage and Vertex AI. Background jobs run inline; there is no broker. Cloud TTS is no longer used — word audio comes from Piper on the examiner's laptop (ADR 0010).
 - **Examiner sign-in is email + OTP over SMTP.** No SMS provider, no DLT registration. **Examiners sign themselves up** (ADR 0009): asking for a code at an unclaimed address creates the account and grants `examiner`. It only ever creates, so an address that already belongs to somebody is never escalated, and `EXAMINER_SELF_SIGNUP=false` restores organiser-created accounts. The trade is that the Spell Bee word list is readable by anyone who signs up.
 - **The examiner app never hosts or joins a call.** Examiners run their own Teams or Zoom call and share their screen. The content-protected overlay is therefore the feature the product rests on.

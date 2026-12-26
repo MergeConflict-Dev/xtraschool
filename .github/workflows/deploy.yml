@@ -1,7 +1,9 @@
 # Continuous deployment (SH-023).
 #
-# Merge to main deploys staging. A v* tag deploys production, and those jobs
-# name the `production` GitHub Environment, which only v* tags may deploy to.
+# A v* tag deploys production, and those jobs name the `production` GitHub
+# Environment, which only v* tags may deploy to. A push to main deploys
+# nothing: there was a staging environment for that until December 2026, and
+# it was removed when every change started going straight to production.
 #
 # There is no required reviewer: on GitHub's free plan a private repository
 # does not offer one. The gate is therefore "who can push a v* tag", which is
@@ -11,15 +13,13 @@
 # No service-account key is involved anywhere (ADR 0004). Each job exchanges
 # its GitHub OIDC token for short-lived Google credentials through Workload
 # Identity Federation, and the trust is pinned to this repository on the
-# Google side. Staging's deploy identity is further restricted to
-# refs/heads/main and production's to the production environment, so a job
-# running anywhere else cannot assume either.
+# Google side. Production's deploy identity is further restricted to the
+# production environment, so a job running anywhere else cannot assume it.
 
 name: Deploy
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
 
 # Deploys queue rather than overwrite one another, and a run in flight is
@@ -51,15 +51,15 @@ jobs:
       prefix: ${{ steps.pick.outputs.prefix }}
       site: ${{ steps.pick.outputs.site }}
     steps:
-      - name: A tag means production, main means staging
+      - name: Only a v* tag deploys, and it deploys production
         id: pick
         run: |
           set -euo pipefail
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            environment=production
-          else
-            environment=staging
+          if [[ "${GITHUB_REF}" != refs/tags/v* ]]; then
+            echo "::error::Only a v* tag deploys; ${GITHUB_REF} is not one."
+            exit 1
           fi
+          environment=production
           {
             echo "environment=${environment}"
             echo "prefix=es-${environment}"
