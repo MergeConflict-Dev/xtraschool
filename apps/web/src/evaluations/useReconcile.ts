@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { OVERVIEW_KEY } from './OverviewPanels'
 import { ENTRIES_KEY } from './useBatches'
-import { FOLDERS_KEY, LABELS_KEY } from './useEvaluations'
+import { FOLDERS_KEY } from './useEvaluations'
 
 /**
  * Every reconcile and students query starts here, so a master upload or an
@@ -157,7 +157,6 @@ export function useRemoveStudents(evaluationId: string) {
       await queryClient.invalidateQueries({ queryKey: [...RECONCILE_KEY, evaluationId] })
       await queryClient.invalidateQueries({ queryKey: [...OVERVIEW_KEY, evaluationId] })
       await queryClient.invalidateQueries({ queryKey: [...FOLDERS_KEY, evaluationId] })
-      await queryClient.invalidateQueries({ queryKey: LABELS_KEY })
       await queryClient.invalidateQueries({ queryKey: [...ENTRIES_KEY, evaluationId] })
     },
   })

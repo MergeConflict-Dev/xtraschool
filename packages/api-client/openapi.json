@@ -430,6 +430,11 @@
             "title": "Id",
             "type": "string"
           },
+          "match_by": {
+            "default": "qr",
+            "title": "Match By",
+            "type": "string"
+          },
           "matched": {
             "title": "Matched",
             "type": "integer"
@@ -6005,6 +6010,17 @@
             ],
             "title": "Entry Id"
           },
+          "file_pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Pages"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -6028,6 +6044,11 @@
               }
             ],
             "title": "Joined By"
+          },
+          "match_by": {
+            "default": "qr",
+            "title": "Match By",
+            "type": "string"
           },
           "page_number": {
             "title": "Page Number",
@@ -6803,6 +6824,11 @@
           },
           "kind": {
             "title": "Kind",
+            "type": "string"
+          },
+          "match_by": {
+            "default": "qr",
+            "title": "Match By",
             "type": "string"
           },
           "name": {

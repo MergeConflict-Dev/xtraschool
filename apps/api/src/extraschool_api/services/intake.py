@@ -1,35 +1,38 @@
-"""Scanned batches in, sheets and entries out (PT-012, ADR 0011).
+"""Students' files in, sheets and entries out (PT-012, ADR 0011).
 
-The client scans a bundle -- usually one school -- into **one PDF**. That
-file is the batch, and its page order is the scan order. ADR 0011 worried
-at length about scan order surviving the upload, because separate images
-uploaded four at a time arrive in any order; a PDF cannot reorder its own
-pages, so that worry is settled by the format.
+**Since December 2026: one file per student, named by register number.**
+The client stopped printing QR labels. A school uploads each student's
+sheets as one file -- a PDF, or a photo as JPEG or PNG -- named with the
+student's register number (`24001.pdf`), and the name is what matches it to
+the master (`reg_no_candidates`). One file is one submission, whatever it
+holds: every page goes to that student. A name that matches nobody leaves
+the file's pages loose, waiting in Entries for a person to assign them; a
+second file for a student who already has one is marked duplicate, for
+Reconcile to settle, the same rule as before.
 
 The flow:
 
-1. `create_batch` records the batch and signs a URL the browser PUTs the
-   PDF to, straight into storage. Nothing passes through this service.
+1. `create_batch` records the upload and signs a URL the browser PUTs the
+   file to, straight into storage. Nothing passes through this service.
 2. `mark_uploaded` checks the object arrived and queues `read_batch`.
-3. `read_batch` reads the PDF a chunk of pages at a time. For each page it
-   renders an image (pdfium, Chrome's PDF engine), looks for a QR code
-   (zxing-cpp), stores the page and a thumbnail, and records what it
-   found. Each chunk commits on its own and queues the next, so a retry
-   repeats one chunk, never half of one, and a long batch never meets a
-   request timeout.
+3. `read_batch` reads it a chunk of pages at a time. A photo is first made
+   a one-page PDF, so that everything after reads one format. For each page
+   it renders an image (pdfium, Chrome's PDF engine), stores the page and a
+   thumbnail, and records where it went. Each chunk commits on its own and
+   queues the next, so a retry repeats one chunk, never half of one.
 
-**Grouping (ADR 0011).** A page with our code and a known REG NO opens a
-new entry for that student. In a handwriting contest, a page with no code
-joins the entry opened before it; in a drawing contest it joins nothing,
-because a drawing is one sheet. A code that is not ours, or a REG NO not in
-the master, *closes* whatever was open: the uncoded pages after it most
-likely belong to that unknown child, and attaching them to the previous
-one would put one child's work under another's name. Anything that joins
-nothing waits for reconcile (PT-015), where a person assigns it.
+**Uploads made before (`match_by = "qr"`).** A batch was a school's scanned
+bundle, and each page's QR label said whose it was. A page with our code and
+a known REG NO opened a new entry for that student. In a handwriting contest
+a page with no code joined the entry opened before it; in a drawing contest
+it joined nothing. A code that was not ours, or a REG NO not in the master,
+closed whatever was open. That reading is kept for those batches -- a retry
+of one still reads it the same way -- but no new upload is read by QR.
 """
 
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -39,13 +42,20 @@ from typing import Any
 import pypdfium2 as pdfium
 import structlog
 import zxingcpp
-from PIL import Image
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
-from extraschool_api.models.intake import BatchStatus, Entry, Reading, Sheet, UploadBatch
+from extraschool_api.models.intake import (
+    BatchStatus,
+    Entry,
+    MatchBy,
+    Reading,
+    Sheet,
+    UploadBatch,
+)
 from extraschool_api.models.student import Student
 from extraschool_api.services import audit
 from extraschool_api.services.labels import parse_payload
@@ -65,6 +75,20 @@ log = structlog.get_logger()
 #: the reader, which holds the PDF in memory on an instance of 1 GiB.
 MAX_BATCH_BYTES = 200 * 1024 * 1024
 MAX_BATCH_PAGES = 600
+
+#: How a new upload is matched. Every upload since December 2026 is a
+#: student's file matched by its name; the labelled-bundle reading is kept
+#: for batches made before, and for the tests that still exercise it.
+NEW_UPLOADS = MatchBy.FILENAME.value
+
+#: What a student's file may be, by extension, and the type it is stored as.
+#: A photo is turned into a one-page PDF when it is read.
+UPLOAD_TYPES = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+}
 
 #: Files the portal sends from one choice. Schools that scan one PDF per
 #: child send hundreds; a choice of a hundred is about an hour's sending on
@@ -154,27 +178,31 @@ async def create_batch(
     uploaded_by: uuid.UUID,
 ) -> tuple[UploadBatch, SignedUrl]:
     await _open_contest(db, evaluation_id)
-    if not filename.lower().endswith(".pdf"):
-        raise ProblemError(422, ErrorCode.UNPROCESSABLE, "Upload the scanner's PDF.")
+    content_type = UPLOAD_TYPES.get(_extension(filename))
+    if content_type is None:
+        raise ProblemError(
+            422,
+            ErrorCode.UNPROCESSABLE,
+            "Upload a PDF, or a photo as JPEG or PNG, named with the student's register number.",
+        )
     if size_bytes > MAX_BATCH_BYTES:
         raise ProblemError(
             413,
             ErrorCode.PAYLOAD_TOO_LARGE,
-            f"That PDF is {size_bytes / 1048576:.0f} MB; one upload holds at most "
-            f"{MAX_BATCH_BYTES // 1048576} MB. Scan the bundle in two parts.",
+            f"That file is {size_bytes / 1048576:.0f} MB; one upload holds at most "
+            f"{MAX_BATCH_BYTES // 1048576} MB.",
         )
     batch = UploadBatch(
         evaluation_id=evaluation_id,
         uploaded_by=uploaded_by,
         filename=filename.strip()[:200],
+        match_by=NEW_UPLOADS,
         size_bytes=size_bytes,
         status=BatchStatus.AWAITING_UPLOAD.value,
     )
     db.add(batch)
     await db.flush()
-    url = store.upload_url(
-        batch_source_key(evaluation_id, batch.id), content_type="application/pdf"
-    )
+    url = store.upload_url(batch_source_key(evaluation_id, batch.id), content_type=content_type)
     await db.commit()
     await db.refresh(batch)
     return batch, url
@@ -199,12 +227,12 @@ async def mark_uploaded(
     size = store.size(batch_source_key(evaluation_id, batch_id))
     if size is None:
         raise ProblemError(
-            409, ErrorCode.CONFLICT, "The PDF has not arrived in storage. Upload it again."
+            409, ErrorCode.CONFLICT, "The file has not arrived in storage. Upload it again."
         )
     if size > MAX_BATCH_BYTES:
         # The signed URL cannot cap the size, so the cap is enforced here,
         # before anything reads the file.
-        _fail(batch, f"The PDF is larger than {MAX_BATCH_BYTES // 1048576} MB.")
+        _fail(batch, f"The file is larger than {MAX_BATCH_BYTES // 1048576} MB.")
         await db.commit()
         return batch
 
@@ -212,7 +240,7 @@ async def mark_uploaded(
     batch.status = BatchStatus.QUEUED.value
     audit.note(
         db,
-        "bundle.uploaded",
+        "bundle.uploaded" if batch.match_by == MatchBy.QR.value else "file.uploaded",
         evaluation_id=evaluation_id,
         target=batch.filename,
         megabytes=round(size / 1048576, 1),
@@ -296,6 +324,60 @@ async def batch_sheets(
     return batch, [(row[0], row[1]) for row in rows.all()]
 
 
+# ------------------------------------------------------------ file names
+
+
+def _extension(filename: str) -> str:
+    name = filename.strip().lower()
+    dot = name.rfind(".")
+    return name[dot:] if dot > 0 else ""
+
+
+#: What a copy adds to a name: "24001 (1)", "24001 copy", "24001-2", "24001_2".
+_COPY = re.compile(r"(?:\s*\(\d{1,3}\)|\s*-?\s*copy(?:\s*\d{1,3})?|[\s_-]+\d{1,2})$", re.I)
+
+
+def reg_no_candidates(filename: str) -> list[str]:
+    """The register numbers a file's name could mean, most likely first.
+
+    The name without its extension and outer spaces, then without what a
+    copy adds ("24001 (1).pdf", "24001-2.jpg"). Forgiving, but never by
+    guessing: each candidate is only a match if the master has it, and the
+    name as given is tried first, so a register number that itself ends in
+    "-2" still matches itself. Case is ignored by the lookup.
+    """
+    name = filename.strip()
+    dot = name.rfind(".")
+    if dot > 0 and name[dot:].lower() in UPLOAD_TYPES:
+        name = name[:dot]
+    name = " ".join(name.split())
+    found: list[str] = []
+    while name and name not in found:
+        found.append(name)
+        trimmed = _COPY.sub("", name).strip()
+        if not trimmed or trimmed == name:
+            break
+        name = trimmed
+    return found[:4]
+
+
+def _as_pdf(data: bytes) -> bytes | None:
+    """A photo as a one-page PDF, the size intake renders pages; None if not one."""
+    try:
+        picture = Image.open(BytesIO(data))
+        picture.load()
+    except (UnidentifiedImageError, OSError):
+        return None
+    if picture.format not in ("JPEG", "PNG"):
+        return None
+    # A phone stores "this way up" as a tag rather than turning the pixels.
+    picture = ImageOps.exif_transpose(picture).convert("RGB")
+    picture.thumbnail((RENDER_LONG_SIDE, RENDER_LONG_SIDE))
+    buffer = BytesIO()
+    picture.save(buffer, format="PDF", resolution=RENDER_DPI)
+    return buffer.getvalue()
+
+
 # ----------------------------------------------------------------- reading
 
 
@@ -369,7 +451,18 @@ async def read_batch(session: AsyncSession, payload: dict[str, Any], settings: S
     assert evaluation is not None
 
     store = object_store_for(settings)
-    data = store.read(batch_source_key(batch.evaluation_id, batch.id))
+    source = batch_source_key(batch.evaluation_id, batch.id)
+    data = store.read(source)
+    if data[:5] != b"%PDF-":
+        # A photo. Kept from here on as the one-page PDF it becomes, so the
+        # stored upload is a PDF whichever way it came in.
+        converted = _as_pdf(data)
+        if converted is None:
+            _fail(batch, "The file could not be opened as a PDF, a JPEG or a PNG.")
+            await session.commit()
+            return
+        data = converted
+        store.write(source, data, content_type="application/pdf")
     try:
         document = pdfium.PdfDocument(data)
     except pdfium.PdfiumError:
@@ -389,7 +482,7 @@ async def read_batch(session: AsyncSession, payload: dict[str, Any], settings: S
             _fail(
                 batch,
                 f"The PDF has {total} pages; one upload holds at most {MAX_BATCH_PAGES}. "
-                "Scan the bundle in parts.",
+                "Upload one file per student.",
             )
             await session.commit()
             return
@@ -405,7 +498,8 @@ async def read_batch(session: AsyncSession, payload: dict[str, Any], settings: S
                 image = page.render(scale=render_scale(page)).to_pil()
             finally:
                 page.close()
-            pages.append(_Page(number=number, text=read_qr(image)))
+            text = read_qr(image) if batch.match_by == MatchBy.QR.value else None
+            pages.append(_Page(number=number, text=text))
             store.write(
                 batch_page_key(batch.evaluation_id, batch.id, number),
                 _jpeg(image),
@@ -419,7 +513,10 @@ async def read_batch(session: AsyncSession, payload: dict[str, Any], settings: S
     finally:
         document.close()
 
-    await _group(session, batch, evaluation, pages, start)
+    if batch.match_by == MatchBy.QR.value:
+        await _group(session, batch, evaluation, pages, start)
+    else:
+        await _by_name(session, batch, evaluation, pages, start)
 
     batch.pages_read = end
     if end >= total:
@@ -525,11 +622,101 @@ async def _group(
     await session.flush()
 
 
+async def _by_name(
+    session: AsyncSession,
+    batch: UploadBatch,
+    evaluation: Evaluation,
+    pages: list[_Page],
+    start: int,
+) -> None:
+    """One student's file: every page goes to whoever the file's name is.
+
+    The first chunk decides, and makes the submission; a later chunk of the
+    same file finds it again from the page before, so every chunk can be
+    run, or re-run, on its own.
+    """
+    entry: Entry | None = None
+    student: Student | None = None
+    candidates = reg_no_candidates(batch.filename)
+    if start > 1:
+        previous = (
+            await session.execute(
+                select(Sheet).where(Sheet.batch_id == batch.id, Sheet.page_number == start - 1)
+            )
+        ).scalar_one_or_none()
+        if previous is not None and previous.entry_id is not None:
+            entry = await session.get(Entry, previous.entry_id)
+            if entry is not None:
+                student = await session.get(Student, entry.student_id)
+    else:
+        # Locked, so two files for one child cannot both decide they are
+        # the first.
+        found = {
+            s.reg_no.lower(): s
+            for s in (
+                await session.execute(
+                    select(Student)
+                    .where(
+                        Student.evaluation_id == evaluation.id,
+                        func.lower(Student.reg_no).in_([c.lower() for c in candidates]),
+                    )
+                    .with_for_update()
+                )
+            ).scalars()
+        }
+        student = next((found[c.lower()] for c in candidates if c.lower() in found), None)
+        if student is not None:
+            had_one = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(Entry)
+                    .where(Entry.evaluation_id == evaluation.id, Entry.student_id == student.id)
+                )
+            ).scalar_one() > 0
+            entry = Entry(
+                evaluation_id=evaluation.id,
+                student_id=student.id,
+                folder_id=student.folder_id,
+                batch_id=batch.id,
+                sheet_count=0,
+                duplicate=had_one,
+            )
+            session.add(entry)
+            await session.flush()
+
+    # What a loose page says it is: the name as it would match, so that a
+    # student added to the master later picks the file up (rematch_loose).
+    named = (candidates[-1] if candidates else batch.filename)[:40]
+    for page in pages:
+        sheet = Sheet(
+            evaluation_id=evaluation.id,
+            batch_id=batch.id,
+            page_number=page.number,
+            image_key=batch_page_key(evaluation.id, batch.id, page.number),
+            thumb_key=batch_page_key(evaluation.id, batch.id, page.number, thumb=True),
+            reading=Reading.UNKNOWN_STUDENT.value,
+            reg_no=named,
+        )
+        if entry is not None and student is not None:
+            sheet.reading = Reading.MATCHED.value
+            sheet.reg_no = student.reg_no
+            sheet.student_id = student.id
+            sheet.entry_id = entry.id
+            sheet.joined_by = "filename"
+            entry.sheet_count += 1
+            batch.matched += 1
+        else:
+            batch.unknown_student += 1
+        session.add(sheet)
+    await session.flush()
+
+
 __all__ = [
     "CHUNK",
     "MAX_BATCH_BYTES",
     "MAX_BATCH_PAGES",
     "MAX_FILES_AT_ONCE",
+    "UPLOAD_TYPES",
     "already_uploaded",
     "batch_sheets",
     "create_batch",
@@ -538,5 +725,6 @@ __all__ = [
     "object_store_for",
     "read_batch",
     "read_qr",
+    "reg_no_candidates",
     "render_scale",
 ]

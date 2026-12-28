@@ -12,7 +12,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
-from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -192,8 +191,10 @@ def _saved(engine: Engine, contest_id: uuid.UUID) -> list[tuple[Entry, list[Shee
         ]
 
 
-class TestTheLabelAgrees:
-    async def test_a_matching_sheet_is_saved_as_the_students_submission(
+class TestTheRowDecides:
+    """No QR labels since December 2026: the row a person chose is whose it is."""
+
+    async def test_an_unlabelled_sheet_is_saved_as_the_students_submission(
         self,
         client: AsyncClient,
         signed_in_as: SignIn,
@@ -204,22 +205,44 @@ class TestTheLabelAgrees:
         contest = await _contest(client, signed_in_as, make_evaluation)
         nila = _student_id(sync_engine, contest.id, "ADW1002")
 
-        response = await _send(client, contest.id, nila, _sheets(["ADW1002", None]))
+        response = await _send(client, contest.id, nila, _sheets([None, None]))
 
         assert response.status_code == 200, response.text
         body = response.json()["data"]
         assert body["saved"] is True
         assert body["warning"] is None
         assert body["duplicate"] is False
-        assert [p["seen"] for p in body["pages"]] == ["this_student", "no_code"]
 
         [(entry, sheets)] = _saved(sync_engine, contest.id)
         assert entry.student_id == nila
         assert entry.sheet_count == 2
-        assert [s.joined_by for s in sheets] == ["code", "position"]
-        assert all(s.student_id == nila for s in sheets)
+        # A person chose the row: human check says so.
+        assert [s.joined_by for s in sheets] == ["person", "person"]
+        assert [s.reg_no for s in sheets] == ["ADW1002", "ADW1002"]
+        assert all(s.student_id == nila and s.qr_text is None for s in sheets)
         assert batch_source_key(contest.id, entry.batch_id) in store.objects
         assert batch_page_key(contest.id, entry.batch_id, 2, thumb=True) in store.objects
+        with SyncSession(sync_engine) as db:
+            batch = db.get(UploadBatch, entry.batch_id)
+            assert batch is not None and batch.match_by == "row"
+
+    async def test_an_old_label_on_the_sheet_is_not_read(
+        self,
+        client: AsyncClient,
+        signed_in_as: SignIn,
+        make_evaluation: MakeEvaluation,
+        store: MemoryStore,
+        sync_engine: Engine,
+    ) -> None:
+        contest = await _contest(client, signed_in_as, make_evaluation)
+        nila = _student_id(sync_engine, contest.id, "ADW1002")
+
+        body = (await _send(client, contest.id, nila, _sheets(["ADW1001"]))).json()["data"]
+
+        assert body["saved"] is True
+        assert body["warning"] is None
+        [(entry, _)] = _saved(sync_engine, contest.id)
+        assert entry.student_id == nila
 
     async def test_a_phone_photo_reads_like_a_scan(
         self,
@@ -267,85 +290,6 @@ class TestTheLabelAgrees:
         assert again["saved"] is True
         assert again["duplicate"] is True
         assert [e.duplicate for e, _ in _saved(sync_engine, contest.id)] == [False, True]
-
-
-class TestTheLabelDisagrees:
-    async def test_someone_elses_label_is_a_warning_and_nothing_is_saved(
-        self,
-        client: AsyncClient,
-        signed_in_as: SignIn,
-        make_evaluation: MakeEvaluation,
-        store: MemoryStore,
-        sync_engine: Engine,
-    ) -> None:
-        contest = await _contest(client, signed_in_as, make_evaluation)
-        nila = _student_id(sync_engine, contest.id, "ADW1002")
-
-        response = await _send(client, contest.id, nila, _sheets(["ADW1001"]))
-
-        body = response.json()["data"]
-        assert body["saved"] is False
-        assert body["warning"] == "The label on page 1 is ADW1001 DHANISH A, not ADW1002 NILA S."
-        assert body["pages"] == [
-            {"number": 1, "seen": "other_student", "reg_no": "ADW1001", "other_name": "DHANISH A"}
-        ]
-        assert _saved(sync_engine, contest.id) == []
-        assert store.objects == {}
-        with SyncSession(sync_engine) as db:
-            assert db.execute(select(UploadBatch)).first() is None
-
-    async def test_override_assigns_it_anyway_and_keeps_what_the_label_said(
-        self,
-        client: AsyncClient,
-        signed_in_as: SignIn,
-        make_evaluation: MakeEvaluation,
-        store: MemoryStore,
-        sync_engine: Engine,
-    ) -> None:
-        contest = await _contest(client, signed_in_as, make_evaluation)
-        nila = _student_id(sync_engine, contest.id, "ADW1002")
-
-        response = await _send(client, contest.id, nila, _sheets(["ADW1001", None]), override=True)
-
-        body = response.json()["data"]
-        assert body["saved"] is True
-        [(entry, sheets)] = _saved(sync_engine, contest.id)
-        assert entry.student_id == nila
-        assert [s.reg_no for s in sheets] == ["ADW1001", None]
-        # A person decided, against the label: human check shows that.
-        assert [s.joined_by for s in sheets] == ["person", "person"]
-
-    @pytest.mark.parametrize(
-        ("page", "warning"),
-        [
-            (None, "No label was found on the sheet to check against ADW1002."),
-            (
-                ("foreign", "https://example.com"),
-                "The QR code on this sheet is not one of our labels.",
-            ),
-            (
-                "ADW9999",
-                "The label on page 1 is ADW9999, which is nobody in this contest's master.",
-            ),
-        ],
-    )
-    async def test_no_label_a_foreign_code_or_an_unknown_reg_no_each_warn(
-        self,
-        client: AsyncClient,
-        signed_in_as: SignIn,
-        make_evaluation: MakeEvaluation,
-        store: MemoryStore,
-        sync_engine: Engine,
-        page: Any,
-        warning: str,
-    ) -> None:
-        contest = await _contest(client, signed_in_as, make_evaluation)
-        nila = _student_id(sync_engine, contest.id, "ADW1002")
-
-        body = (await _send(client, contest.id, nila, _sheets([page]))).json()["data"]
-
-        assert body["saved"] is False
-        assert body["warning"] == warning
 
 
 class TestWhatIsRefused:

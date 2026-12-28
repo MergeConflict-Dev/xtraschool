@@ -80,6 +80,7 @@ const CONTEST_FAMILIES: readonly AuditFamily[] = [
   ['folder', 'Folders'],
   ['paper', 'Papers'],
   ['labels', 'QR labels'],
+  ['file', 'Student files'],
   ['bundle', 'Bundles'],
   ['sheets', 'Student uploads'],
   ['submission', 'Submissions'],

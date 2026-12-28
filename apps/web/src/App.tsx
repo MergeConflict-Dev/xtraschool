@@ -17,7 +17,6 @@ import { EvaluationReport } from './screens/EvaluationReport'
 import { EvaluationResults } from './screens/EvaluationResults'
 import { EvaluationSetup } from './screens/EvaluationSetup'
 import { EvaluationStudents } from './screens/EvaluationStudents'
-import { EvaluationLabels } from './screens/EvaluationLabels'
 import { EvaluationModules } from './screens/EvaluationModules'
 import { EvaluationOverview } from './screens/EvaluationOverview'
 import { Evaluations } from './screens/Evaluations'
@@ -118,11 +117,15 @@ export function AppRoutes() {
               scopes grants by that name; keeping the portal's the same
               means one word for one thing on both sides. */}
           <Route path="/evaluations/:evaluationId" element={<EvaluationOverview />} />
-          <Route path="/evaluations/:evaluationId/qr-codes" element={<EvaluationLabels />} />
-          {/* The step was "Barcodes" until Dec 2026; old links still land. */}
+          {/* There were QR labels to print until Dec 2026, when files began to
+              be matched by name. Old links to that step land on Entries. */}
+          <Route
+            path="/evaluations/:evaluationId/qr-codes"
+            element={<Navigate to="../entries" relative="path" replace />}
+          />
           <Route
             path="/evaluations/:evaluationId/barcodes"
-            element={<Navigate to="../qr-codes" relative="path" replace />}
+            element={<Navigate to="../entries" relative="path" replace />}
           />
           <Route path="/evaluations/:evaluationId/entries" element={<EvaluationEntries />} />
           <Route path="/evaluations/:evaluationId/students" element={<EvaluationStudents />} />

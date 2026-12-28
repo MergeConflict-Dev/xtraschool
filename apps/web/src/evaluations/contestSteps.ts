@@ -11,7 +11,6 @@ const ROUTES: Partial<Record<(typeof EVALUATION_STEPS)[number], string>> = {
   Overview: '',
   Setup: '/setup',
   Students: '/students',
-  'QR codes': '/qr-codes',
   Entries: '/entries',
   Reconcile: '/reconcile',
   Evaluate: '/evaluate',

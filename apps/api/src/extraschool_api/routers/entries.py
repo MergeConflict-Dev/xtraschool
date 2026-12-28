@@ -72,7 +72,8 @@ class TileOut(BaseModel):
     kind: str
     student_id: uuid.UUID | None
     name: str | None
-    #: The student's, or for a loose page whatever its label said.
+    #: The student's, or for a loose page what its file's name (or, in a
+    #: bundle uploaded before December 2026, its label) said.
     reg_no: str | None
     class_label: str | None
     school: str | None
@@ -85,6 +86,10 @@ class TileOut(BaseModel):
     page_number: int
     batch_id: uuid.UUID
     filename: str
+    #: "filename" -- a student's file, matched by its name; "qr" -- a page
+    #: of a labelled bundle uploaded before December 2026; "row" -- uploaded
+    #: from the student's row.
+    match_by: str = "qr"
     created_at: datetime
 
 
@@ -147,6 +152,11 @@ class SheetDetailOut(BaseModel):
     entry_id: uuid.UUID | None
     batch_id: uuid.UUID
     filename: str
+    #: How the upload was matched; see TileOut.match_by.
+    match_by: str = "qr"
+    #: Pages in the uploaded file. A student's file that matched nobody is
+    #: assigned whole, so this is how many pages an assignment moves.
+    file_pages: int | None = None
     created_at: datetime
     #: Signed, full size.
     image_url: str
@@ -328,6 +338,8 @@ async def get_sheet(
             entry_id=sheet.entry_id,
             batch_id=found.batch.id,
             filename=found.batch.filename,
+            match_by=found.batch.match_by,
+            file_pages=found.batch.pages,
             created_at=sheet.created_at,
             image_url=image,
             previous_student=StudentRef.of(found.previous) if found.previous else None,

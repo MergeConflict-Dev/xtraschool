@@ -12,17 +12,18 @@ import { EntryGrid, type Opened } from '../evaluations/EntryGrid'
 import { ENTRIES_KEY, isActive, useBatches } from '../evaluations/useBatches'
 import { useEntries, useEntryCounts, useEntryFilters } from '../evaluations/useEntries'
 import { useEvaluation } from '../evaluations/useEvaluations'
-import { MAX_FILES, summary, useSendBundles } from '../evaluations/useSendBundles'
+import { ACCEPT, MAX_FILES, summary, useSendBundles } from '../evaluations/useSendBundles'
 
 /**
- * PT-012 and PT-014. Scanned bundles in; the entries they made out.
+ * PT-012 and PT-014. Students' files in; the entries they made out.
  *
- * One PDF per bundle, as the scanner makes it, up to a hundred chosen at
- * once (useSendBundles says why, and what it skips). Its page order is the scan
- * order, which is what lets an uncoded handwriting sheet join the student
- * whose labelled sheet came before it (ADR 0011). The page says so where
- * the file is chosen, because the rule depends on the operator keeping each
- * child's sheets together with the labelled one on top.
+ * One file per student, named with their register number -- the name is
+ * what matches it to the master, since the client stopped printing QR
+ * labels in December 2026. Up to a hundred chosen at once (useSendBundles
+ * says why, and what it skips). The naming rule is the one thing an
+ * operator must get right, so it is shown first, marked like a required
+ * field, where the files are chosen. A file whose name matches nobody is
+ * set aside as an Unmatched tile, for a person to assign.
  *
  * Below the upload, the entries as tiles: what a person works through. The
  * bundles themselves are not listed; a line above the tiles says while one
@@ -92,7 +93,7 @@ export function EvaluationEntries() {
                   {contest.name}
                 </Link>
               )}{' '}
-              · Upload the scanner&apos;s PDF, then check what it made.
+              · Upload each student&apos;s file, named by register number, then check what it made.
             </p>
           </div>
         </div>
@@ -140,20 +141,21 @@ export function EvaluationEntries() {
                 <path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15" />
               </svg>
               <div className="es-bundleUp__text">
-                <h2 className="es-bundleUp__title">Upload bundles</h2>
+                <h2 className="es-bundleUp__title">Upload students&apos; files</h2>
                 <p className="es-bundleUp__hint">
-                  Drop the scanner&apos;s PDFs here, or choose them from this computer.
+                  Drop the files here, or choose them from this computer.
                 </p>
               </div>
               <label className="es-btn es-btn--primary es-bundleUp__pick">
-                Choose PDFs
+                Choose files
                 <input
                   type="file"
                   className="es-sr-only"
-                  accept="application/pdf,.pdf"
+                  accept={ACCEPT}
                   multiple
                   disabled={bundles.busy}
-                  aria-label="Scanned PDF"
+                  aria-label="Students' files"
+                  aria-describedby="es-bundleUp-rule"
                   onChange={(event) => {
                     void bundles.send(Array.from(event.target.files ?? []))
                     event.target.value = ''
@@ -161,21 +163,30 @@ export function EvaluationEntries() {
                 />
               </label>
             </div>
-            <ul className="es-bundleUp__tips">
-              <li>
-                One PDF per bundle, as the scanner makes it. Up to 600 pages or 200 MB each, and{' '}
-                {MAX_FILES} files at a time.
-              </li>
-              <li>Scan at 300 DPI, greyscale or colour. Avoid heavy compression.</li>
-              {handwriting ? (
+            <div className="es-bundleUp__rules">
+              <p className="es-bundleUp__rule" id="es-bundleUp-rule">
+                <span className="es-bundleUp__star" aria-hidden="true">
+                  *
+                </span>
+                <span>
+                  <strong>Name each file with the student&apos;s register number</strong>, for
+                  example <span className="es-mono">24001.pdf</span> or{' '}
+                  <span className="es-mono">24001.jpg</span>. The name is how a file finds its
+                  student in the master.
+                </span>
+              </p>
+              <ul className="es-bundleUp__tips">
                 <li>
-                  Keep each student&apos;s sheets together, <strong>labelled sheet on top</strong>.
-                  Sheets after it are given to that student until the next label.
+                  One file per student: a PDF{handwriting ? ' with all their sheets' : ''}, or a
+                  photo as JPEG or PNG. Up to 200 MB each, and {MAX_FILES} files at a time.
                 </li>
-              ) : (
-                <li>Every drawing needs its own label. A sheet without one is set aside.</li>
-              )}
-            </ul>
+                <li>
+                  A name that matches no register number is set aside under{' '}
+                  <strong>Unmatched</strong> below, for you to assign to a student.
+                </li>
+                <li>A second file for the same register number is marked as a duplicate.</li>
+              </ul>
+            </div>
           </div>
           {bundles.checking && (
             <p className="es-scan__progress es-bundleUp__progress" role="status">

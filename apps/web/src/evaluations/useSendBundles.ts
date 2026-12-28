@@ -5,7 +5,7 @@ import { api, errorMessage } from '../api/client'
 import { RefusedForAll, useUploadBatch } from './useBatches'
 
 /**
- * Files sent from one choice. A school that scans one PDF per child has
+ * Files sent from one choice. A school sends one file per child, so it has
  * hundreds; a hundred is about an hour on a school connection -- short
  * enough to watch through, and to send again after a dropped connection.
  * The API caps its check at the same number.
@@ -30,6 +30,7 @@ export interface Outcome {
   stopped: boolean
   /** Why nothing more could be sent, when the contest refused the lot. */
   refused: string | null
+  /** Chosen, but not a PDF, JPEG or PNG: left out. */
   notPdf: number
 }
 
@@ -38,8 +39,11 @@ export interface Refusal {
   message: string
 }
 
-function isPdf(file: File) {
-  return file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+/** What a student's file may be: a PDF, or a photo as JPEG or PNG. */
+export const ACCEPT = 'application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png'
+
+function isAccepted(file: File) {
+  return /\.(pdf|jpe?g|png)$/i.test(file.name.trim())
 }
 
 const keyOf = (name: string, size: number) => `${name.trim()}\u0000${size}`
@@ -52,7 +56,8 @@ function reasonFor(error: unknown) {
 }
 
 /**
- * Sending a choice of scanned PDFs, one after another.
+ * Sending a choice of students' files, one after another. Each is named
+ * with the student's register number, which is what the API matches it by.
  *
  * Before sending, asks the contest which of them it already has (same name
  * and size) and skips those, so choosing the same folder again after a
@@ -84,16 +89,16 @@ export function useSendBundles(evaluationId: string) {
   async function send(files: readonly File[]) {
     setOutcome(null)
     setRefusal(null)
-    const pdfs = files.filter(isPdf)
+    const pdfs = files.filter(isAccepted)
     const notPdf = files.length - pdfs.length
     if (pdfs.length === 0) {
-      setRefusal({ message: 'Only PDF files can be uploaded as a bundle.' })
+      setRefusal({ message: 'Only PDF, JPEG or PNG files can be uploaded.' })
       return
     }
     if (pdfs.length > MAX_FILES) {
       setRefusal({
         message:
-          `You chose ${pdfs.length} PDFs. Choose up to ${MAX_FILES} at a time; ` +
+          `You chose ${pdfs.length} files. Choose up to ${MAX_FILES} at a time; ` +
           'send the rest once these are in.',
       })
       return
@@ -211,6 +216,6 @@ export function summary(outcome: Outcome): string {
   if (outcome.skipped.length) parts.push(`${outcome.skipped.length} already uploaded, skipped`)
   if (outcome.failed.length) parts.push(`${outcome.failed.length} failed`)
   if (outcome.notSent) parts.push(`${outcome.notSent} not sent`)
-  if (outcome.notPdf) parts.push(`${outcome.notPdf} not PDFs, left out`)
+  if (outcome.notPdf) parts.push(`${outcome.notPdf} not PDF, JPEG or PNG, left out`)
   return `${parts.join(' · ')}.`
 }

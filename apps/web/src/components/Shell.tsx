@@ -94,7 +94,6 @@ const TITLES: Record<string, string> = {
   admin: 'Admin',
   users: 'Users and privileges',
   evaluations: 'Evaluation',
-  'qr-codes': 'QR codes',
   entries: 'Entries',
   students: 'Students',
   reconcile: 'Reconcile',

@@ -2,10 +2,12 @@
 
 Three tables, one per thing a person talks about:
 
-* **upload_batches** -- one PDF the operator uploaded: a school's bundle,
-  scanned in one go. The PDF's page order *is* the scan order, which is
-  what makes grouping by position safe: nothing the browser or the network
-  does can reorder pages inside one file.
+* **upload_batches** -- one file the operator uploaded. Since December 2026
+  that is one student's sheets, named with their register number, and the
+  name decides whose they are (`match_by = "filename"`). Before, it was a
+  school's bundle scanned in one go, whose pages were matched by their QR
+  labels (`"qr"`); the PDF's page order *is* the scan order, which is what
+  made grouping by position safe.
 * **sheets** -- one page of that PDF, what was read off it, and where it
   went. Every page gets a row, readable or not, so a batch can always
   account for all of its pages.
@@ -47,6 +49,18 @@ class BatchStatus(StrEnum):
     FAILED = "failed"
 
 
+class MatchBy(StrEnum):
+    """How an upload's pages were given to students."""
+
+    #: A scanned bundle, matched page by page by QR labels. Uploads made
+    #: before December 2026, when the client stopped printing labels.
+    QR = "qr"
+    #: One student's file, matched by its name: their register number.
+    FILENAME = "filename"
+    #: Sheets uploaded from a student's row: a person chose whose they are.
+    ROW = "row"
+
+
 class Reading(StrEnum):
     """What the page's QR code said."""
 
@@ -67,6 +81,7 @@ class UploadBatch(Base, UUIDPrimaryKey, Timestamped):
             "status IN ('awaiting_upload', 'queued', 'reading', 'done', 'failed')",
             name="status_is_known",
         ),
+        CheckConstraint("match_by IN ('qr', 'filename', 'row')", name="match_by_is_known"),
         Index("ix_upload_batches_evaluation_created", "evaluation_id", "created_at"),
     )
 
@@ -77,6 +92,9 @@ class UploadBatch(Base, UUIDPrimaryKey, Timestamped):
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), default=None
     )
     filename: Mapped[str] = mapped_column(String(200), nullable=False)
+    match_by: Mapped[str] = mapped_column(
+        String(10), nullable=False, default=MatchBy.QR.value, server_default=MatchBy.QR.value
+    )
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default=BatchStatus.AWAITING_UPLOAD.value
@@ -163,7 +181,8 @@ class Sheet(Base, UUIDPrimaryKey, Timestamped):
     entry_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("entries.id", ondelete="SET NULL"), default=None
     )
-    #: How the sheet joined its entry: by its own code, or by following a
-    #: coded sheet in the scan (ADR 0011). Shown at human check, because the
-    #: second is a guess and a person should see that it was one.
+    #: How the sheet joined its entry: by its own code, by following a coded
+    #: sheet in the scan (ADR 0011), by its file's name ("filename"), or by a
+    #: person. Shown at human check, because following is a guess and a
+    #: person should see that it was one.
     joined_by: Mapped[str | None] = mapped_column(String(10), default=None)

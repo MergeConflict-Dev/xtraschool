@@ -3,7 +3,7 @@ import type { BatchOut } from '@extraschool/api-client'
 const N = new Intl.NumberFormat('en-IN')
 
 /**
- * What the uploaded bundles need said, in a line above the entries: how far
+ * What the uploaded files need said, in a line above the entries: how far
  * the reading has got, and which files could not be read. A failed file
  * drops off once the same name has been sent again and read.
  */
@@ -29,7 +29,7 @@ export function BundleNotice({ batches }: { batches: readonly BatchOut[] }) {
       {reading.length > 0 && (
         <p className="es-bundleNote__line" role="status">
           <span className="es-bundleNote__dot" aria-hidden="true" />
-          Reading {reading.length === 1 ? '1 bundle' : `${N.format(reading.length)} bundles`}
+          Reading {reading.length === 1 ? '1 file' : `${N.format(reading.length)} files`}
           {pages > 0 ? ` · ${N.format(read)} of ${N.format(pages)} pages read` : '…'}
         </p>
       )}

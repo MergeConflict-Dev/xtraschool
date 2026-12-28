@@ -74,6 +74,35 @@
   cursor: progress;
 }
 
+.es-bundleUp__rules {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+/* The naming rule: marked like a required field, because a file named any
+   other way does not find its student. */
+.es-bundleUp__rule {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hue-red-line);
+  border-radius: 8px;
+  background: var(--hue-red-wash);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.es-bundleUp__star {
+  flex: none;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--hue-red);
+}
+
 .es-bundleUp__tips {
   margin: 0;
   padding-left: 18px;

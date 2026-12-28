@@ -170,8 +170,8 @@ export function UploadMaster({
               <>
                 <h3 className="es-import__heading">Rejected rows</h3>
                 <p className="es-import__note">
-                  These students are skipped and get no label. Fix the rows and upload the file
-                  again; the rest is not affected.
+                  These students are skipped, so a file named with their register number will not
+                  find them. Fix the rows and upload the file again; the rest is not affected.
                 </p>
                 <RowList rows={problems} truncated={preview.rows_truncated} />
               </>

@@ -36,10 +36,10 @@ const SEEN_TONE = {
  * One student's sheets, sent from their row: a late sheet, a phone photo,
  * a re-scan.
  *
- * The person has already said whose it is by choosing the row; the label
- * is read as a check on that. When it disagrees -- someone else's label, a
- * REG NO nobody has, no label at all -- nothing is kept and the panel says
- * what was read, with the choice to assign it to this student anyway.
+ * The person has already said whose it is by choosing the row, and since
+ * December 2026 -- no more QR labels -- that decides: the API saves it
+ * straight away. The warning panel below is for a portal talking to an
+ * API from before, which read the label and could refuse.
  */
 export function UploadStudentSheets({
   evaluationId,
@@ -162,15 +162,15 @@ export function UploadStudentSheets({
             <p className="es-muted es-oneUpload__hint">
               {module === 'drawing'
                 ? 'The drawing: one page, as a PDF or a photo (JPEG or PNG), up to 10 MB.'
-                : 'Their sheets with the labelled one first: a PDF of up to 12 pages, or a photo, up to 10 MB.'}{' '}
-              The QR label is read to check it is theirs.
+                : 'Their sheets: a PDF of up to 12 pages, or a photo, up to 10 MB.'}{' '}
+              It is saved as {student?.name ?? 'this student'}&apos;s submission.
             </p>
           </div>
         )}
 
         {upload.isPending && !checked && (
           <p className="es-import__busy" aria-live="polite">
-            Reading the label…
+            Saving…
           </p>
         )}
 

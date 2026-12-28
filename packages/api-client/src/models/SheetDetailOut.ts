@@ -7,10 +7,12 @@ export type SheetDetailOut = {
   batch_id: string;
   created_at: string;
   entry_id: (string | null);
+  file_pages?: (number | null);
   filename: string;
   id: string;
   image_url: string;
   joined_by: (string | null);
+  match_by?: string;
   page_number: number;
   previous_student: (StudentRef | null);
   qr_text: (string | null);

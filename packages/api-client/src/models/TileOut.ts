@@ -9,6 +9,7 @@ export type TileOut = {
   filename: string;
   id: string;
   kind: string;
+  match_by?: string;
   name: (string | null);
   page_number: number;
   reg_no: (string | null);
