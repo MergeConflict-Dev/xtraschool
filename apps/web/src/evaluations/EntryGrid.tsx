@@ -23,7 +23,7 @@ const N = new Intl.NumberFormat('en-IN')
 const TAG: Record<Kind, { tone: PillTone; label: string } | null> = {
   matched: null,
   duplicate: { tone: 'warning', label: 'Duplicate' },
-  unknown: { tone: 'danger', label: 'Unknown student' },
+  unknown: { tone: 'danger', label: 'Unmatched' },
   no_code: { tone: 'neutral', label: 'No label' },
 }
 
@@ -44,6 +44,9 @@ const keyOf = (tile: TileOut) => `${tile.kind}-${tile.id}`
 
 function titleOf(tile: TileOut): string {
   if (tile.name !== null) return tile.name
+  // A student's file is named by register number: show the one it named,
+  // beside its Unmatched tag.
+  if (tile.match_by === 'filename') return tile.reg_no ?? tile.filename
   return tile.reg_no ? `Label says ${tile.reg_no}` : 'No label found'
 }
 
@@ -166,7 +169,9 @@ export function EntryGrid({
           >
             All
           </Segment>
-          {KINDS.map((kind) => (
+          {/* "No label" only ever held pages of bundles read by QR, before
+              Dec 2026: offered only while a contest still has some. */}
+          {KINDS.filter((kind) => kind !== 'no_code' || (counts?.no_code ?? 0) > 0).map((kind) => (
             <Segment
               key={kind}
               selected={filters.kind === kind}
@@ -268,7 +273,7 @@ export function EntryGrid({
         <p className="es-tiles__empty es-muted">
           {filters.q || filters.kind
             ? 'Nothing matches. Try another search or segment.'
-            : 'Nothing yet. Upload a scanned bundle above and its sheets appear here as they are read.'}
+            : "Nothing yet. Upload students' files above and their sheets appear here as they are read."}
         </p>
       ) : (
         <ul className="es-ecards">
@@ -386,6 +391,8 @@ function EntryCard({
 }) {
   const tag = TAG[tile.kind as Kind]
   const loose = tile.name === null
+  // An unmatched student's file: tagged, and its pages counted below.
+  const unmatchedFile = loose && tile.match_by === 'filename'
   const title = titleOf(tile)
   return (
     <li className="es-ecard" data-selected={selected || undefined} data-kind={tile.kind}>
@@ -393,8 +400,8 @@ function EntryCard({
         <span className="es-ecard__picture">
           <img src={tile.thumb_url} alt="" loading="lazy" decoding="async" />
           <span className="es-ecard__tags">
-            {tag && !loose && <Pill tone={tag.tone}>{tag.label}</Pill>}
-            {tile.sheet_count > 1 && <Pill>{tile.sheet_count} sheets</Pill>}
+            {tag && (!loose || unmatchedFile) && <Pill tone={tag.tone}>{tag.label}</Pill>}
+            {tile.sheet_count > 1 && !unmatchedFile && <Pill>{tile.sheet_count} sheets</Pill>}
           </span>
         </span>
         <span className="es-ecard__text">
@@ -408,8 +415,9 @@ function EntryCard({
                 {tile.filename}
               </span>
               <span className="es-ecard__meta">
-                Page {tile.page_number}
-                {pages ? ` of ${N.format(pages)}` : ''}
+                {tile.match_by === 'filename'
+                  ? `${N.format(tile.sheet_count)} ${tile.sheet_count === 1 ? 'page' : 'pages'}`
+                  : `Page ${tile.page_number}${pages ? ` of ${N.format(pages)}` : ''}`}
               </span>
             </>
           ) : (

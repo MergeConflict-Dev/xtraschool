@@ -23,7 +23,9 @@ export type Kind = (typeof KINDS)[number]
 export const KIND_LABEL: Record<Kind, string> = {
   matched: 'Matched',
   duplicate: 'Duplicates',
-  unknown: 'Unknown student',
+  /** A file whose name is no register number in the master (or, in a
+   *  bundle uploaded before December 2026, a label naming nobody). */
+  unknown: 'Unmatched',
   no_code: 'No label',
 }
 

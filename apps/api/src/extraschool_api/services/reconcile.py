@@ -27,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from extraschool_api.api.errors import not_found
 from extraschool_api.models.evaluation import Evaluation, Module
-from extraschool_api.models.intake import Entry, Reading, Sheet
+from extraschool_api.models.intake import Entry, MatchBy, Reading, Sheet, UploadBatch
 from extraschool_api.models.student import Student
 from extraschool_api.services import classes
 from extraschool_api.services.rubrics import class_label
@@ -347,9 +347,12 @@ async def rematch_loose(db: AsyncSession, evaluation: Evaluation) -> int:
     commits, so a dry run reports what would match and then rolls it back.
 
     Each such sheet becomes that student's submission, as the reader would
-    have made it. In handwriting the unlabelled pages that followed it in
-    the scan -- loose because the unknown label closed the open entry --
-    join it too, up to the next page that is not one of them.
+    have made it. A student's file, named with a register number that is
+    only now in the master, becomes one submission with all its loose
+    pages. In a labelled bundle's handwriting, the unlabelled pages that
+    followed the sheet in the scan -- loose because the unknown label closed
+    the open entry -- join it too, up to the next page that is not one of
+    them.
     """
     loose = list(
         (
@@ -397,10 +400,31 @@ async def rematch_loose(db: AsyncSession, evaluation: Evaluation) -> int:
         ).scalars()
     )
 
+    by_name = set(
+        (
+            await db.execute(
+                select(UploadBatch.id).where(
+                    UploadBatch.id.in_({sheet.batch_id for sheet in loose}),
+                    UploadBatch.match_by == MatchBy.FILENAME.value,
+                )
+            )
+        ).scalars()
+    )
+    #: A student's file already given its submission in this pass.
+    files: dict[uuid.UUID, Entry] = {}
+
     matched = 0
     for sheet in loose:
         student = students.get((sheet.reg_no or "").lower())
         if student is None:
+            continue
+        if sheet.batch_id in files:
+            entry = files[sheet.batch_id]
+            entry.sheet_count += 1
+            sheet.reading = Reading.MATCHED.value
+            sheet.student_id = student.id
+            sheet.entry_id = entry.id
+            sheet.joined_by = "filename"
             continue
         entry = Entry(
             evaluation_id=evaluation.id,
@@ -418,6 +442,10 @@ async def rematch_loose(db: AsyncSession, evaluation: Evaluation) -> int:
         sheet.entry_id = entry.id
         sheet.joined_by = "code"
         matched += 1
+        if sheet.batch_id in by_name:
+            sheet.joined_by = "filename"
+            files[sheet.batch_id] = entry
+            continue
 
         if evaluation.module == Module.HANDWRITING.value:
             following = (

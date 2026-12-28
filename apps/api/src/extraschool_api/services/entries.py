@@ -42,6 +42,7 @@ from sqlalchemy import (
     case,
     cast,
     delete,
+    exists,
     func,
     literal,
     null,
@@ -52,11 +53,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from starlette.concurrency import run_in_threadpool
 
 from extraschool_api.api.errors import ErrorCode, ProblemError, not_found
 from extraschool_api.models.evaluation import Evaluation, EvaluationStatus, Module
-from extraschool_api.models.intake import Entry, Reading, Sheet, UploadBatch
+from extraschool_api.models.intake import Entry, MatchBy, Reading, Sheet, UploadBatch
 from extraschool_api.models.student import Student
 from extraschool_api.services import audit
 from extraschool_api.services.storage import ObjectStore
@@ -94,6 +96,9 @@ class Row:
     page_number: int
     batch_id: uuid.UUID
     filename: str
+    #: How the upload was matched: "filename" for a student's file, "qr"
+    #: for a labelled bundle uploaded before December 2026.
+    match_by: str
     created_at: datetime
 
 
@@ -130,6 +135,7 @@ def _rows(evaluation_id: uuid.UUID) -> Any:
             first.c.page_number,
             Entry.batch_id.label("batch_id"),
             UploadBatch.filename.label("filename"),
+            UploadBatch.match_by.label("match_by"),
             Entry.created_at.label("created_at"),
         )
         .select_from(Entry)
@@ -139,6 +145,27 @@ def _rows(evaluation_id: uuid.UUID) -> Any:
         .where(Entry.evaluation_id == evaluation_id)
     )
     text = cast(null(), String)
+    # A student's file that matched nobody is one tile, however many pages
+    # it has: its first loose page stands for it, and assigning it moves
+    # them all (assign_sheet). A labelled bundle's loose pages are a tile
+    # each, as they always were -- each may be a different child's.
+    others = aliased(Sheet)
+    loose_in_file = (
+        select(func.count())
+        .where(others.batch_id == Sheet.batch_id, others.entry_id.is_(None))
+        .correlate(Sheet)
+        .scalar_subquery()
+    )
+    earlier_loose = (
+        exists()
+        .where(
+            others.batch_id == Sheet.batch_id,
+            others.entry_id.is_(None),
+            others.page_number < Sheet.page_number,
+        )
+        .correlate(Sheet)
+    )
+    by_name = UploadBatch.match_by == MatchBy.FILENAME.value
     loose = (
         select(
             Sheet.id.label("id"),
@@ -152,16 +179,21 @@ def _rows(evaluation_id: uuid.UUID) -> Any:
             text.label("class_label"),
             text.label("school"),
             text.label("state"),
-            literal(1).label("sheet_count"),
+            case((by_name, loose_in_file), else_=literal(1)).label("sheet_count"),
             Sheet.id.label("sheet_id"),
             Sheet.thumb_key.label("thumb_key"),
             Sheet.page_number.label("page_number"),
             Sheet.batch_id.label("batch_id"),
             UploadBatch.filename.label("filename"),
+            UploadBatch.match_by.label("match_by"),
             Sheet.created_at.label("created_at"),
         )
         .join(UploadBatch, UploadBatch.id == Sheet.batch_id)
-        .where(Sheet.evaluation_id == evaluation_id, Sheet.entry_id.is_(None))
+        .where(
+            Sheet.evaluation_id == evaluation_id,
+            Sheet.entry_id.is_(None),
+            or_(~by_name, ~earlier_loose),
+        )
     )
     return union_all(submissions, loose).subquery("tiles")
 
@@ -399,8 +431,13 @@ async def delete_sheet(db: AsyncSession, evaluation_id: uuid.UUID, sheet_id: uui
 async def assign_sheet(
     db: AsyncSession, evaluation_id: uuid.UUID, sheet_id: uuid.UUID, student_id: uuid.UUID
 ) -> Entry:
-    """Give a loose page to a student.
+    """Give a loose page -- or a whole unmatched file -- to a student.
 
+    A student's file whose name matched nobody goes whole: every loose page
+    of it becomes one submission, marked duplicate if the student already
+    had one, because one file is one submission.
+
+    A page of a labelled bundle (uploaded before December 2026) goes alone.
     Handwriting: it joins the student's submission if they have one -- a
     continuation sheet that lost its place -- and starts one if not.
     Drawing: a drawing is one sheet, so it is always a submission of its
@@ -415,6 +452,21 @@ async def assign_sheet(
     student = await _lock(db, student_id)
     if student is None or student.evaluation_id != evaluation_id:
         raise not_found("That student")
+    batch = await db.get(UploadBatch, sheet.batch_id)
+    whole_file = batch is not None and batch.match_by == MatchBy.FILENAME.value
+
+    pages = [sheet]
+    if whole_file:
+        pages = list(
+            (
+                await db.execute(
+                    select(Sheet)
+                    .where(Sheet.batch_id == sheet.batch_id, Sheet.entry_id.is_(None))
+                    .order_by(Sheet.page_number)
+                    .with_for_update()
+                )
+            ).scalars()
+        )
 
     existing = list(
         (
@@ -425,7 +477,7 @@ async def assign_sheet(
             )
         ).scalars()
     )
-    if existing and evaluation.module == Module.HANDWRITING.value:
+    if existing and evaluation.module == Module.HANDWRITING.value and not whole_file:
         entry = existing[0]
         entry.sheet_count += 1
     else:
@@ -434,25 +486,28 @@ async def assign_sheet(
             student_id=student.id,
             folder_id=student.folder_id,
             batch_id=sheet.batch_id,
-            sheet_count=1,
+            sheet_count=len(pages),
             duplicate=bool(existing),
         )
         db.add(entry)
         await db.flush()
 
-    sheet.entry_id = entry.id
-    sheet.student_id = student.id
-    sheet.joined_by = "person"
+    for page in pages:
+        page.entry_id = entry.id
+        page.student_id = student.id
+        page.joined_by = "person"
     audit.note(
         db,
-        "page.assigned",
+        "file.assigned" if whole_file else "page.assigned",
         evaluation_id=evaluation_id,
         target=f"{student.name} ({student.reg_no})",
-        page=sheet.page_number,
-        label=sheet.reg_no or sheet.reading,
+        file=batch.filename if whole_file and batch is not None else None,
+        pages=len(pages) if whole_file else None,
+        page=None if whole_file else sheet.page_number,
+        label=None if whole_file else (sheet.reg_no or sheet.reading),
     )
     await db.commit()
-    log.info("sheet_assigned", sheet_id=str(sheet_id), entry_id=str(entry.id))
+    log.info("sheet_assigned", sheet_id=str(sheet_id), entry_id=str(entry.id), pages=len(pages))
     return entry
 
 

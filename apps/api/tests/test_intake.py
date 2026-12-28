@@ -1,4 +1,9 @@
-"""Scanned batches (PT-012, ADR 0011).
+"""Scanned bundles read by their QR labels (PT-012, ADR 0011).
+
+Since December 2026 every new upload is one student's file, matched by its
+name (test_filename_uploads.py). The labelled-bundle reading these tests
+cover is kept for the batches uploaded before that, so here a new upload is
+made a bundle again (`qr_bundles`).
 
 The PDFs here are built the way a scanner would see a bundle: front sheets
 carrying a real label from PT-010, continuation sheets carrying nothing,
@@ -82,6 +87,11 @@ def store(app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> MemoryStore:
     app.state.object_store = memory
     monkeypatch.setattr(intake, "object_store_for", lambda _settings: memory)
     return memory
+
+
+@pytest.fixture(autouse=True)
+def qr_bundles(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(intake, "NEW_UPLOADS", "qr")
 
 
 # ------------------------------------------------------------- the master
@@ -453,7 +463,7 @@ class TestWhatCanGoWrong:
         assert batch["batch"]["status"] == "failed"
         assert "could not be opened as a PDF" in batch["batch"]["error"]
 
-    async def test_too_many_pages_says_to_split_the_scan(
+    async def test_too_many_pages_fails_with_a_reason(
         self,
         client: AsyncClient,
         signed_in_as: SignIn,
@@ -466,9 +476,9 @@ class TestWhatCanGoWrong:
         response = await _upload(client, store, contest.id, _scan(["ADW1001", None, None]))
         batch = await _detail(client, contest.id, response.json()["data"]["id"])
         assert batch["batch"]["status"] == "failed"
-        assert "Scan the bundle in parts" in batch["batch"]["error"]
+        assert "at most 2" in batch["batch"]["error"]
 
-    async def test_only_a_pdf_is_accepted_and_only_up_to_the_limit(
+    async def test_only_a_pdf_or_a_photo_is_accepted_and_only_up_to_the_limit(
         self,
         client: AsyncClient,
         signed_in_as: SignIn,
@@ -477,9 +487,14 @@ class TestWhatCanGoWrong:
     ) -> None:
         contest = await _contest(client, signed_in_as, make_evaluation)
         url = f"/api/evaluations/{contest.id}/batches"
-        assert (
-            await client.post(url, json={"filename": "scan.jpg", "size_bytes": 10})
-        ).status_code == 422
+        for refused in ("scan.docx", "scan.heic", "scan"):
+            assert (
+                await client.post(url, json={"filename": refused, "size_bytes": 10})
+            ).status_code == 422, refused
+        for taken in ("scan.jpg", "scan.JPEG", "scan.png"):
+            assert (
+                await client.post(url, json={"filename": taken, "size_bytes": 10})
+            ).status_code == 201, taken
         too_big = await client.post(
             url, json={"filename": "scan.pdf", "size_bytes": intake.MAX_BATCH_BYTES + 1}
         )

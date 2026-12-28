@@ -10,6 +10,7 @@ export type BatchOut = {
   finished_at: (string | null);
   foreign: number;
   id: string;
+  match_by?: string;
   matched: number;
   no_code: number;
   pages: (number | null);

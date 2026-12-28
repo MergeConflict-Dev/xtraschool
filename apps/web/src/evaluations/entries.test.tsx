@@ -227,10 +227,10 @@ function render({
 }
 
 describe('scanned sheets', () => {
-  it('lists no bundles, but says while one is being read', async () => {
+  it('lists no uploads, but says while one is being read', async () => {
     render({ list: [aBatch({ status: 'reading', pages: 180, pages_read: 50 })] })
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Reading 1 bundle · 50 of 180 pages read',
+      'Reading 1 file · 50 of 180 pages read',
     )
     expect(screen.queryByRole('tab', { name: /Uploaded bundles/ })).not.toBeInTheDocument()
   })
@@ -254,14 +254,19 @@ describe('scanned sheets', () => {
       error: 'Not a PDF.',
     })
     render({ list: [aBatch({ filename: 'broken.pdf' }), broken] })
-    await screen.findByText('Upload bundles')
+    await screen.findByText("Upload students' files")
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument()
   })
 
-  /** The rule depends on the operator, so the page tells them the rule. */
-  it('tells a handwriting operator to keep the labelled sheet on top', async () => {
+  /** The name is the match, so the page marks the rule like a required field. */
+  it('marks the register-number naming rule where files are chosen', async () => {
     render()
-    expect(await screen.findByText(/labelled sheet on top/)).toBeInTheDocument()
+    const rule = await screen.findByText(/Name each file with the student.s register number/)
+    expect(rule.closest('.es-bundleUp__rule')).toHaveTextContent('*')
+    const input = screen.getByLabelText("Students' files")
+    expect(input).toHaveAttribute('aria-describedby', 'es-bundleUp-rule')
+    expect(input).toHaveAttribute('accept', expect.stringContaining('.jpg'))
+    expect(screen.queryByText(/labelled sheet/)).toBeNull()
   })
 
   it('sends the file in three steps and says what went wrong', async () => {
@@ -303,7 +308,7 @@ describe('scanned sheets', () => {
     render()
 
     const file = new File(['%PDF'], 'school.pdf', { type: 'application/pdf' })
-    await userEvent.setup().upload(await screen.findByLabelText('Scanned PDF'), file)
+    await userEvent.setup().upload(await screen.findByLabelText("Students' files"), file)
 
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toEqual({
@@ -324,7 +329,7 @@ describe('scanned sheets', () => {
   it('offers no upload on a closed contest or to a viewer', async () => {
     render({ contest: aContest({ status: 'finalised' }) })
     await screen.findByRole('tab', { name: /All/ })
-    expect(screen.queryByLabelText('Scanned PDF')).toBeNull()
+    expect(screen.queryByLabelText("Students' files")).toBeNull()
   })
 })
 
@@ -349,7 +354,7 @@ describe('entries (PT-014)', () => {
   it('narrows to one kind from its segment', async () => {
     const { listEntries } = render()
 
-    await userEvent.setup().click(await screen.findByRole('tab', { name: /Unknown student/ }))
+    await userEvent.setup().click(await screen.findByRole('tab', { name: /Unmatched/ }))
     await waitFor(() =>
       expect(listEntries).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'unknown', page: 1, pageSize: 24 }),
@@ -409,6 +414,56 @@ describe('entries (PT-014)', () => {
         requestBody: { student_id: 's-1' },
       }),
     )
+  })
+
+  it('shows an unmatched file as one tile, named by its file, and gives it whole', async () => {
+    const file = aTile({
+      id: 'sh-20',
+      sheet_id: 'sh-20',
+      kind: 'unknown',
+      student_id: null,
+      name: null,
+      reg_no: 'ADW9999',
+      class_label: null,
+      school: null,
+      state: null,
+      sheet_count: 3,
+      filename: 'ADW9999 (2).pdf',
+      match_by: 'filename',
+    })
+    render({ tiles: [file] })
+    vi.spyOn(api.evaluation, 'getSheet').mockResolvedValue({
+      data: {
+        ...LOOSE,
+        id: 'sh-20',
+        page_number: 1,
+        reading: 'unknown_student',
+        reg_no: 'ADW9999',
+        filename: 'ADW9999 (2).pdf',
+        match_by: 'filename',
+        file_pages: 3,
+      },
+      meta: META,
+    })
+    const user = userEvent.setup()
+
+    const tile = (await screen.findByText('ADW9999')).closest('.es-ecard')
+    expect(tile).toHaveTextContent('Unmatched')
+    expect(tile).toHaveTextContent('3 pages')
+    expect(tile).not.toHaveTextContent('3 sheets')
+    // Only old QR bundles had pages with no label: nothing to filter here.
+    expect(screen.queryByRole('tab', { name: /No label/ })).toBeNull()
+
+    await user.click(screen.getByText('ADW9999'))
+    const panel = await screen.findByRole('dialog')
+    expect(
+      await within(panel).findByRole('heading', { name: 'Give the file to a student' }),
+    ).toBeInTheDocument()
+    expect(panel).toHaveTextContent('No match for ADW9999')
+    expect(panel).toHaveTextContent('is not a register number')
+    expect(panel).toHaveTextContent('all 3 pages of the file go together')
+    // The page before is the same file's: no "give to the previous student".
+    expect(within(panel).queryByRole('button', { name: /Give to DHANISH A/ })).toBeNull()
   })
 
   it('lets a viewer look but not change anything', async () => {
@@ -483,7 +538,7 @@ describe('entries (PT-014)', () => {
 
   it('says what to do when nothing has been uploaded', async () => {
     render({ tiles: [] })
-    expect(await screen.findByText(/Upload a scanned bundle above/)).toBeInTheDocument()
+    expect(await screen.findByText(/Upload students' files above/)).toBeInTheDocument()
   })
 })
 
@@ -549,10 +604,10 @@ describe('sending many bundles at once', () => {
     const already = vi.spyOn(api.evaluation, 'alreadyUploaded')
     render()
     const files = Array.from({ length: 101 }, (_, i) => pdf(`ADW${1000 + i}.pdf`))
-    await userEvent.setup().upload(await screen.findByLabelText('Scanned PDF'), files)
+    await userEvent.setup().upload(await screen.findByLabelText("Students' files"), files)
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'You chose 101 PDFs. Choose up to 100 at a time',
+      'You chose 101 files. Choose up to 100 at a time',
     )
     expect(already).not.toHaveBeenCalled()
     expect(create).not.toHaveBeenCalled()
@@ -567,7 +622,7 @@ describe('sending many bundles at once', () => {
     const storage = fakeStorage({ refuse: ['https://storage.test/bad.pdf'] })
     render()
 
-    await userEvent.setup().upload(await screen.findByLabelText('Scanned PDF'), [
+    await userEvent.setup().upload(await screen.findByLabelText("Students' files"), [
       pdf('a.pdf'),
       pdf('b.pdf'),
       pdf('bad.pdf'),
@@ -609,7 +664,7 @@ describe('sending many bundles at once', () => {
 
     await userEvent
       .setup()
-      .upload(await screen.findByLabelText('Scanned PDF'), [
+      .upload(await screen.findByLabelText("Students' files"), [
         pdf('a.pdf'),
         pdf('b.pdf'),
         pdf('c.pdf'),
@@ -628,7 +683,7 @@ describe('sending many bundles at once', () => {
     render()
     const user = userEvent.setup()
 
-    await user.upload(await screen.findByLabelText('Scanned PDF'), [
+    await user.upload(await screen.findByLabelText("Students' files"), [
       pdf('a.pdf'),
       pdf('b.pdf'),
       pdf('c.pdf'),

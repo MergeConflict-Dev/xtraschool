@@ -219,7 +219,7 @@ describe('StepStrip', () => {
   it('is an ordered list, so the order is announced', () => {
     render(<StepStrip label="Evaluation steps" steps={evaluationSteps('Setup')} />)
     expect(screen.getByRole('list')).toBeInTheDocument()
-    expect(screen.getAllByRole('listitem')).toHaveLength(11)
+    expect(screen.getAllByRole('listitem')).toHaveLength(10)
   })
 
   it('groups the steps under their phase, numbered straight through', () => {
@@ -232,12 +232,12 @@ describe('StepStrip', () => {
     )
     const collect = screen.getByRole('list', { name: 'Collect' })
     const steps = within(collect).getAllByRole('button')
-    expect(steps.map((step) => step.textContent)).toEqual(['✓Entries', '6Reconcile'])
+    expect(steps.map((step) => step.textContent)).toEqual(['✓Entries', '5Reconcile'])
     expect(within(collect).getByRole('button', { name: /Reconcile/ })).toHaveAttribute(
       'aria-current',
       'step',
     )
-    expect(screen.getAllByRole('button')).toHaveLength(11)
+    expect(screen.getAllByRole('button')).toHaveLength(10)
   })
 
   it('does not let you skip ahead to a step that is not ready', () => {

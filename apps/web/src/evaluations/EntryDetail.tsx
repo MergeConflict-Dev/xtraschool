@@ -18,6 +18,7 @@ const JOINED: Record<string, string> = {
   code: 'Labelled sheet',
   position: 'Followed the labelled sheet in the scan',
   person: 'Given to this student by a person',
+  filename: 'Matched by its file name',
 }
 
 /**
@@ -143,7 +144,7 @@ function EntryView({
 
             <dl className="es-facts">
               <div>
-                <dt>Bundle</dt>
+                <dt>File</dt>
                 <dd>{entry.filename}</dd>
               </div>
               <div>
@@ -234,6 +235,10 @@ function SheetView({
   const found = useStudentSearch(evaluationId, search)
   const sheet = detail.data?.data
   const loose = sheet?.entry_id === null
+  // A student's file, named by register number, that matched nobody. It
+  // is given to a student whole, every page of it.
+  const byName = sheet?.match_by === 'filename'
+  const filePages = sheet?.file_pages ?? 1
 
   async function give(student: Pick<StudentRef, 'id' | 'name'>) {
     try {
@@ -264,12 +269,20 @@ function SheetView({
         width="wide"
         title={
           sheet
-            ? sheet.reading === 'unknown_student'
-              ? `Label says ${sheet.reg_no ?? '?'}`
-              : 'No label found'
+            ? byName
+              ? `No match for ${sheet.reg_no ?? sheet.filename}`
+              : sheet.reading === 'unknown_student'
+                ? `Label says ${sheet.reg_no ?? '?'}`
+                : 'No label found'
             : 'Page'
         }
-        description={sheet ? `${sheet.filename} · page ${sheet.page_number}` : 'Loading…'}
+        description={
+          sheet
+            ? byName
+              ? `${sheet.filename} · ${filePages} ${filePages === 1 ? 'page' : 'pages'}`
+              : `${sheet.filename} · page ${sheet.page_number}`
+            : 'Loading…'
+        }
         footer={
           <Button variant="ghost" onClick={onClose}>
             Close
@@ -284,17 +297,21 @@ function SheetView({
         {sheet && (
           <div className="es-entry">
             <p className="es-entry__why">
-              {sheet.reading === 'unknown_student'
-                ? `Its label names ${sheet.reg_no ?? 'a REG NO'}, which is not in this contest's student master. It may be a student added after the master was uploaded, or a label from another contest.`
-                : sheet.reading === 'foreign'
-                  ? 'It carries a QR code that is not an ExtraSchool label.'
-                  : 'No ExtraSchool label was found on it. The label may be missing, covered or too faint to read, or this may be a continuation sheet whose labelled sheet did not come first.'}
+              {byName
+                ? `Its file name, ${sheet.filename}, is not a register number in this contest's student master. Check the name for a typo, or give it to its student below${filePages > 1 ? `: all ${filePages} pages of the file go together` : ''}. If the student is added to the master later, it finds them by itself.`
+                : sheet.reading === 'unknown_student'
+                  ? `Its label names ${sheet.reg_no ?? 'a REG NO'}, which is not in this contest's student master. It may be a student added after the master was uploaded, or a label from another contest.`
+                  : sheet.reading === 'foreign'
+                    ? 'It carries a QR code that is not an ExtraSchool label.'
+                    : 'No ExtraSchool label was found on it. The label may be missing, covered or too faint to read, or this may be a continuation sheet whose labelled sheet did not come first.'}
             </p>
 
             {mayChange && loose && (
               <section className="es-assign">
-                <h3 className="es-panelHeading">Give it to a student</h3>
-                {sheet.previous_student && (
+                <h3 className="es-panelHeading">
+                  {byName ? 'Give the file to a student' : 'Give it to a student'}
+                </h3>
+                {sheet.previous_student && !byName && (
                   <div className="es-assign__hint">
                     <p>
                       The page before this one went to{' '}

@@ -39,6 +39,10 @@ class BatchOut(BaseModel):
 
     id: uuid.UUID
     filename: str
+    #: "filename" -- a student's file, matched by its name (every upload
+    #: since December 2026); "qr" -- a labelled bundle from before;
+    #: "row" -- sheets uploaded from a student's row.
+    match_by: str = "qr"
     size_bytes: int
     status: str
     pages: int | None
