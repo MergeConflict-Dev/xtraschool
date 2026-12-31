@@ -323,12 +323,24 @@ async def signed_in_as(
 
     async def _sign_in(*roles: Role, evaluation_id: uuid.UUID | None = None) -> User:
         user = make_user(email=f"{'-'.join(r.value for r in roles) or 'none'}@extraschool.example")
-        for role in roles:
-            grant(user, role, evaluation_id=evaluation_id)
+
+        # Signed in first, granted after. The portal refuses an account that
+        # is examiner and nothing else at the door (services/auth.py), so
+        # granting first would make `signed_in_as(Role.EXAMINER)` fail on the
+        # login rather than on the thing under test.
+        #
+        # Not a workaround: this is the one way an examiner really can be
+        # holding a portal cookie. Roles are read from the database on every
+        # request, so an administrator replacing somebody's grants with the
+        # examiner one leaves exactly this -- a live session whose holder is
+        # now an examiner. The tests that sign in as one are checking that
+        # the permission matrix refuses them even then.
         response = await client.post(
             "/api/auth/login", json={"email": user.email, "password": PASSWORD}
         )
         assert response.status_code == 200, response.text
+        for role in roles:
+            grant(user, role, evaluation_id=evaluation_id)
         client.headers["X-CSRF-Token"] = response.json()["data"]["csrf_token"]
         return user
 
