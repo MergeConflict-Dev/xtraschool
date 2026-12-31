@@ -24,8 +24,10 @@ from sqlalchemy.engine import Engine
 
 from extraschool_api.api.deps import CurrentUserDep
 from extraschool_api.api.errors import ErrorCode
+from extraschool_api.models.role_grant import RoleGrant
 from extraschool_api.models.user import User
 from extraschool_api.security.passwords import hash_password, needs_rehash, verify_password
+from extraschool_api.security.permissions import Role
 from extraschool_api.security.tokens import hash_token, new_token, tokens_equal
 from extraschool_api.services.mail import Email, SinkMailer, get_mailer
 from extraschool_api.settings import Settings
@@ -185,6 +187,81 @@ class TestLogin:
         await client.post(LOGIN, json={"email": user.email, "password": PASSWORD})
         with sync_engine.begin() as conn:
             assert conn.execute(text("SELECT last_login_at FROM users")).scalar_one() is not None
+
+
+class TestAnExaminerAtThePortal:
+    """An examiner account is for the desktop app and has no password.
+
+    Without this it met "those details are not right" about a password it
+    was never given, and could ask for a reset link for an account that
+    cannot use one.
+    """
+
+    async def test_login_says_what_the_account_is(
+        self,
+        client: AsyncClient,
+        make_user: Callable[..., User],
+        grant: Callable[..., RoleGrant],
+    ) -> None:
+        user = make_user(email="examiner@school.example", password=None)
+        grant(user, Role.EXAMINER)
+
+        response = await client.post(LOGIN, json={"email": user.email, "password": "anything"})
+
+        assert response.status_code == 403
+        assert response.json()["code"] == ErrorCode.EXAMINER_ACCOUNT
+        assert "desktop app" in response.json()["detail"]
+        assert "administrator" in response.json()["detail"]
+
+    async def test_a_reset_is_refused_rather_than_silently_dropped(
+        self,
+        client: AsyncClient,
+        make_user: Callable[..., User],
+        grant: Callable[..., RoleGrant],
+        sent_emails: Callable[[], list[str]],
+    ) -> None:
+        """Not the 202 everyone else gets: that would send them to an inbox
+        that stays empty, and they would try again tomorrow."""
+        user = make_user(email="examiner@school.example", password=None)
+        grant(user, Role.EXAMINER)
+
+        response = await client.post(RESET_REQUEST, json={"email": user.email})
+
+        assert response.status_code == 403
+        assert response.json()["code"] == ErrorCode.EXAMINER_ACCOUNT
+        assert sent_emails() == []
+
+    async def test_someone_who_is_also_an_organiser_signs_in_normally(
+        self,
+        client: AsyncClient,
+        make_user: Callable[..., User],
+        grant: Callable[..., RoleGrant],
+    ) -> None:
+        """The refusal is for an account that is examiner and nothing else.
+        A person who runs sessions *and* works on the portal has a password
+        and a reason to be here."""
+        user = make_user(email="both@school.example")
+        grant(user, Role.EXAMINER)
+        grant(user, Role.ORGANISER)
+
+        response = await client.post(LOGIN, json={"email": user.email, "password": PASSWORD})
+
+        assert response.status_code == 200
+
+    async def test_an_unknown_address_is_unchanged(
+        self, client: AsyncClient, sent_emails: Callable[[], list[str]]
+    ) -> None:
+        """The leak this accepts is bounded to accounts that exist and are
+        examiner-only. Everything else answers exactly as it did."""
+        login = await client.post(
+            LOGIN, json={"email": "nobody@school.example", "password": "anything"}
+        )
+        assert login.status_code == 401
+        assert login.json()["code"] == ErrorCode.INVALID_CREDENTIALS
+
+        reset = await client.post(RESET_REQUEST, json={"email": "nobody@school.example"})
+        assert reset.status_code == 202
+        assert sent_emails() == []
 
 
 class TestLoginRateLimit:

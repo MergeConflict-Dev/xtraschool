@@ -32,6 +32,29 @@ async def get_by_email(session: AsyncSession, email: str) -> User | None:
     return result.scalar_one_or_none()
 
 
+async def is_examiner_only(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    """Holds the examiner grant and no portal one.
+
+    The desktop app's sign-in is the only thing that makes such an account,
+    and `password_hash` is null on it, so it has nothing to sign in to the
+    portal *with*. The portal asks this in order to say so, rather than
+    letting an examiner meet "those details are not right" about a password
+    they were never given, or a reset link for an account that cannot use
+    one.
+
+    Someone who is also an organiser is not examiner-only and is left alone:
+    they have a password and a reason to be on the portal.
+    """
+    held = set(
+        (
+            await session.execute(
+                select(RoleGrant.role).where(RoleGrant.user_id == user_id).distinct()
+            )
+        ).scalars()
+    )
+    return Role.EXAMINER in held and held == {Role.EXAMINER}
+
+
 async def get_by_id(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     result = await session.execute(
         select(User).where(User.id == user_id, User.deleted_at.is_(None))

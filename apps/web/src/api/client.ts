@@ -57,6 +57,7 @@ export type ApiErrorCode =
   | 'invalid_token'
   | 'weak_password'
   | 'csrf_failed'
+  | 'examiner_account'
   | 'internal_error'
 
 interface ProblemBody {

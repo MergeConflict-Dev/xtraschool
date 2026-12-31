@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { api } from '../api/client'
-import { renderApp, signedOut } from '../test-utils'
+import { anApiError, renderApp, signedOut } from '../test-utils'
 import { ForgotPassword } from './ForgotPassword'
 
 function renderForgot() {
@@ -89,6 +89,24 @@ describe('ForgotPassword', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not reach the server/i)
     expect(screen.getByRole('button', { name: /email me a link/i })).toBeInTheDocument()
+  })
+
+  it('tells an examiner why no link is coming', async () => {
+    // The only failure this endpoint says out loud. Everything else it
+    // distinguishes -- unknown, disabled, throttled -- gets the same 202,
+    // so that asking here cannot be used to find out who has an account.
+    //
+    // An examiner is told because the alternative is worse than the leak:
+    // "check your email" sends them to an inbox that stays empty, and they
+    // come back tomorrow and do it again.
+    vi.spyOn(api.auth, 'requestReset').mockRejectedValue(anApiError('examiner_account', 403))
+    renderForgot()
+    await ask()
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/desktop app/i)
+    expect(alert).toHaveTextContent(/administrator/i)
+    expect(screen.queryByText('Check your email')).toBeNull()
   })
 
   it('offers a way back to sign in', async () => {

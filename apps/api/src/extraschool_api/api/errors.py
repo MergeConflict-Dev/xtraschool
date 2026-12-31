@@ -55,6 +55,11 @@ class ErrorCode(StrEnum):
     CSRF_FAILED = "csrf_failed"
     INVALID_TOKEN = "invalid_token"  # noqa: S105 - an error code, not a token
     WEAK_PASSWORD = "weak_password"  # noqa: S105 - an error code, not a password
+    #: An examiner account at the portal's door. Its own code rather than
+    #: FORBIDDEN because the sign-in screen says something specific about
+    #: it, and because it is the one refusal here that is not the person's
+    #: mistake -- they have an account, just not for this.
+    EXAMINER_ACCOUNT = "examiner_account"
 
     # Examiner sign-in (PT-041). Named by
     # apps/examiner/src/main/api/contract.ts, which the desktop client

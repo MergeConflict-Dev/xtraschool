@@ -122,6 +122,38 @@ async def _enforce_rate_limits(
         raise _rate_limited(3600)
 
 
+_EXAMINER_AT_THE_PORTAL = (
+    "This is an examiner account, for the Spell Bee desktop app. It cannot be "
+    "used to sign in to the portal. Ask an administrator if you need portal access."
+)
+
+
+async def _refuse_an_examiner(db: AsyncSession, user: User | None) -> None:
+    """Say so, rather than letting them meet a password puzzle they cannot win.
+
+    **This answers "is there an account here", which the rest of this module
+    is careful not to.** Both doors are built to reveal nothing: `login`
+    checks `is_active` only after the password verifies, and
+    `request_password_reset` returns the same 202 to everybody. Naming an
+    examiner account gives an unauthenticated caller a way to sort addresses
+    into "examiner" and "not", which is a smaller fact than a password but
+    not nothing -- it says where an OTP phish would land.
+
+    Accepted deliberately, and kept as narrow as it can be: only an account
+    that is examiner and nothing else answers differently. An address with
+    no account, a disabled one, and every portal account still get the same
+    reply they did before.
+    """
+    if user is None or not await users_repo.is_examiner_only(db, user.id):
+        return
+    log.info("portal_refused_an_examiner", user_id=str(user.id))
+    raise ProblemError(
+        status.HTTP_403_FORBIDDEN,
+        ErrorCode.EXAMINER_ACCOUNT,
+        _EXAMINER_AT_THE_PORTAL,
+    )
+
+
 async def login(
     db: AsyncSession,
     settings: Settings,
@@ -137,6 +169,12 @@ async def login(
     await _enforce_rate_limits(db, settings, email=email, ip=ip, now=now)
 
     user = await users_repo.get_by_email(db, email)
+
+    # Before the password, not after, which is where `is_active` is checked.
+    # An examiner has no password hash at all, so verification can never
+    # succeed and a check after it would be unreachable.
+    await _refuse_an_examiner(db, user)
+
     # Runs even when user is None, against a dummy hash, so the two cases cost
     # the same wall-clock time.
     ok = verify_password(user.password_hash if user else None, password)
@@ -288,6 +326,11 @@ async def request_password_reset(
     email = users_repo.normalise_email(email)
     now = datetime.now(UTC)
     user = await users_repo.get_by_email(db, email)
+
+    # Said out loud rather than silently dropped. The silent path would be
+    # worse than useless here: the examiner is told to check an inbox that
+    # will stay empty, and tries again tomorrow.
+    await _refuse_an_examiner(db, user)
 
     if user is None or not user.is_active:
         log.info("password_reset_requested_for_unknown_address", email=email)

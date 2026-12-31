@@ -139,6 +139,14 @@ function signInFailure(error: unknown): string {
       return 'That email address and password do not match. Check both and try again.'
     case 'account_disabled':
       return 'This account has been disabled. Ask an administrator to enable it.'
+    // Not a mistake they can correct by retyping. The account is real and
+    // works -- in the desktop app, which is the one thing the old
+    // "details do not match" wording ruled out.
+    case 'examiner_account':
+      return (
+        'This is an examiner account, for the Spell Bee desktop app, and cannot sign in ' +
+        'here. Ask an administrator if you need access to the portal.'
+      )
     case 'rate_limited':
       return 'Too many attempts. Wait a minute, then try again.'
     default:

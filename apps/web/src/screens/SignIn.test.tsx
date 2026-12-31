@@ -85,14 +85,19 @@ describe('SignIn', () => {
   })
 
   /**
-   * The four distinct failures are the reason api/errors.py keeps four codes
-   * rather than one. Collapsing them is what makes someone retype a correct
-   * password five times before telephoning an administrator.
+   * The distinct failures are the reason api/errors.py keeps a code for
+   * each rather than one. Collapsing them is what makes someone retype a
+   * correct password five times before telephoning an administrator.
+   *
+   * `examiner_account` is the one that is not the person's mistake at all:
+   * their account is real and works, in the desktop app. "Those details do
+   * not match" was the one answer that ruled that out.
    */
   it.each([
     ['invalid_credentials', /do not match/i],
     ['account_disabled', /disabled/i],
     ['rate_limited', /too many attempts/i],
+    ['examiner_account', /desktop app/i],
   ])('says something specific for %s', async (code, expected) => {
     loginFailsWith(code)
     renderSignIn()

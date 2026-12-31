@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link } from 'react-router'
 
-import { api, errorMessage } from '../api/client'
+import { api, errorCode, errorMessage } from '../api/client'
 import { Logo } from '../components/Logo'
 import { z } from '../zod'
 
@@ -55,8 +55,18 @@ export function ForgotPassword() {
       await api.auth.requestReset({ requestBody: { email: fields.email } })
       setSentTo(fields.email)
     } catch (error) {
-      // Only a network fault or a server fault reaches here. Everything the
-      // endpoint distinguishes, it answers 202 to.
+      // Almost everything the endpoint distinguishes, it answers 202 to --
+      // an unknown address, a disabled account, a throttled one. The
+      // exception is an examiner account, which is refused out loud: a
+      // reset link is no use to an account with no password, and the 202
+      // would send somebody to an inbox that stays empty.
+      if (errorCode(error) === 'examiner_account') {
+        setFailure(
+          'This is an examiner account, for the Spell Bee desktop app. It has no portal ' +
+            'password to reset. Ask an administrator if you need access to the portal.',
+        )
+        return
+      }
       setFailure(errorMessage(error, 'Could not send the link. Try again.'))
     }
   })
