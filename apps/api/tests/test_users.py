@@ -191,15 +191,20 @@ class TestListing:
         rows = (await client.get("/api/users?role=evaluator")).json()["data"]
         assert len([u for u in rows if u["email"] == "busy@school.example"]) == 1
 
-    async def test_examiner_accounts_are_not_in_the_list(
+    async def test_examiner_accounts_are_in_the_list(
         self,
         client: AsyncClient,
         signed_in_as: SignIn,
         make_user: Callable[..., User],
         grant: Callable[..., RoleGrant],
     ) -> None:
-        """Made by the desktop app's sign-up; not the portal's people. One
-        who is also an organiser is, and stays listed."""
+        """They were hidden when examiner was all they were.
+
+        An administrator could not then see that the account existed, and so
+        could not give it a portal role -- the screen said there was nobody
+        there while the database held the person they were looking for. The
+        Examiners tab answers the noise the old rule was for.
+        """
         await _as_admin(signed_in_as)
         grant(make_user(email="examiner@school.example", name="Only Examiner"), Role.EXAMINER)
         both = make_user(email="both@school.example", name="Both")
@@ -209,11 +214,20 @@ class TestListing:
 
         body = (await client.get("/api/users")).json()
         emails = [u["email"] for u in body["data"]]
-        assert "examiner@school.example" not in emails
-        assert {"both@school.example", "new@school.example"} <= set(emails)
+        assert {
+            "examiner@school.example",
+            "both@school.example",
+            "new@school.example",
+        } <= set(emails)
 
+        # Counted as well as listed. The total drives the paging and the
+        # tab counts, and a row you can see on a page the footer says is
+        # empty is its own bug.
         paged = (await client.get("/api/users?page=1&page_size=1")).json()
         assert paged["meta"]["total"] == len(emails)
+
+        # Still one row each, not one per grant: `both` holds two.
+        assert len(emails) == len(set(emails))
 
         asked = (await client.get("/api/users?role=examiner")).json()["data"]
         assert {u["email"] for u in asked} == {"examiner@school.example", "both@school.example"}

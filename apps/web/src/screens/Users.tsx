@@ -3,7 +3,7 @@ import { Button, Card, toast } from '@extraschool/ui'
 import { useState, type ReactNode } from 'react'
 
 import { errorMessage } from '../api/client'
-import { PORTAL_ROLES, ROLE_LABELS, type PortalRole } from '../auth/roles'
+import { FILTER_ROLES, ROLE_LABELS, type FilterRole } from '../auth/roles'
 import { useCurrentSession } from '../auth/session'
 import { SearchBox } from '../filters/SearchBox'
 import { AccountActionConfirm, type AccountAction } from '../users/AccountAction'
@@ -23,11 +23,17 @@ import { useUserCounts, useUsers } from '../users/useUsers'
 const N = new Intl.NumberFormat('en-IN')
 
 /** Plural, for the tabs: "Administrators", "Organisers". */
-const TAB_LABEL: Record<PortalRole, string> = {
+const TAB_LABEL: Record<FilterRole, string> = {
   admin: `${ROLE_LABELS.admin}s`,
   organiser: `${ROLE_LABELS.organiser}s`,
   evaluator: `${ROLE_LABELS.evaluator}s`,
   viewer: `${ROLE_LABELS.viewer}s`,
+  // Last, and the only tab whose people this screen cannot create or
+  // promote from the Add form -- the desktop app's sign-in makes them.
+  // It is here because they were invisible without it: the list dropped
+  // examiner-only accounts, so an administrator looking for one found an
+  // empty screen and no way to tell whether the account existed.
+  examiner: `${ROLE_LABELS.examiner}s`,
 }
 
 /**
@@ -83,7 +89,7 @@ export function Users() {
         >
           All
         </Tab>
-        {PORTAL_ROLES.map((role) => (
+        {FILTER_ROLES.map((role) => (
           <Tab
             key={role}
             selected={filters.role === role}

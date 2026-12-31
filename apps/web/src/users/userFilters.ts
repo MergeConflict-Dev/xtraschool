@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 
-import { isPortalRole, type PortalRole } from '../auth/roles'
+import { isFilterRole, type FilterRole } from '../auth/roles'
 
 /** Matching the word and session tables, so every table pages alike. */
 export const USER_PAGE_SIZE = 20
@@ -29,7 +29,7 @@ export type UserStatus = 'active' | 'disabled'
 
 export interface UserFilters {
   q: string
-  role: PortalRole | null
+  role: FilterRole | null
   status: UserStatus | null
   sort: UserSortValue
   page: number
@@ -43,8 +43,8 @@ export const USER_DEFAULTS: UserFilters = {
   page: 1,
 }
 
-function parseRole(value: string | null): PortalRole | null {
-  return isPortalRole(value) ? value : null
+function parseRole(value: string | null): FilterRole | null {
+  return isFilterRole(value) ? value : null
 }
 
 function parseStatus(value: string | null): UserStatus | null {

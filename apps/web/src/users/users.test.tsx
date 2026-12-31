@@ -98,10 +98,14 @@ describe('the users table', () => {
     expect(within(table).queryAllByRole('checkbox')).toHaveLength(0)
   })
 
-  it('offers a tab for each of the four roles, with its count', async () => {
+  it('offers a tab for every role somebody can hold, with its count', async () => {
     listReturns([aPerson()], 3)
     renderUsers()
 
+    // Examiners last, and not one of the four an administrator can grant.
+    // The tab exists because the API used to drop examiner-only accounts
+    // from this list, which left an administrator unable to see that an
+    // account existed, let alone give it a portal role.
     const tabs = await screen.findAllByRole('tab')
     expect(tabs.map((tab) => tab.textContent?.replace(/\d+$/, ''))).toEqual([
       'All',
@@ -109,8 +113,30 @@ describe('the users table', () => {
       'Organisers',
       'Evaluators',
       'Viewers',
+      'Examiners',
     ])
     await waitFor(() => expect(tabs[0]).toHaveTextContent('All3'))
+  })
+
+  it('narrows the table to examiner accounts from its tab', async () => {
+    const list = listReturns([aPerson()])
+    renderUsers()
+
+    await userEvent.setup().click(await screen.findByRole('tab', { name: /Examiners/ }))
+    await waitFor(() =>
+      expect(list).toHaveBeenCalledWith(expect.objectContaining({ role: 'examiner' })),
+    )
+  })
+
+  it('still offers only the four grantable roles on the form', async () => {
+    // The tab list and the checkbox list are deliberately different sets.
+    // Examiner is given by the desktop app's own sign-in, and a checkbox
+    // here would offer an administrator a grant the portal does not make.
+    renderUsers()
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Add someone/ }))
+    expect(await screen.findByRole('checkbox', { name: /Administrator/ })).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /Examiner/ })).not.toBeInTheDocument()
   })
 
   it('narrows the table to one role from its tab', async () => {

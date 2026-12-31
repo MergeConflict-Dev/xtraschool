@@ -2,7 +2,7 @@ import type { GrantIn, UserDetail, UserIn, UserPatch } from '@extraschool/api-cl
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../api/client'
-import { PORTAL_ROLES, type PortalRole } from '../auth/roles'
+import { FILTER_ROLES, type FilterRole } from '../auth/roles'
 import { SESSION_KEY } from '../auth/session'
 import { USER_PAGE_SIZE, type UserFilters } from './userFilters'
 
@@ -48,8 +48,8 @@ export function useUsers(filters: UserFilters) {
  * chosen -- a separate count could disagree with it. Under USERS_KEY, so a
  * role change or a removal moves the numbers too.
  */
-export function useUserCounts(): Record<'all' | PortalRole, number | undefined> {
-  const tabs = [null, ...PORTAL_ROLES] as const
+export function useUserCounts(): Record<'all' | FilterRole, number | undefined> {
+  const tabs = [null, ...FILTER_ROLES] as const
   const results = useQueries({
     queries: tabs.map((role) => ({
       queryKey: [...USERS_KEY, 'count', role] as const,
@@ -70,6 +70,7 @@ export function useUserCounts(): Record<'all' | PortalRole, number | undefined> 
     organiser: total(2),
     evaluator: total(3),
     viewer: total(4),
+    examiner: total(5),
   }
 }
 

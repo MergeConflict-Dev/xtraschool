@@ -32,13 +32,31 @@ export const ROLES = ['admin', 'organiser', 'evaluator', 'viewer', 'examiner'] a
 
 export type Role = (typeof ROLES)[number]
 
-/** The roles an administrator gives and filters by, most capable first. */
+/** The roles an administrator *gives*, most capable first. */
 export const PORTAL_ROLES = ['admin', 'organiser', 'evaluator', 'viewer'] as const
 
 export type PortalRole = (typeof PORTAL_ROLES)[number]
 
 export function isPortalRole(value: unknown): value is PortalRole {
   return typeof value === 'string' && (PORTAL_ROLES as readonly string[]).includes(value)
+}
+
+/**
+ * The roles an administrator *filters by*. A superset of the grantable
+ * ones, and deliberately a separate list.
+ *
+ * Examiner belongs here but not above. It is given by the desktop app's own
+ * sign-in and must never appear as a checkbox on the users form, but the
+ * accounts are real people an administrator has to be able to find -- the
+ * API used to drop examiner-only accounts from the list entirely, so an
+ * administrator could not see one existed, let alone give it a portal role.
+ */
+export const FILTER_ROLES = [...PORTAL_ROLES, 'examiner'] as const
+
+export type FilterRole = (typeof FILTER_ROLES)[number]
+
+export function isFilterRole(value: unknown): value is FilterRole {
+  return typeof value === 'string' && (FILTER_ROLES as readonly string[]).includes(value)
 }
 
 /** How a role is written when it is shown to a person. */
